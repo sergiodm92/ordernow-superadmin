@@ -1,74 +1,124 @@
 "use client";
 
-import { RolesTable } from "@/modules/admin/components/roles/RolesTable";
+import { useState } from "react";
+import { Plus, UserCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CardContent } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ErrorState } from "@/components/common/ErrorState";
+import { GlassCard } from "@/components/common/GlassCard";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { PageHeader } from "@/components/common/PageHeader";
 import { RoleDialog } from "@/modules/admin/components/roles/RoleDialog";
+import { RolesTable } from "@/modules/admin/components/roles/RolesTable";
 import { useRoles } from "@/modules/admin/hooks/useRoles";
-import { Role } from "@/modules/admin/types/role";
-import { useState, useEffect } from "react";
-import { useLoadingStore } from "@/store/loading";
+import type { Role } from "@/modules/admin/types/role";
+import {
+  type RoleFormValues,
+  buildCreateRolePayload,
+  buildUpdateRolePayload,
+} from "@/modules/admin/validations/roleValidation";
 
 export default function RolesPage() {
-  const { roles, isLoading, createRole, updateRole, deleteRole } = useRoles();
-  const { showLoading, hideLoading } = useLoadingStore();
-  const [editingRole, setEditingRole] = useState<Role | null>(null);
+  const { roles, isLoading, isError, refetch, createRole, updateRole, deleteRole } = useRoles();
 
-  useEffect(() => {
-    if (isLoading) {
-      showLoading('Cargando roles...');
+  // The last row picked is kept while its dialog fades out, so the dialog does not blank mid-animation.
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Role | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<Role | null>(null);
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (role: Role) => {
+    setEditing(role);
+    setFormOpen(true);
+  };
+
+  const openDelete = (role: Role) => {
+    setToDelete(role);
+    setDeleteOpen(true);
+  };
+
+  const handleSubmit = async (values: RoleFormValues) => {
+    if (editing) {
+      await updateRole.mutateAsync({ id: editing.id, ...buildUpdateRolePayload(values) });
     } else {
-      hideLoading();
-    }
-  }, [isLoading, showLoading, hideLoading]);
-
-  if (isLoading) {
-    return null;
-  }
-
-  const handleEditRole = (role: Role) => {
-    setEditingRole(role);
-  };
-
-  const handleUpdateRole = async (data: any) => {
-    if (editingRole) {
-      await updateRole.mutateAsync({
-        id: editingRole.id,
-        ...data,
-      });
-      setEditingRole(null);
+      await createRole.mutateAsync(buildCreateRolePayload(values));
     }
   };
 
-  const handleDeleteRole = async (roleId: string) => {
-    await deleteRole.mutateAsync(roleId);
+  const handleConfirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deleteRole.mutateAsync(toDelete.id);
+    } catch {
+      return; // the hook already toasted the reason: the dialog stays open
+    }
+    setDeleteOpen(false);
   };
+
+  const createButton = (
+    <Button variant="brand" onClick={openCreate}>
+      <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+      Nuevo rol
+    </Button>
+  );
+
+  const grantedPermissions = toDelete?.permissions.length ?? 0;
 
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Roles</h2>
-        <RoleDialog
-          title="Crear Role"
-          onSubmit={async (data) => {
-            await createRole.mutateAsync(data);
-          }}
-        />
-      </div>
-
-      <RolesTable
-        roles={roles}
-        onEdit={handleEditRole}
-        onDelete={handleDeleteRole}
+    <div className="space-y-6">
+      <PageHeader
+        title="Roles"
+        subtitle="Agrupan permisos y se asignan a los usuarios. Un cambio vale para todos los establecimientos."
+        icon={UserCircle}
+        actions={createButton}
       />
 
-      {editingRole && (
-        <RoleDialog
-          role={editingRole}
-          title="Editar Role"
-          onSubmit={handleUpdateRole}
-          onClose={() => setEditingRole(null)}
-          trigger={null}
-        />
-      )}
+      <GlassCard>
+        <CardContent className="p-6">
+          {isError ? (
+            <ErrorState message="No se pudieron cargar los roles." onRetry={() => refetch()} />
+          ) : (
+            <RolesTable
+              roles={roles}
+              isLoading={isLoading}
+              onEdit={openEdit}
+              onDelete={openDelete}
+              emptyAction={createButton}
+            />
+          )}
+        </CardContent>
+      </GlassCard>
+
+      <RoleDialog open={formOpen} onOpenChange={setFormOpen} role={editing} onSubmit={handleSubmit} />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Eliminar rol"
+        description={`Se eliminará el rol ${toDelete?.name ?? ""}. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        destructive
+        isLoading={deleteRole.isPending}
+        onConfirm={handleConfirmDelete}
+      >
+        {grantedPermissions > 0 ? (
+          <InlineNotice tone="warning" role="alert">
+            Este rol todavía otorga {grantedPermissions} {grantedPermissions === 1 ? "permiso" : "permisos"} y el
+            backend no elimina un rol que los tenga. Edítalo, desmarca todos los permisos, guarda y vuelve a
+            intentarlo.
+          </InlineNotice>
+        ) : (
+          <InlineNotice tone="info">
+            El backend tampoco elimina un rol que algún usuario tenga asignado.
+          </InlineNotice>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

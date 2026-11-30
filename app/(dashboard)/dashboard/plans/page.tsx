@@ -1,79 +1,107 @@
 "use client";
 
-import { PlansTable } from "@/modules/admin/components/plans/PlansTable";
+import { useState } from "react";
+import { Crown, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CardContent } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ErrorState } from "@/components/common/ErrorState";
+import { GlassCard } from "@/components/common/GlassCard";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { PageHeader } from "@/components/common/PageHeader";
 import { PlanDialog } from "@/modules/admin/components/plans/PlanDialog";
+import { PlansTable } from "@/modules/admin/components/plans/PlansTable";
 import { usePlans } from "@/modules/admin/hooks/usePlans";
-import { Plan } from "@/modules/admin/types/plan";
-import { useState, useEffect } from "react";
-import { useLoadingStore } from "@/store/loading";
+import type { Plan, UpdatePlanPayload } from "@/modules/admin/types/plan";
 
 export default function PlansPage() {
-  const { plans, isLoading, createPlan, updatePlan, deletePlan } = usePlans();
-  const { showLoading, hideLoading } = useLoadingStore();
+  const { plans, isLoading, isError, refetch, createPlan, updatePlan, deletePlan } = usePlans();
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
 
-  useEffect(() => {
-    if (isLoading) {
-      showLoading('Cargando planes...');
-    } else {
-      hideLoading();
-    }
-  }, [isLoading, showLoading, hideLoading]);
+  // The last plan picked is kept while the confirmation fades out, so its text does not blank mid-animation.
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<Plan | null>(null);
 
-  if (isLoading) {
-    return null;
-  }
-
-  const handleEditPlan = (plan: Plan) => {
-    setEditingPlan(plan);
+  const handleUpdatePlan = async (payload: UpdatePlanPayload) => {
+    if (!editingPlan) return;
+    // The payload is what the form built: it never carries `planType` (immutable after creation, the
+    // backend answers 400) and it carries `active`, so the "Activo" switch really changes the plan.
+    await updatePlan.mutateAsync({ id: editingPlan.id, ...payload });
   };
 
-  const handleUpdatePlan = async (data: any) => {
-    if (editingPlan) {
-      // UpdatePlanDto doesn't accept planType (immutable after creation) — the backend's
-      // whitelist validation 400s if it's present, so strip it here. `active` is stripped too:
-      // PlanDto never returns it, so the form can't know the real state and sending the default
-      // would silently reactivate a deactivated plan.
-      const { planType, active, ...updateFields } = data;
-      await updatePlan.mutateAsync({
-        id: editingPlan.id,
-        ...updateFields,
-      });
-      setEditingPlan(null);
-    }
+  const handleRequestDelete = (planId: number) => {
+    setToDelete(plans.find((plan) => plan.id === planId) ?? null);
+    setDeleteOpen(true);
   };
 
-  const handleDeletePlan = async (planId: number) => {
-    await deletePlan.mutateAsync(planId);
+  const handleConfirmDelete = async () => {
+    if (!toDelete) return;
+    try {
+      await deletePlan.mutateAsync(toDelete.id);
+    } catch {
+      return; // the hook already toasted the reason: the dialog stays open
+    }
+    setDeleteOpen(false);
   };
 
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Planes</h2>
-        <PlanDialog
-          title="Crear Plan"
-          onSubmit={async (data) => {
-            await createPlan.mutateAsync(data);
-          }}
-        />
-      </div>
-
-      <PlansTable
-        plans={plans}
-        onEdit={handleEditPlan}
-        onDelete={handleDeletePlan}
+    <div className="space-y-6">
+      <PageHeader
+        title="Planes"
+        subtitle="Los planes de suscripción: precios, límites y si se pueden contratar."
+        icon={Crown}
+        actions={
+          <PlanDialog
+            title="Nuevo plan"
+            onSubmit={async (payload) => {
+              await createPlan.mutateAsync(payload);
+            }}
+            trigger={
+              <Button variant="brand">
+                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                Nuevo plan
+              </Button>
+            }
+          />
+        }
       />
+
+      <GlassCard>
+        <CardContent className="p-6">
+          {isError ? (
+            <ErrorState message="No se pudieron cargar los planes." onRetry={() => refetch()} />
+          ) : (
+            <PlansTable plans={plans} isLoading={isLoading} onEdit={setEditingPlan} onDelete={handleRequestDelete} />
+          )}
+        </CardContent>
+      </GlassCard>
 
       {editingPlan && (
         <PlanDialog
           plan={editingPlan}
-          title="Editar Plan"
+          title="Editar plan"
           onSubmit={handleUpdatePlan}
           onClose={() => setEditingPlan(null)}
           trigger={null}
         />
       )}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Eliminar plan"
+        description={`Se eliminará el plan ${toDelete?.displayName ?? ""} de forma permanente. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        destructive
+        isLoading={deletePlan.isPending}
+        onConfirm={handleConfirmDelete}
+      >
+        <InlineNotice tone="warning">
+          El backend no elimina un plan que alguna suscripción o intento de pago todavía use. Para sacarlo del
+          catálogo sin borrarlo, edítalo y apaga el interruptor «Activo». Un tipo eliminado se vuelve a crear con sus
+          valores de fábrica la próxima vez que arranque el servidor.
+        </InlineNotice>
+      </ConfirmDialog>
     </div>
   );
 }

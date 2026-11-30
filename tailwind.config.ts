@@ -61,6 +61,37 @@ const config: Config = {
           '4': 'hsl(var(--chart-4))',
           '5': 'hsl(var(--chart-5))',
         },
+        brand: {
+          DEFAULT: 'hsl(var(--brand) / <alpha-value>)',
+          foreground: 'hsl(var(--brand-foreground) / <alpha-value>)',
+          hover: 'hsl(var(--brand-hover) / <alpha-value>)',
+          dark: 'hsl(var(--brand-dark) / <alpha-value>)',
+          light: 'hsl(var(--brand-light) / <alpha-value>)',
+          lighter: 'hsl(var(--brand-lighter) / <alpha-value>)',
+          subtle: 'hsl(var(--brand-subtle) / <alpha-value>)',
+          muted: 'hsl(var(--brand-muted) / <alpha-value>)',
+        },
+        'brand-secondary': {
+          DEFAULT: 'hsl(var(--brand-secondary) / <alpha-value>)',
+          foreground: 'hsl(var(--brand-secondary-foreground) / <alpha-value>)',
+          hover: 'hsl(var(--brand-secondary-hover) / <alpha-value>)',
+          light: 'hsl(var(--brand-secondary-light) / <alpha-value>)',
+          subtle: 'hsl(var(--brand-secondary-subtle) / <alpha-value>)',
+          muted: 'hsl(var(--brand-secondary-muted) / <alpha-value>)',
+        },
+        'brand-accent': {
+          DEFAULT: 'hsl(var(--brand-accent) / <alpha-value>)',
+          light: 'hsl(var(--brand-accent-light) / <alpha-value>)',
+        },
+        'brand-success': {
+          DEFAULT: 'hsl(var(--brand-success) / <alpha-value>)',
+          light: 'hsl(var(--brand-success-light) / <alpha-value>)',
+        },
+      },
+      transitionTimingFunction: {
+        'out-custom': 'var(--ease-out)',
+        'in-out-custom': 'var(--ease-in-out)',
+        drawer: 'var(--ease-drawer)',
       },
       keyframes: {
         'accordion-down': {
@@ -89,8 +120,8 @@ const config: Config = {
         },
       },
       animation: {
-        'accordion-down': 'accordion-down 0.2s ease-out',
-        'accordion-up': 'accordion-up 0.2s ease-out',
+        'accordion-down': 'accordion-down 0.2s var(--ease-out)',
+        'accordion-up': 'accordion-up 0.2s var(--ease-out)',
         'levitate': 'levitate 3s ease-in-out infinite',
       },
     },

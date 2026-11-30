@@ -1,37 +1,73 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { useFetchUsers } from "@/modules/admin/hooks/useFetchUsers";
-import { useUsersStore } from "@/modules/admin/store/user";
-import { useFetchRoles } from "@/modules/admin/hooks/useFetchRoles";
-import { useRolesStore } from "@/modules/admin/store/roles";
-import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
-import { usePlans } from "@/modules/admin/hooks/usePlans";
-import { useUserSubscriptions } from "@/modules/admin/hooks/useUserSubscriptions";
-import { providerLabel, statusLabel } from "@/modules/admin/utils/subscriptionLabels";
-import { IEstablishment } from "@/modules/admin/types/establishment";
-import CreateUserDialog from "@/modules/admin/components/users/CreateUserDialog";
-import { ChangePlanDialog } from "@/modules/admin/components/users/ChangePlanDialog";
-import { EditUserDialog } from "@/modules/admin/components/users/EditUserDialog";
-import { DeleteUserDialog } from "@/modules/admin/components/users/DeleteUserDialog";
+import { Pencil, Shield, Star, Trash2, Users } from "lucide-react";
+import { CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Star, Shield } from "lucide-react";
+import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
+import { BreakableEmail } from "@/components/common/BreakableEmail";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
+import { FilterBar } from "@/components/common/FilterBar";
+import { GlassCard } from "@/components/common/GlassCard";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Pager } from "@/components/common/Pager";
+import { StatusPill, type StatusPillTone } from "@/components/common/StatusPill";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { CreateUserDialog } from "@/modules/admin/components/users/CreateUserDialog";
+import { ChangePlanDialog } from "@/modules/admin/components/users/ChangePlanDialog";
+import { DeleteUserDialog } from "@/modules/admin/components/users/DeleteUserDialog";
+import { EditUserDialog } from "@/modules/admin/components/users/EditUserDialog";
+import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
+import { useFetchRoles } from "@/modules/admin/hooks/useFetchRoles";
+import { usePlans } from "@/modules/admin/hooks/usePlans";
+import { useUsersPage } from "@/modules/admin/hooks/useUsers";
+import { useUserSubscriptions } from "@/modules/admin/hooks/useUserSubscriptions";
+import { useRolesStore } from "@/modules/admin/store/roles";
+import { MAX_USER_SEARCH_LENGTH } from "@/modules/admin/services/userService";
+import type { IEstablishment } from "@/modules/admin/types/establishment";
+import type { AdminUser } from "@/modules/admin/types/user";
+import { providerLabel, statusLabel } from "@/modules/admin/utils/subscriptionLabels";
+
+const PAGE_SIZE = 10;
+const SEARCH_DEBOUNCE_MS = 300;
+const OWNERS_ONLY = "owners";
+
+/** The state of the account, from what the backend reports (the worst one wins). */
+const accountStatus = (user: AdminUser): { tone: StatusPillTone; label: string } => {
+  if (user.accountLocked) return { tone: "danger", label: "Bloqueado" };
+  if (user.accountEnabled === false) return { tone: "neutral", label: "Deshabilitado" };
+  if (!user.isEmailVerified) return { tone: "warning", label: "Email sin verificar" };
+  return { tone: "success", label: "Verificado" };
+};
 
 export default function UsersPage() {
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(10);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('');
-  const [ownerFilter, setOwnerFilter] = useState<'all' | 'owners'>('all');
+  const [searchText, setSearchText] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
 
-  const { fetchUsers } = useFetchUsers(page, size);
-  const { users, totalElements } = useUsersStore();
+  // The last row picked is kept while its dialog fades out, so the dialog does not blank mid-animation.
+  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // Search runs on the server (GET /users/search): the text is sent after the typing pauses.
+  const query = useDebouncedValue(searchText.trim(), SEARCH_DEBOUNCE_MS);
+  const { data, isPending, isError, isPlaceholderData, refetch } = useUsersPage({ page, size: PAGE_SIZE, query });
+  const users = useMemo(() => data?.data ?? [], [data]);
+  const total = data?.total ?? 0;
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  // Deleting the last user of the last page leaves the pager past the end: step back to the last page.
+  useEffect(() => {
+    if (!isPlaceholderData && data && page > 0 && page >= totalPages) setPage(Math.max(totalPages - 1, 0));
+  }, [data, isPlaceholderData, page, totalPages]);
+
   useFetchRoles();
-  const { roles } = useRolesStore();
+  const roles = useRolesStore((state) => state.roles);
   const { establishments, fetchEstablishments } = useEstablishments();
 
   useEffect(() => {
@@ -63,13 +99,37 @@ export default function UsersPage() {
   // An owner that is not in the answer has no stored subscription: the implicit FREE plan.
   const freePlanName = plans.find((plan) => plan.planType === "FREE")?.displayName ?? "FREE";
 
-  const renderPlan = (userId: string) => {
-    if (!ownedEstablishments.has(userId)) return "—";
-    if (subscriptionsFailed) return <span className="text-xs text-red-600">No se pudo cargar</span>;
-    if (loadingSubscriptions) return <span className="text-muted-foreground">…</span>;
+  // The backend can only search by text. The role and owner filters narrow the page that is loaded.
+  const pageFilterActive = roleFilter !== "" || ownerFilter !== "";
+  const visibleUsers = useMemo(
+    () =>
+      users.filter((user) => {
+        const roleMatch = roleFilter === "" || user.roles.some((role) => role.name === roleFilter);
+        const ownerMatch = ownerFilter !== OWNERS_ONLY || ownedEstablishments.has(user.id);
+        return roleMatch && ownerMatch;
+      }),
+    [users, roleFilter, ownerFilter, ownedEstablishments],
+  );
 
-    const subscription = subscriptions.get(userId);
-    if (!subscription) return <Badge variant="outline">{freePlanName}</Badge>;
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+    setPage(0);
+  };
+
+  const clearFilters = () => {
+    setSearchText("");
+    setRoleFilter("");
+    setOwnerFilter("");
+    setPage(0);
+  };
+
+  const renderPlan = (user: AdminUser) => {
+    if (!ownedEstablishments.has(user.id)) return <span className="text-zinc-500 dark:text-zinc-400">—</span>;
+    if (subscriptionsFailed) return <span className="text-xs text-red-600 dark:text-red-400">No se pudo cargar</span>;
+    if (loadingSubscriptions) return <span className="text-zinc-500 dark:text-zinc-400">…</span>;
+
+    const subscription = subscriptions.get(user.id);
+    if (!subscription) return <StatusPill tone="neutral">{freePlanName}</StatusPill>;
 
     const detail =
       subscription.status !== "ACTIVE"
@@ -79,192 +139,194 @@ export default function UsersPage() {
           : subscription.plan.planType !== "FREE"
             ? "Sin cobro"
             : null;
+    const tone: StatusPillTone =
+      subscription.status !== "ACTIVE" ? "warning" : subscription.plan.planType === "FREE" ? "neutral" : "info";
+
     return (
-      <div className="flex flex-col gap-1">
-        <Badge variant="outline" className="w-fit">{subscription.plan.displayName}</Badge>
-        {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
+      <div className="flex flex-col items-start gap-1">
+        <StatusPill tone={tone}>{subscription.plan.displayName}</StatusPill>
+        {detail && <span className="text-xs text-zinc-500 dark:text-zinc-400">{detail}</span>}
       </div>
     );
   };
 
-  const totalPages = Math.ceil(totalElements / size);
+  const columns: DataTableColumn<AdminUser>[] = [
+    {
+      key: "user",
+      label: "Usuario",
+      render: (user) => (
+        // The full id is one hover away (it used to be a column of its own, which pushed the actions off screen).
+        <div title={`ID: ${user.id}`}>
+          <p className="font-medium text-zinc-900 dark:text-white">
+            {user.firstName} {user.lastName}
+          </p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <BreakableEmail email={user.email} />
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "roles",
+      label: "Roles",
+      render: (user) => (
+        <div className="flex flex-wrap gap-1.5">
+          {user.roles.map((role) => (
+            <div key={`${user.id}-${role.id}`} className="flex items-center gap-1">
+              {role.isDefault && <Star className="h-4 w-4 text-brand-secondary" aria-label="Rol por defecto" />}
+              <Badge variant="secondary" className="flex items-center gap-1">
+                {role.name}
+                {role.level != null && (
+                  <span className="ml-1 flex items-center">
+                    <Shield className="h-3 w-3" aria-hidden="true" />
+                    {role.level}
+                  </span>
+                )}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: "establishment",
+      label: "Establecimiento",
+      render: (user) => {
+        const owned = ownedEstablishments.get(user.id);
+        return owned ? (
+          owned.map((establishment) => establishment.name).join(", ")
+        ) : (
+          <span className="text-zinc-500 dark:text-zinc-400">—</span>
+        );
+      },
+    },
+    { key: "plan", label: "Plan", render: renderPlan },
+    {
+      key: "status",
+      label: "Estado",
+      render: (user) => {
+        const { tone, label } = accountStatus(user);
+        return <StatusPill tone={tone}>{label}</StatusPill>;
+      },
+    },
+  ];
 
-  const handlePreviousPage = () => {
-    if (page > 0) {
-      setPage(page - 1);
-    }
-  };
-
-  const handleNextPage = () => {
-    if (page < totalPages - 1) {
-      setPage(page + 1);
-    }
-  };
+  const hasSearch = query !== "";
+  const emptyState = (
+    <EmptyState
+      icon={Users}
+      title={hasSearch ? "Sin resultados" : pageFilterActive ? "Sin coincidencias en esta página" : "Sin usuarios"}
+      message={
+        hasSearch
+          ? `Ningún usuario coincide con «${query}».`
+          : pageFilterActive
+            ? "Ningún usuario de esta página cumple con los filtros."
+            : "Todavía no hay usuarios registrados."
+      }
+    />
+  );
 
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Users</h2>
-        <CreateUserDialog roles={roles} onUserCreated={fetchUsers} />
-      </div>
-      <div className="grid gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>All Users</CardTitle>
-            <CardDescription>
-              A list of all users in your organization ({totalElements} total users).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-4 mb-4">
-              <div className="flex-1">
-                <Input
-                  placeholder="Buscar por nombre o email..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full"
-                />
-              </div>
-              <div className="w-[200px]">
-                <select
-                  className="w-full h-10 px-3 rounded-md border border-input bg-background"
-                  value={selectedRoleFilter}
-                  onChange={(e) => setSelectedRoleFilter(e.target.value)}
-                >
-                  <option value="">Todos los roles</option>
-                  {roles.map((role: any) => (
-                    <option key={role.name} value={role.name}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="w-[220px]">
-                <select
-                  className="w-full h-10 px-3 rounded-md border border-input bg-background"
-                  value={ownerFilter}
-                  onChange={(e) => setOwnerFilter(e.target.value as 'all' | 'owners')}
-                  aria-label="Filtrar por dueños de establecimientos"
-                >
-                  <option value="all">Todos los usuarios</option>
-                  <option value="owners">Solo dueños de establecimientos</option>
-                </select>
-              </div>
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Roles</TableHead>
-                  <TableHead>Establecimiento</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead>Email Verify</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users
-                  .filter((user) => {
-                    const searchMatch = searchTerm.toLowerCase() === '' ||
-                      user.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                      user.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                      user.email.toLowerCase().includes(searchTerm.toLowerCase());
+    <div className="space-y-6">
+      <PageHeader
+        title="Usuarios"
+        subtitle="Todas las cuentas de la plataforma: crea, edita, cambia el plan o elimina."
+        icon={Users}
+        actions={<CreateUserDialog roles={roles} onUserCreated={() => refetch()} />}
+      />
 
-                    const roleMatch = selectedRoleFilter === '' ||
-                      user.roles.some(role => role.name === selectedRoleFilter);
+      <GlassCard>
+        <CardContent className="space-y-4 p-6">
+          <FilterBar
+            searchValue={searchText}
+            onSearchChange={handleSearchChange}
+            searchPlaceholder="Buscar por nombre o email"
+            searchMaxLength={MAX_USER_SEARCH_LENGTH}
+            filters={[
+              {
+                key: "role",
+                label: "Filtrar por rol",
+                value: roleFilter,
+                onChange: setRoleFilter,
+                allLabel: "Todos los roles",
+                options: roles.map((role) => ({ value: role.name, label: role.name })),
+              },
+              {
+                key: "owner",
+                label: "Filtrar por dueños",
+                value: ownerFilter,
+                onChange: setOwnerFilter,
+                allLabel: "Todos los usuarios",
+                options: [{ value: OWNERS_ONLY, label: "Solo dueños" }],
+              },
+            ]}
+            onClear={clearFilters}
+          />
 
-                    const ownerMatch = ownerFilter === 'all' || ownedEstablishments.has(user.id);
+          {pageFilterActive && (
+            <InlineNotice tone="info">
+              Los filtros de rol y de dueños se aplican solo a los usuarios de esta página. La búsqueda por texto sí
+              recorre todos los usuarios.
+            </InlineNotice>
+          )}
 
-                    return searchMatch && roleMatch && ownerMatch;
-                  })
-                  .map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell>{user.id}</TableCell>
-                    <TableCell className="font-medium">
-                      {user.firstName} {user.lastName}
-                    </TableCell>
-                    <TableCell>{user.email}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-2">
-                        {user.roles.map((role) => (
-                          <div key={`${user.id}-${role.id}`} className="flex items-center gap-1">
-                            {role.isDefault && <Star className="h-4 w-4 text-yellow-500" />}
-                            <Badge variant="secondary" className="flex items-center gap-1">
-                              {role.name}
-                              {role.level && (
-                                <span className="ml-1 flex items-center">
-                                  <Shield className="h-3 w-3" />
-                                  {role.level}
-                                </span>
-                              )}
-                            </Badge>
-                          </div>
-                        ))}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {ownedEstablishments.get(user.id)?.map((est) => est.name).join(", ") ??
-                        user.establishment?.name ??
-                        "—"}
-                    </TableCell>
-                    <TableCell>{renderPlan(user.id)}</TableCell>
-                    <TableCell>
-                      <span className={`px-2 py-1 rounded-full text-xs ${
-                        user.isEmailVerified ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        {user.isEmailVerified ? 'Verify' : 'Not Verify'}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right space-x-2">
-                      {ownedEstablishments.has(user.id) && !loadingSubscriptions && !subscriptionsFailed && (
-                        <ChangePlanDialog
-                          user={user}
-                          plans={assignablePlans}
-                          subscription={subscriptions.get(user.id)}
-                        />
-                      )}
-                      <EditUserDialog
-                        user={user}
-                        roles={roles}
-                        onSuccess={fetchUsers}
-                      />
-                      <DeleteUserDialog
-                        userId={user.id}
-                        userName={`${user.firstName} ${user.lastName}`}
-                        onSuccess={fetchUsers}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          {isError ? (
+            <ErrorState message="No se pudieron cargar los usuarios." onRetry={() => refetch()} />
+          ) : (
+            <>
+              <DataTable
+                data={visibleUsers}
+                columns={columns}
+                rowKey={(user) => user.id}
+                isLoading={isPending}
+                emptyState={emptyState}
+                actionsLabel="Acciones"
+                actions={(user) => (
+                  <>
+                    {ownedEstablishments.has(user.id) && !loadingSubscriptions && !subscriptionsFailed && (
+                      <ChangePlanDialog user={user} plans={assignablePlans} subscription={subscriptions.get(user.id)} />
+                    )}
+                    <RowActionButton
+                      label={`Editar a ${user.firstName} ${user.lastName}`}
+                      icon={Pencil}
+                      tone="edit"
+                      onClick={() => {
+                        setEditing(user);
+                        setEditOpen(true);
+                      }}
+                    />
+                    <RowActionButton
+                      label={`Eliminar a ${user.firstName} ${user.lastName}`}
+                      icon={Trash2}
+                      tone="danger"
+                      onClick={() => {
+                        setDeleting(user);
+                        setDeleteOpen(true);
+                      }}
+                    />
+                  </>
+                )}
+              />
+              {total > 0 && (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  {total} {total === 1 ? "usuario" : "usuarios"}
+                  {hasSearch ? ` para «${query}»` : " en total"}
+                </p>
+              )}
+              <Pager page={page} totalPages={totalPages} onPageChange={setPage} disabled={isPlaceholderData} className="mt-0" />
+            </>
+          )}
+        </CardContent>
+      </GlassCard>
 
-            <div className="flex items-center justify-between mt-4">
-              <div className="text-sm text-muted-foreground">
-                Showing {page * size + 1} to {Math.min((page + 1) * size, totalElements)} of {totalElements} users
-              </div>
-              <div className="flex space-x-2">
-                <Button
-                  variant="outline"
-                  onClick={handlePreviousPage}
-                  disabled={page === 0}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={handleNextPage}
-                  disabled={page >= totalPages - 1}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <EditUserDialog user={editing} open={editOpen} onOpenChange={setEditOpen} onSuccess={() => refetch()} />
+      <DeleteUserDialog
+        user={deleting}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onSuccess={() => refetch()}
+        ownedEstablishments={deleting ? (ownedEstablishments.get(deleting.id)?.length ?? 0) : 0}
+      />
     </div>
   );
 }

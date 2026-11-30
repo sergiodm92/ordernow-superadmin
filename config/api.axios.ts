@@ -1,111 +1,29 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import Cookies from 'js-cookie';
 import { toast } from 'sonner';
+import { useAuthStore } from '@/modules/auth/store/auth';
+import { clearSession, redirectToLogin } from '@/modules/auth/utils/session';
 
-const STORAGE_KEY = 'auth-storage';
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** The caller shows its own error message: the interceptor must not toast this request's failures. */
+    skipErrorToast?: boolean;
+  }
+}
 
-// Endpoints que no deben intentar refresh al fallar con 401
+// Endpoints whose 401 does NOT mean "the access token expired", so it must not trigger a refresh:
+// - login / refresh: there is no session yet (or it is the refresh itself).
+// - logout: best-effort revocation; refreshing just to log out makes no sense.
+// - change-password: the backend answers 401 for a wrong CURRENT PASSWORD or a wrong 2FA code
+//   (each wrong code burns one of 3 attempts). Refreshing and retrying would burn another attempt
+//   and, when it fails again, log the admin out. The /auth/2fa/* endpoints are not listed: their 401
+//   only ever means a bad Bearer token (see docs/openapi.json), which a refresh does fix.
 const NO_REFRESH_ENDPOINTS = [
   '/auth/login',
   '/auth/admin/login',
   '/auth/refresh-token',
+  '/auth/logout',
+  '/auth/change-password',
 ];
-
-class TokenManager {
-  getToken(): string | null {
-    try {
-      if (typeof window !== 'undefined') {
-        const localStorageData = localStorage.getItem(STORAGE_KEY);
-        if (localStorageData) {
-          const parsedData = JSON.parse(localStorageData);
-          if (parsedData?.state?.token) {
-            return parsedData.state.token;
-          }
-        }
-      }
-
-      const authStorage = Cookies.get(STORAGE_KEY);
-      if (authStorage) {
-        const parsedData = JSON.parse(authStorage);
-        if (parsedData?.token) {
-          return parsedData.token;
-        }
-      }
-
-      return null;
-    } catch (error) {
-      console.error('Error al obtener token:', error);
-      return null;
-    }
-  }
-
-  getRefreshToken(): string | null {
-    try {
-      if (typeof window !== 'undefined') {
-        const localStorageData = localStorage.getItem(STORAGE_KEY);
-        if (localStorageData) {
-          const parsedData = JSON.parse(localStorageData);
-          if (parsedData?.state?.refreshToken) {
-            return parsedData.state.refreshToken;
-          }
-        }
-      }
-
-      const authStorage = Cookies.get(STORAGE_KEY);
-      if (authStorage) {
-        const parsedData = JSON.parse(authStorage);
-        if (parsedData?.refreshToken) {
-          return parsedData.refreshToken;
-        }
-      }
-
-      return null;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  updateTokens(token: string, refreshToken: string, tokenExpiresIn: number): void {
-    try {
-      if (typeof window !== 'undefined') {
-        const localStorageData = localStorage.getItem(STORAGE_KEY);
-        if (localStorageData) {
-          const parsedData = JSON.parse(localStorageData);
-          if (parsedData?.state) {
-            parsedData.state.token = token;
-            parsedData.state.refreshToken = refreshToken;
-            parsedData.state.tokenExpiresIn = tokenExpiresIn;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(parsedData));
-          }
-        }
-      }
-
-      const cookieData = Cookies.get(STORAGE_KEY);
-      if (cookieData) {
-        const parsedCookie = JSON.parse(cookieData);
-        parsedCookie.token = token;
-        parsedCookie.refreshToken = refreshToken;
-        parsedCookie.tokenExpiresIn = tokenExpiresIn;
-        Cookies.set(STORAGE_KEY, JSON.stringify(parsedCookie));
-      }
-    } catch (error) {
-      console.error('Error al actualizar tokens:', error);
-    }
-  }
-
-  clearTokens(): void {
-    try {
-      Cookies.remove(STORAGE_KEY);
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch (error) {
-      console.error('Error al limpiar tokens:', error);
-    }
-  }
-}
-
-const tokenManager = new TokenManager();
 
 // La URL de la API es obligatoria y no tiene valor por defecto: un fallback fijo (antes, una IP de
 // la LAN del backend Spring viejo) hace que el panel hable con una API equivocada sin avisar.
@@ -124,12 +42,15 @@ const api = axios.create({
   timeout: 10000,
 });
 
-// Request interceptor - Agrega el token a las peticiones
+// Request interceptor - Agrega el token a las peticiones.
+// The auth store is the single source of the tokens (it is hydrated synchronously from localStorage
+// and re-hydrated when another tab writes the shared key, see the `storage` listener in the store).
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = tokenManager.getToken();
+    const token = useAuthStore.getState().token;
 
-    if (token) {
+    // An explicit Authorization header wins (logout of a session that is not in the store yet).
+    if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
     }
 
@@ -165,21 +86,108 @@ const getBackendErrorMessage = (error: AxiosError): string | null => {
   return data.message || data.error || data.data?.message || null;
 };
 
+// The toast id is derived from the message: the same failure repeated (a retried query, several
+// panels failing at once) updates ONE toast instead of stacking one per request.
+const showErrorToast = (message: string) => {
+  toast.error(message, { id: `api-error:${message}` });
+};
+
+const SERVER_ERROR_MESSAGE = 'Ocurrió un error en el servidor. Inténtalo de nuevo en unos minutos.';
+
+// A timeout on a write is ambiguous: the backend may still have applied it, so the toast must not
+// push the admin to repeat it blindly. (A plain connection failure never reached the backend.)
+const getNetworkErrorMessage = (error: AxiosError): string => {
+  const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
+  if (!timedOut) return 'No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente.';
+  const isWrite = (error.config?.method ?? 'get').toLowerCase() !== 'get';
+  return isWrite
+    ? 'El servidor tardó demasiado en responder. Revisa si el cambio se aplicó antes de intentarlo de nuevo.'
+    : 'El servidor tardó demasiado en responder. Intenta nuevamente.';
+};
+
+// Backend 5xx messages are English and technical ("Internal server error"): the panel shows its own.
+const getResponseErrorMessage = (error: AxiosError): string =>
+  (error.response?.status ?? 0) >= 500
+    ? SERVER_ERROR_MESSAGE
+    : (getBackendErrorMessage(error) ?? 'Ocurrió un error inesperado. Intenta nuevamente.');
+
+const toastFailure = (error: AxiosError, skipErrorToast?: boolean) => {
+  if (skipErrorToast || axios.isCancel(error)) return;
+  showErrorToast(error.response ? getResponseErrorMessage(error) : getNetworkErrorMessage(error));
+};
+
+// The session is over for good: wipe it (tokens, cookie, persisted personal data) and go to /login.
+const endSession = () => {
+  clearSession();
+  redirectToLogin();
+};
+
+// --- Refresh across tabs ---
+// The refresh token is single use: whoever refreshes first rotates it, and a second tab that sends
+// the old one is refused. So tabs must (1) see each other's tokens (the auth store listens to the
+// `storage` event) and (2) refresh one at a time, re-reading the shared storage inside the lock to
+// find out whether another tab already did the job.
+const REFRESH_LOCK = 'ordernow-superadmin-refresh';
+
+const withRefreshLock = <T>(task: () => Promise<T>): Promise<T> =>
+  typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request(REFRESH_LOCK, task)
+    : task();
+
+/** The refresh cannot even be attempted: there is no refresh token left. Same outcome as a 401 from it. */
+class SessionExpiredError extends Error {}
+
+/** True only when the backend itself says the session is over (a network blip or a 429 is not that). */
+const isSessionRejection = (error: unknown): boolean =>
+  error instanceof SessionExpiredError ||
+  (axios.isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403));
+
+/**
+ * Returns an access token that is newer than `staleToken`: the one another tab already stored, or a
+ * fresh one from the backend. Throws when the refresh fails.
+ */
+const obtainFreshToken = (staleToken: string): Promise<string> =>
+  withRefreshLock(async () => {
+    await useAuthStore.persist.rehydrate();
+    const { token: storedToken, refreshToken } = useAuthStore.getState();
+
+    if (storedToken && storedToken !== staleToken) return storedToken;
+    if (!refreshToken) throw new SessionExpiredError('No refresh token');
+
+    const response = await axios.post(`${api.defaults.baseURL}/auth/refresh-token`, { refreshToken });
+
+    const raw = response.data.data;
+    const token: string = raw.accessToken ?? raw.token;
+    const newRefreshToken: string = raw.refreshToken;
+    const expiresIn: number = raw.expiresIn ?? raw.tokenExpiresIn ?? 3600;
+
+    // The store keeps memory, localStorage and the middleware cookie in sync (the refresh
+    // token is single use: the new one must replace the old one everywhere at once).
+    useAuthStore.getState().updateTokens(token, newRefreshToken, expiresIn);
+    return token;
+  });
+
+const bearerToken = (request: InternalAxiosRequestConfig): string =>
+  String(request.headers?.Authorization ?? '').replace(/^Bearer /, '');
+
 // Response interceptor - Maneja errores del backend y 401 con refresh automático
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const originalRequest = error.config as
+      | (InternalAxiosRequestConfig & { _retry?: boolean })
+      | undefined;
     const status = error.response?.status;
+
+    // No response at all (offline, DNS, CORS, timeout): there is no status to branch on.
+    if (!error.response) {
+      if (originalRequest) toastFailure(error, originalRequest.skipErrorToast);
+      return Promise.reject(error);
+    }
 
     // Manejar errores del backend (excepto 401 que tiene lógica de refresh)
     if (status && status !== 401 && originalRequest) {
-      const backendMessage = getBackendErrorMessage(error);
-      if (backendMessage) {
-        toast.error(backendMessage);
-      } else {
-        toast.error('Ocurrió un error inesperado. Intente nuevamente.');
-      }
+      toastFailure(error, originalRequest.skipErrorToast);
       return Promise.reject(error);
     }
 
@@ -196,19 +204,12 @@ api.interceptors.response.use(
 
     // No reintentar si ya se intentó
     if (originalRequest._retry) {
-      tokenManager.clearTokens();
-      if (typeof window !== 'undefined') {
-        window.location.href = '/login';
-      }
+      endSession();
       return Promise.reject(error);
     }
 
-    const currentRefreshToken = tokenManager.getRefreshToken();
-    if (!currentRefreshToken) {
-      tokenManager.clearTokens();
-      if (typeof window !== 'undefined') {
-        window.location.href = '/login';
-      }
+    if (!useAuthStore.getState().refreshToken) {
+      endSession();
       return Promise.reject(error);
     }
 
@@ -233,17 +234,7 @@ api.interceptors.response.use(
     originalRequest._retry = true;
 
     try {
-      const response = await axios.post(`${api.defaults.baseURL}/auth/refresh-token`, {
-        refreshToken: currentRefreshToken,
-      });
-
-      const raw = response.data.data;
-      const token: string = raw.accessToken ?? raw.token;
-      const refreshToken: string = raw.refreshToken;
-      const expiresIn: number = raw.expiresIn ?? raw.tokenExpiresIn ?? 3600;
-
-      // Actualizar tokens en storage
-      tokenManager.updateTokens(token, refreshToken, expiresIn);
+      const token = await obtainFreshToken(bearerToken(originalRequest));
 
       // Reintentar petición original con el nuevo token
       originalRequest.headers.Authorization = `Bearer ${token}`;
@@ -253,12 +244,15 @@ api.interceptors.response.use(
 
       return api(originalRequest);
     } catch (refreshError) {
-      // Refresh falló - limpiar auth y redirigir a login
       processQueue(refreshError, null);
-      tokenManager.clearTokens();
 
-      if (typeof window !== 'undefined') {
-        window.location.href = '/login';
+      if (isSessionRejection(refreshError)) {
+        // The backend refused the refresh token: the session is over for good.
+        endSession();
+      } else if (axios.isAxiosError(refreshError)) {
+        // A network blip, a 5xx or a 429 says nothing about the session: keep it, fail only this
+        // request and tell the admin why. The next request will try the refresh again.
+        toastFailure(refreshError, originalRequest.skipErrorToast);
       }
 
       return Promise.reject(refreshError);

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { hasSuperAdminRole } from '@/modules/auth/utils/roles';
 
 function isSuperAdmin(authData: any): boolean {
-  if (!authData?.user?.roles) return false;
-  return authData.user.roles.some((role: any) => role.name === "ROLE_SUPER_ADMIN");
+  return hasSuperAdminRole(authData?.user?.roles);
 }
 
 export function middleware(request: NextRequest) {

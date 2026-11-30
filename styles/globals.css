@@ -18,57 +18,83 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
+    --background: 0 0% 98%;
+    --foreground: 240 6% 4%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
+    --card-foreground: 240 6% 4%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --popover-foreground: 240 6% 4%;
+    --primary: 25 95% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 6% 10%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 4% 46%;
+    --accent: 240 5% 96%;
+    --accent-foreground: 240 6% 10%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 6% 90%;
+    --input: 240 6% 90%;
+    --ring: 25 95% 53%;
+    --chart-1: 25 95% 53%;
+    --chart-2: 160 84% 39%;
+    --chart-3: 187 92% 43%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 0 84% 60%;
     --radius: 0.5rem;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+    /* Brand palette (same as the admin panel) */
+    --brand: 25 95% 53%;
+    --brand-foreground: 0 0% 100%;
+    --brand-hover: 21 90% 48%;
+    --brand-dark: 18 88% 40%;
+    --brand-light: 21 96% 61%;
+    --brand-lighter: 26 97% 72%;
+    --brand-subtle: 33 100% 97%;
+    --brand-muted: 34 100% 92%;
+
+    --brand-secondary: 38 92% 50%;
+    --brand-secondary-foreground: 0 0% 100%;
+    --brand-secondary-hover: 32 95% 44%;
+    --brand-secondary-light: 43 96% 56%;
+    --brand-secondary-subtle: 48 100% 96%;
+    --brand-secondary-muted: 48 96% 89%;
+
+    --brand-accent: 187 92% 43%;
+    --brand-accent-light: 188 86% 53%;
+
+    --brand-success: 160 84% 39%;
+    --brand-success-light: 160 66% 52%;
   }
   .dark {
-    --background: 217 91% 8%;
+    --background: 240 6% 4%;
     --foreground: 0 0% 98%;
-    --card: 217 91% 10%;
+    --card: 240 6% 6%;
     --card-foreground: 0 0% 98%;
-    --popover: 217 91% 10%;
+    --popover: 240 6% 6%;
     --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
+    --primary: 25 95% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 4% 16%;
     --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 0 0% 14.9%;
+    --muted: 240 4% 10%;
+    --muted-foreground: 240 4% 66%;
+    --accent: 187 92% 43%;
     --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    --border: 240 4% 16%;
+    --input: 240 4% 16%;
+    --ring: 25 95% 53%;
+    --chart-1: 25 95% 53%;
+    --chart-2: 160 84% 39%;
+    --chart-3: 187 92% 43%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 0 84% 60%;
   }
 }
 
@@ -78,5 +104,27 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* Prevent scale hover effects on touch devices */
+@layer utilities {
+  @media not all and (hover: hover) and (pointer: fine) {
+    .hover\:scale-105:hover,
+    .hover\:scale-110:hover,
+    .hover\:scale-\[1\.03\]:hover {
+      transform: none !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,0 +1,167 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { forwardRef, type AnchorHTMLAttributes } from "react";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const nav = vi.hoisted(() => ({ pathname: "/dashboard/users/user-1" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+const logout = vi.hoisted(() => vi.fn());
+vi.mock("@/modules/auth/hooks/useLogout", () => ({ useLogout: () => ({ logout, isLoggingOut: false }) }));
+
+// The bell loads the notifications API; its internals are not what these tests are about.
+vi.mock("@/modules/notifications/components/NotificationBell", () => ({
+  NotificationBell: () => <button type="button">Notificaciones (campana)</button>,
+}));
+
+// Like the real Link, it forwards its ref (Radix tooltips need it when the sidebar is folded).
+vi.mock("next/link", () => ({
+  default: forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>(
+    ({ href, children, onClick, ...props }, ref) => (
+      <a
+        ref={ref}
+        href={href}
+        {...props}
+        onClick={(event) => {
+          // jsdom cannot navigate: keep the click inside the page.
+          event.preventDefault();
+          onClick?.(event);
+        }}
+      >
+        {children}
+      </a>
+    )
+  ),
+}));
+
+import { DashboardShell } from "@/components/layouts/DashboardShell";
+import { SidebarProvider } from "@/contexts/SidebarContext";
+import { useAuthStore } from "@/modules/auth/store/auth";
+import { clearSession } from "@/modules/auth/utils/session";
+import { makeUser } from "../../helpers/auth";
+
+// A function (not a constant element): re-rendering with the very same element makes React skip the render.
+const shell = () => (
+  <SidebarProvider>
+    <DashboardShell>
+      <p>Contenido de la página</p>
+    </DashboardShell>
+  </SidebarProvider>
+);
+
+const renderShell = () => render(shell());
+
+/** The desktop sidebar is always in the DOM (CSS hides it below `md`): scope queries to it. */
+const desktopSidebar = () => within(document.querySelector("aside") as HTMLElement);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearSession();
+  nav.pathname = "/dashboard/users/user-1";
+  useAuthStore.getState().login("access-1", "refresh-1", 3600, makeUser());
+});
+
+describe("Sidebar", () => {
+  it("lista las secciones en español y marca la actual con aria-current, también en rutas anidadas", () => {
+    renderShell();
+    const sidebar = desktopSidebar();
+
+    ["Inicio", "Usuarios", "Establecimientos", "Empleados", "Roles", "Permisos", "Planes", "Métodos de pago", "Notificaciones", "Configuración"].forEach(
+      (label) => expect(sidebar.getByRole("link", { name: label })).toBeInTheDocument()
+    );
+    expect(sidebar.getByRole("link", { name: "Usuarios" })).toHaveAttribute("aria-current", "page");
+    expect(sidebar.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
+    expect(sidebar.getByRole("link", { name: "Roles" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("muestra al usuario con su rol y la campana de notificaciones en el pie", () => {
+    renderShell();
+    const sidebar = desktopSidebar();
+
+    expect(sidebar.getByText("Sergio Root")).toBeInTheDocument();
+    // "Superadmin" is also the brand caption: the role is the second line of the user block.
+    expect(sidebar.getByText("Superadmin", { selector: "span.truncate" })).toBeInTheDocument();
+    expect(sidebar.getByRole("button", { name: /Notificaciones \(campana\)/ })).toBeInTheDocument();
+    expect(sidebar.getByRole("button", { name: "Cambiar tema" })).toBeInTheDocument();
+  });
+
+  it("'Cerrar sesión' ejecuta el logout", async () => {
+    renderShell();
+
+    await userEvent.click(desktopSidebar().getByRole("button", { name: "Cerrar sesión" }));
+
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("se pliega con el botón: los items conservan su nombre accesible y el contenido corre su margen", async () => {
+    renderShell();
+    const toggle = desktopSidebar().getByRole("button", { name: "Menú lateral" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("main")).toHaveClass("md:pl-[260px]");
+
+    await userEvent.click(toggle);
+
+    expect(desktopSidebar().getByRole("button", { name: "Menú lateral" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("main")).toHaveClass("md:pl-[72px]");
+    expect(desktopSidebar().getByRole("link", { name: "Usuarios" })).toHaveAttribute("aria-current", "page");
+    expect(desktopSidebar().getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
+  });
+});
+
+describe("Navegación en pantallas chicas", () => {
+  it("el botón del encabezado abre el cajón, que se cierra con Escape", async () => {
+    renderShell();
+    const menuButton = screen.getByRole("button", { name: "Abrir menú de navegación" });
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.click(menuButton);
+
+    const drawer = await screen.findByRole("dialog", { name: "Menú de navegación" });
+    expect(within(drawer).getByRole("link", { name: "Usuarios" })).toHaveAttribute("aria-current", "page");
+    expect(within(drawer).getByRole("button", { name: "Cerrar menú" })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("el cajón está siempre expandido y se cierra al elegir una sección", async () => {
+    renderShell();
+    // Even with the desktop sidebar folded, the drawer shows names (it has its own provider).
+    await userEvent.click(desktopSidebar().getByRole("button", { name: "Menú lateral" }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+
+    const drawer = await screen.findByRole("dialog");
+    expect(within(drawer).getByText("Plataforma")).toBeInTheDocument();
+
+    await userEvent.click(within(drawer).getByRole("link", { name: "Roles" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("se cierra solo cuando cambia la ruta (por ejemplo, con el botón atrás del navegador)", async () => {
+    const { rerender } = renderShell();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+    await screen.findByRole("dialog");
+
+    nav.pathname = "/dashboard/roles";
+    rerender(shell());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("el botón 'Cerrar menú' cierra el cajón", async () => {
+    renderShell();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cerrar menú" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});

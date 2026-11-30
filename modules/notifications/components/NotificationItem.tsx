@@ -1,75 +1,119 @@
 "use client";
 
+import {
+  Bell,
+  Bike,
+  Clock,
+  HandCoins,
+  Lock,
+  LockOpen,
+  Megaphone,
+  PackageMinus,
+  PackageX,
+  Scale,
+  Store,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Notification } from "../types/notification";
+import { timeAgo } from "../utils/timeAgo";
 
 interface NotificationItemProps {
   notification: Notification;
   onMarkAsRead: (id: string) => void;
 }
 
-function timeAgo(dateStr: string): string {
-  const now = new Date();
-  const date = new Date(dateStr);
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+/** Notifications of the system (`kind` set) get the icon of what they tell about. */
+const KIND_ICONS: Record<string, LucideIcon> = {
+  CASH_DIFFERENCE: Scale,
+  CASH_OPEN_OVERDUE: Clock,
+  CASH_WHILE_CLOSED: Lock,
+  CASH_OPENING_DIFFERENCE: LockOpen,
+  COURIER_SETTLEMENT_REQUESTED: HandCoins,
+  COURIER_SETTLEMENT_DIFFERENCE: Scale,
+  WAITER_TABLES_CHANGED: Users,
+  DELIVERY_ASSIGNED: Bike,
+  INGREDIENT_OUT: PackageX,
+  INGREDIENT_LOW: PackageMinus,
+};
 
-  if (seconds < 60) return "Just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString();
-}
+const iconOf = ({ kind, type }: Notification): LucideIcon => {
+  if (kind) return KIND_ICONS[kind] ?? Bell;
+  return type === "ESTABLISHMENT" ? Store : Megaphone;
+};
 
+const senderOf = ({ senderName, kind }: Notification): string | null => senderName || (kind ? "Sistema" : null);
+
+/** One notification: unread tint and dot, icon chip, title, time, body and who sent it. */
 export function NotificationItem({ notification, onMarkAsRead }: NotificationItemProps) {
-  const handleClick = () => {
-    if (!notification.isRead) {
-      onMarkAsRead(notification.id);
-    }
+  const Icon = iconOf(notification);
+  const meta = [senderOf(notification), notification.establishmentName].filter(Boolean).join(" · ");
+  const { isRead } = notification;
+
+  const markAsRead = () => {
+    if (!isRead) onMarkAsRead(notification.id);
   };
 
   return (
-    <div
-      onClick={handleClick}
-      className={`px-4 py-3 border-b last:border-b-0 cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800 ${
-        !notification.isRead ? "bg-blue-50/50 dark:bg-blue-900/10" : ""
-      }`}
+    // Clicking the row is a mouse shortcut; the keyboard has the "Marcar como leída" button below.
+    <li
+      onClick={markAsRead}
+      className={cn(
+        "border-b border-zinc-200/60 px-4 py-3 transition-colors duration-200 last:border-b-0 dark:border-white/[0.06]",
+        isRead
+          ? "hover:bg-zinc-50 dark:hover:bg-white/5"
+          : "cursor-pointer bg-brand-secondary-subtle/50 hover:bg-brand-secondary-subtle dark:bg-brand-secondary/10 dark:hover:bg-brand-secondary/15"
+      )}
     >
       <div className="flex items-start gap-3">
-        <div className="mt-1.5">
-          {!notification.isRead && (
-            <div className="w-2 h-2 rounded-full bg-blue-500" />
+        <div className="mt-2 h-2 w-2 shrink-0">
+          {!isRead && (
+            <>
+              <div className="h-2 w-2 rounded-full bg-brand-secondary" aria-hidden="true" />
+              <span className="sr-only">Sin leer</span>
+            </>
           )}
-          {notification.isRead && <div className="w-2 h-2" />}
         </div>
-        <div className="flex-1 min-w-0">
+        <span
+          className="mt-0.5 shrink-0 rounded-full bg-zinc-100 p-1.5 text-zinc-600 dark:bg-white/10 dark:text-zinc-300"
+          aria-hidden="true"
+        >
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-              {notification.title}
-            </p>
-            <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{notification.title}</p>
+            <time
+              dateTime={notification.createdAt}
+              className="whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400"
+            >
               {timeAgo(notification.createdAt)}
-            </span>
+            </time>
           </div>
-          <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5 line-clamp-2">
-            {notification.body}
-          </p>
-          <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs text-gray-400 dark:text-gray-500">
-              {notification.senderName}
-            </span>
-            {notification.establishmentName && (
-              <>
-                <span className="text-xs text-gray-300 dark:text-gray-600">&middot;</span>
-                <span className="text-xs text-gray-400 dark:text-gray-500">
-                  {notification.establishmentName}
-                </span>
-              </>
+          <p className="mt-0.5 line-clamp-3 text-sm text-zinc-600 dark:text-zinc-300">{notification.body}</p>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            {meta ? <span className="text-xs text-zinc-500 dark:text-zinc-400">{meta}</span> : <span />}
+            {!isRead && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs text-brand-dark dark:text-brand-lighter"
+                aria-label={`Marcar como leída: ${notification.title}`}
+                onClick={(event) => {
+                  // The row would mark it as read a second time
+                  event.stopPropagation();
+                  markAsRead();
+                }}
+              >
+                Marcar como leída
+              </Button>
             )}
           </div>
         </div>
       </div>
-    </div>
+    </li>
   );
 }

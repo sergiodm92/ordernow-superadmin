@@ -1,21 +1,45 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Building2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
-import { IEstablishment } from "@/modules/admin/types/establishment";
-import toastConfirm from "@/components/common/ToastConfirm";
+import { CardContent } from "@/components/ui/card";
+import { BreakableEmail } from "@/components/common/BreakableEmail";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
+import { GlassCard } from "@/components/common/GlassCard";
+import { PageHeader } from "@/components/common/PageHeader";
 import { EstablishmentDialog } from "@/modules/admin/components/establishments/EstablishmentDialog";
+import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
+import type { IEstablishment } from "@/modules/admin/types/establishment";
+
+/**
+ * An address: at most two lines, then an ellipsis (the whole value is in the tooltip), so a long one
+ * cannot stretch the row. The minimum width keeps a short one from wrapping into three narrow lines.
+ */
+function Address({ text }: { text: string | null | undefined }) {
+  if (!text) return <>-</>;
+  return (
+    <span className="line-clamp-2 block min-w-[140px] max-w-[220px]" title={text}>
+      {text}
+    </span>
+  );
+}
 
 export default function EstablishmentsPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedEstablishment, setSelectedEstablishment] = useState<IEstablishment | undefined>();
   const [mode, setMode] = useState<"create" | "edit">("create");
 
-  const { establishments, fetchEstablishments, createEstablishment, updateEstablishment, deleteEstablishment } = useEstablishments();
+  // The last row picked is kept while the confirmation fades out, so its text does not blank mid-animation.
+  const [toDelete, setToDelete] = useState<IEstablishment | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const { establishments, isLoading, isError, fetchEstablishments, createEstablishment, updateEstablishment, deleteEstablishment } =
+    useEstablishments();
 
   useEffect(() => {
     fetchEstablishments();
@@ -33,98 +57,139 @@ export default function EstablishmentsPage() {
     setIsOpen(true);
   };
 
-  const handleDelete = (id: number) => {
-    toastConfirm(
-      () => deleteEstablishment(id),
-      "¿Estás seguro de eliminar este establecimiento?"
-    );
-  };
-
-  const handleSubmit = async (data: any) => {
+  const handleSubmit = async (data: Parameters<typeof createEstablishment>[0]) => {
     try {
       if (mode === "create") {
         await createEstablishment(data);
       } else if (selectedEstablishment) {
         // UpdateEstablishmentDto doesn't accept userOwnerId — the backend's
         // whitelist validation 400s if it's present, so strip it here.
-        const { userOwnerId, ...updateData } = data;
+        const { userOwnerId: _userOwnerId, ...updateData } = data;
         await updateEstablishment(selectedEstablishment.id, updateData);
       }
       setIsOpen(false);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      // The dialog stays open for a retry; the axios interceptor already toasted the backend's reason.
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!toDelete) return;
+    setIsDeleting(true);
+    const deleted = await deleteEstablishment(toDelete.id);
+    setIsDeleting(false);
+    if (deleted) setDeleteOpen(false);
+  };
+
+  const columns: DataTableColumn<IEstablishment>[] = [
+    {
+      key: "name",
+      label: "Nombre",
+      render: (establishment) => (
+        <span className="font-medium text-zinc-900 dark:text-white">{establishment.name}</span>
+      ),
+    },
+    {
+      key: "address",
+      label: "Dirección",
+      render: (establishment) => <Address text={establishment.address} />,
+    },
+    { key: "city", label: "Ciudad", className: "whitespace-nowrap" },
+    { key: "phone", label: "Teléfono", className: "whitespace-nowrap" },
+    {
+      key: "email",
+      label: "Email",
+      render: (establishment) => (establishment.email ? <BreakableEmail email={establishment.email} /> : "-"),
+    },
+    {
+      key: "userOwnerId",
+      label: "Propietario",
+      render: (establishment) =>
+        establishment.userOwnerId ? (
+          <span title={establishment.userOwnerId} className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+            {establishment.userOwnerId.slice(0, 8)}
+          </span>
+        ) : (
+          <span className="text-zinc-500 dark:text-zinc-400">N/A</span>
+        ),
+    },
+  ];
+
+  const createButton = (
+    <Button variant="brand" onClick={handleCreate}>
+      <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+      Nuevo establecimiento
+    </Button>
+  );
+
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Establecimientos</h2>
-        <Button onClick={handleCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Agregar Establecimiento
-        </Button>
-      </div>
-      <div className="grid gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Todos los Establecimientos</CardTitle>
-            <CardDescription>
-              Lista de todos los establecimientos en el sistema.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Propietario ID</TableHead>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Dirección</TableHead>
-                  <TableHead>Ciudad</TableHead>
-                  <TableHead>Teléfono</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {establishments.map((establishment) => (
-                  <TableRow key={establishment.id}>
-                    <TableCell>{establishment.userOwnerId || 'N/A'}</TableCell>
-                    <TableCell className="font-medium">{establishment.name}</TableCell>
-                    <TableCell>{establishment.address}</TableCell>
-                    <TableCell>{establishment.city}</TableCell>
-                    <TableCell>{establishment.phone}</TableCell>
-                    <TableCell>{establishment.email}</TableCell>
-                    <TableCell className="text-right space-x-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleEdit(establishment)}
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-600"
-                        onClick={() => handleDelete(establishment.id)}
-                      >
-                        Eliminar
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Establecimientos"
+        subtitle="Todos los establecimientos de la plataforma."
+        icon={Building2}
+        actions={createButton}
+      />
+
+      <GlassCard>
+        <CardContent className="p-6">
+          {isError ? (
+            <ErrorState message="No se pudieron cargar los establecimientos." onRetry={fetchEstablishments} />
+          ) : (
+            <DataTable
+              data={establishments}
+              columns={columns}
+              rowKey={(establishment) => establishment.id}
+              isLoading={isLoading && establishments.length === 0}
+              emptyState={
+                <EmptyState
+                  icon={Building2}
+                  title="Sin establecimientos"
+                  message="Todavía no hay establecimientos creados."
+                  action={createButton}
+                />
+              }
+              actions={(establishment) => (
+                <>
+                  <RowActionButton
+                    label={`Editar ${establishment.name}`}
+                    icon={Pencil}
+                    tone="edit"
+                    onClick={() => handleEdit(establishment)}
+                  />
+                  <RowActionButton
+                    label={`Eliminar ${establishment.name}`}
+                    icon={Trash2}
+                    tone="danger"
+                    onClick={() => {
+                      setToDelete(establishment);
+                      setDeleteOpen(true);
+                    }}
+                  />
+                </>
+              )}
+            />
+          )}
+        </CardContent>
+      </GlassCard>
+
       <EstablishmentDialog
         open={isOpen}
         onOpenChange={setIsOpen}
         onSubmit={handleSubmit}
         establishment={selectedEstablishment}
         mode={mode}
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Eliminar establecimiento"
+        description={`Se eliminará ${toDelete?.name ?? "el establecimiento"} con sus mesas, menús, empleados y ajustes. Si ya tiene pedidos, pagos u otro historial no se puede eliminar. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        destructive
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDelete}
       />
     </div>
   );

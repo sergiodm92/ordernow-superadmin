@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { isAxiosError } from "axios";
 import { Crown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +13,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { FORM_INPUT_CLASS } from "@/components/common/formStyles";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { cn } from "@/lib/utils";
 import { IUser } from "@/modules/auth/types/user";
 import { useAssignPlan } from "../../hooks/useUserSubscriptions";
 import type { Plan } from "../../types/plan";
@@ -23,7 +25,7 @@ import { mayStillBeBilledByProvider, providerLabel, statusLabel } from "../../ut
 const formatLimit = (value: number) => (value === -1 ? "Ilimitado" : String(value));
 
 interface ChangePlanDialogProps {
-  user: IUser;
+  user: Pick<IUser, "id" | "firstName" | "lastName">;
   /** Los planes que se pueden asignar (los activos). */
   plans: Plan[];
   /** La suscripción guardada del usuario; undefined = todavía no cargó, o tiene la FREE implícita. */
@@ -57,11 +59,8 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
           toast.success(`Plan ${selectedPlan?.displayName ?? selectedType} asignado a ${name}`);
           handleOpenChange(false);
         },
-        onError: (error) => {
-          // El backend explica el rechazo en español (p. ej. que Stripe o Mercado Pago siguen cobrando).
-          const message = isAxiosError(error) ? error.response?.data?.message : undefined;
-          toast.error(typeof message === "string" && message ? message : "No se pudo asignar el plan");
-        },
+        // Sin onError: el backend explica el rechazo en español (p. ej. que Stripe o Mercado Pago
+        // siguen cobrando) y el interceptor de axios ya lo muestra. El diálogo queda abierto.
       }
     );
   };
@@ -69,9 +68,14 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Cambiar plan de ${name}`}>
-          <Crown className="mr-1 h-4 w-4" />
-          Plan
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 w-8 p-0"
+          aria-label={`Cambiar plan de ${name}`}
+          title="Cambiar plan"
+        >
+          <Crown className="h-4 w-4" aria-hidden="true" />
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[460px]">
@@ -92,10 +96,10 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
           </p>
 
           {billed && subscription?.paymentProvider && (
-            <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <InlineNotice tone="warning" role="alert">
               Este usuario tiene una suscripción que cobra {providerLabel(subscription.paymentProvider)}. Tiene que
               cancelarla él mismo antes de poder asignarle un plan a mano.
-            </p>
+            </InlineNotice>
           )}
 
           <div className="space-y-2">
@@ -104,7 +108,10 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
             </label>
             <select
               id={`plan-${user.id}`}
-              className="w-full h-10 px-3 rounded-md border border-input bg-background disabled:opacity-60"
+              className={cn(
+                "h-10 w-full rounded-md border px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:[color-scheme:dark]",
+                FORM_INPUT_CLASS
+              )}
               value={selectedType}
               disabled={billed || assign.isPending}
               onChange={(event) => setChoice(event.target.value)}

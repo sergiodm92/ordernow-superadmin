@@ -1,5 +1,5 @@
 import api from "@/config/api.axios";
-import { ApiBody, ApiData, ApiRawBody, Schemas } from "@/types/api";
+import { ApiBody, ApiRawBody, Schemas } from "@/types/api";
 import { Role } from "@/modules/admin/types/role";
 import { IEstablishment } from "../types/user";
 
@@ -20,13 +20,6 @@ interface AuthResponse {
   };
   roles: Role[];
   establishments: IEstablishment[];
-}
-
-interface TokenRefreshResponse {
-  token: string;
-  refreshToken: string;
-  tokenExpiresIn: number;
-  tokenType: string;
 }
 
 // Decodifica el payload de un JWT y calcula segundos hasta la expiración
@@ -50,7 +43,12 @@ const getTokenExpiresIn = (jwt: string): number => {
 type ChangePasswordData = ApiBody<"/api/v1/auth/change-password", "post">;
 
 export const loginAdminService = async ({email, password}: LoginData): Promise<AuthResponse> => {
-  const response = await api.post<{ data: RawAuthResponse }>("/auth/admin/login", { email, password });
+  // useLogin shows its own (Spanish, per status) messages: the interceptor must not toast these failures too.
+  const response = await api.post<{ data: RawAuthResponse }>(
+    "/auth/admin/login",
+    { email, password },
+    { skipErrorToast: true }
+  );
   const raw = response.data.data;
   const backendUser = raw.user;
 
@@ -74,43 +72,46 @@ export const loginAdminService = async ({email, password}: LoginData): Promise<A
   };
 };
 
-export const refreshTokenService = async (refreshToken: string): Promise<TokenRefreshResponse> => {
-  const response = await api.post<{ data: RawAuthResponse }>("/auth/refresh-token", { refreshToken });
-  const raw = response.data.data;
+interface LogoutOptions {
+  /** Blacklisted along with the access token, so it cannot be exchanged for new tokens. */
+  refreshToken?: string | null;
+  /** Only for a session that is not in the auth store (it is read from there otherwise). */
+  accessToken?: string;
+}
 
-  return {
-    token: raw.accessToken,
-    refreshToken: raw.refreshToken,
-    tokenExpiresIn: getTokenExpiresIn(raw.accessToken),
-    // AuthResponsePayload has no tokenType field — the backend always issues Bearer tokens.
-    tokenType: "Bearer",
-  };
-};
+// Best-effort: callers must never block a local logout on this call, so it has a short timeout
+// and the interceptor does not toast its failures.
+const LOGOUT_TIMEOUT_MS = 5000;
 
-export const getUserProfileService = async () => {
-  const response = await api.get<{ data: ApiData<"/api/v1/users/me", "get"> }>("/users/me");
-  return response.data.data;
-};
-
-export const logoutService = async () => {
-  const response = await api.post<ApiRawBody<"/api/v1/auth/logout", "post">>("/auth/logout");
+// POST /auth/logout?refreshToken=... blacklists the Bearer access token and, when given, the refresh token.
+export const logoutService = async ({ refreshToken, accessToken }: LogoutOptions = {}) => {
+  const response = await api.post<ApiRawBody<"/api/v1/auth/logout", "post">>("/auth/logout", null, {
+    params: refreshToken ? { refreshToken } : undefined,
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    timeout: LOGOUT_TIMEOUT_MS,
+    skipErrorToast: true,
+  });
   return response.data;
 };
 
 // POST /auth/change-password validates currentPassword + a PASSWORD_CHANGE 2FA code
 // in a single call — request the code first via requestPasswordChangeCodeService.
 export const changePasswordService = async (data: ChangePasswordData) => {
+  // The form maps the 401s (wrong current password / wrong code) to Spanish messages itself.
   const response = await api.post<ApiRawBody<"/api/v1/auth/change-password", "post">>(
     "/auth/change-password",
-    data
+    data,
+    { skipErrorToast: true }
   );
   return response.data;
 };
 
 export const requestPasswordChangeCodeService = async () => {
   // /auth/2fa/generate is x-raw-response (not wrapped in the {success,message,data} envelope).
-  const response = await api.post<ApiRawBody<"/api/v1/auth/2fa/generate", "post">>("/auth/2fa/generate", {
-    verificationType: "PASSWORD_CHANGE",
-  });
+  const response = await api.post<ApiRawBody<"/api/v1/auth/2fa/generate", "post">>(
+    "/auth/2fa/generate",
+    { verificationType: "PASSWORD_CHANGE" },
+    { skipErrorToast: true }
+  );
   return response.data;
 };

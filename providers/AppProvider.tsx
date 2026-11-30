@@ -1,45 +1,28 @@
 'use client';
 
-import { ThemeProvider } from '@/components/common/ThemeProvider';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
-import { useEffect, useRef, useState } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import GlobalLoading from '@/components/common/GlobalLoading';
-import { useLoadingStore } from '@/store/loading';
+import { useHydrated } from '@/hooks/useHydrated';
+import { createQueryClient } from '@/providers/queryClient';
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const queryClient = useRef(new QueryClient());
-  const { showLoading, hideLoading } = useLoadingStore();
+  // One client for the whole life of the app (a render must not build and drop one each time).
+  const [queryClient] = useState(createQueryClient);
 
-  const [isMounted, setIsMounted] = useState(false);
+  // Nothing is drawn until hydration: the auth session lives in localStorage, which the server
+  // does not know. No loading message and no extra effect chain: mounting is a single paint, and
+  // useRequireAuth (inside the children) decides about the redirect right after.
+  const isHydrated = useHydrated();
 
-  useEffect(() => {
-    showLoading('Inicializando aplicación...');
-    setIsMounted(true);
-  }, [showLoading]);
-
-  useEffect(() => {
-    if (isMounted) {
-      hideLoading();
-    }
-  }, [isMounted, hideLoading]);
-
-  if (!isMounted) {
+  if (!isHydrated) {
     return null;
   }
 
   return (
-    <QueryClientProvider client={queryClient.current}>
-      <ThemeProvider
-        attribute="class"
-        defaultTheme="system"
-        enableSystem
-        disableTransitionOnChange
-      >
-        {children}
-        <GlobalLoading />
-      </ThemeProvider>
-      <Toaster />
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <GlobalLoading />
     </QueryClientProvider>
   );
 }

@@ -1,20 +1,11 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/hooks/useToast";
-import { cn } from "@/lib/utils";
-import { Plan } from "../../types/plan";
-import { type ChangeEvent, useState, useEffect, useMemo } from "react";
-import { type Control, useForm } from "react-hook-form";
+import { Plan, type CreatePlanDto, type UpdatePlanPayload } from "../../types/plan";
+import { type ChangeEvent, type ReactNode, useState, useEffect, useMemo } from "react";
+import { type Control, type UseFormReturn, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Form,
@@ -25,7 +16,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Info, Plus } from "lucide-react";
+import { Info } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -35,6 +26,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FormDialog } from "@/components/common/FormDialog";
+import { FORM_INPUT_CLASS } from "@/components/common/formStyles";
+import { InlineNotice } from "@/components/common/InlineNotice";
 import {
   PLAN_DESCRIPTION_MAX_LENGTH,
   PLAN_TYPES,
@@ -53,7 +47,7 @@ type ArsPriceFieldName = "monthlyPriceArs" | "yearlyPriceArs";
 /**
  * Precio en pesos enteros; vacío = sin precio. Es un campo de texto y no de número a propósito: un
  * `type="number"` lee "50.000" como 50 (el punto como decimal) y se guardaría un precio mil veces
- * menor. Acá solo se aceptan dígitos y, debajo, se lee en voz alta cómo se va a guardar.
+ * menor. Aquí solo se aceptan dígitos y, debajo, se lee en voz alta cómo se va a guardar.
  */
 function ArsPriceField({
   control,
@@ -75,11 +69,20 @@ function ArsPriceField({
           <FormItem>
             <FormLabel>{label}</FormLabel>
             <FormControl>
-              <Input type="text" inputMode="numeric" autoComplete="off" placeholder="Sin precio" {...field} />
+              <Input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Sin precio"
+                className={FORM_INPUT_CLASS}
+                {...field}
+              />
             </FormControl>
             <FormDescription>
               Solo números, sin puntos ni comas (ej. 49900). Vacío = sin precio.
-              {savedAs && <span className="block font-medium text-foreground">Se guardará como {savedAs}</span>}
+              {savedAs && (
+                <span className="block font-medium text-zinc-900 dark:text-white">Se guardará como {savedAs}</span>
+              )}
             </FormDescription>
             <FormMessage />
           </FormItem>
@@ -105,17 +108,85 @@ function numberInputProps<F extends { value: number | null; onChange: (...event:
   };
 }
 
-interface PlanDialogProps {
-  plan?: Plan;
-  onSubmit: (data: any) => Promise<void>;
-  trigger?: React.ReactNode;
-  title: string;
-  onClose?: () => void;
+type LimitName = "maxMenuItems" | "maxTables" | "maxEmployees" | "maxCategories" | "maxOptionGroups" | "maxPromotions";
+type UnlimitedName =
+  | "unlimitedMenuItems"
+  | "unlimitedTables"
+  | "unlimitedEmployees"
+  | "unlimitedCategories"
+  | "unlimitedOptionGroups"
+  | "unlimitedPromotions";
+
+/** Un límite: el nombre, el tilde "Ilimitado" y, si no está tildado, el número. */
+function LimitField({
+  form,
+  label,
+  name,
+  unlimitedName,
+}: {
+  form: UseFormReturn<PlanFormValues>;
+  label: string;
+  name: LimitName;
+  unlimitedName: UnlimitedName;
+}) {
+  const unlimited = form.watch(unlimitedName);
+  return (
+    <div className="space-y-2 rounded-lg border border-zinc-200/60 p-3 dark:border-white/10">
+      <div className="flex items-center justify-between">
+        <span className="text-sm">{label}</span>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            aria-label={`${label}: ilimitado`}
+            checked={unlimited}
+            onCheckedChange={(checked) => form.setValue(unlimitedName, !!checked)}
+          />
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">Ilimitado</span>
+        </div>
+      </div>
+      {!unlimited && (
+        <FormField
+          control={form.control}
+          name={name}
+          render={({ field }) => (
+            <FormItem>
+              <FormControl>
+                <Input type="number" min={0} aria-label={label} className={FORM_INPUT_CLASS} {...numberInputProps(field)} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+    </div>
+  );
 }
 
-export function PlanDialog({ plan, onSubmit, trigger, title, onClose }: PlanDialogProps) {
+const SWITCH_ROW_CLASS =
+  "flex flex-row items-center justify-between gap-4 space-y-0 rounded-lg border border-zinc-200/60 p-4 dark:border-white/10";
+
+type PlanDialogBaseProps = {
+  trigger?: ReactNode;
+  title: string;
+  onClose?: () => void;
+};
+
+type PlanDialogProps = PlanDialogBaseProps &
+  (
+    | {
+        /** Editar: el plan a editar. El guardado recibe el cuerpo de PUT /plans/:id (nunca lleva `planType`). */
+        plan: Plan;
+        onSubmit: (payload: UpdatePlanPayload) => Promise<void>;
+      }
+    | {
+        /** Alta. El guardado recibe el cuerpo de POST /plans. */
+        plan?: undefined;
+        onSubmit: (payload: CreatePlanDto) => Promise<void>;
+      }
+  );
+
+export function PlanDialog(props: PlanDialogProps) {
+  const { plan, trigger, title, onClose } = props;
   const [open, setOpen] = useState(!!plan);
-  const { toast } = useToast();
 
   useEffect(() => {
     if (plan && !trigger) {
@@ -134,22 +205,19 @@ export function PlanDialog({ plan, onSubmit, trigger, title, onClose }: PlanDial
 
   const handleSubmit = async (data: PlanFormValues) => {
     try {
-      const payload = isEditing ? buildUpdatePlanPayload(data) : buildCreatePlanPayload(data);
-      await onSubmit(payload);
-      setOpen(false);
-      form.reset();
-      onClose?.();
-      toast({
-        title: "Éxito",
-        description: `Plan ${plan ? "actualizado" : "creado"} exitosamente`,
-      });
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: `Error al ${plan ? "actualizar" : "crear"} el plan`,
-        variant: "destructive",
-      });
+      if (props.plan) {
+        await props.onSubmit(buildUpdatePlanPayload(data));
+      } else {
+        await props.onSubmit(buildCreatePlanPayload(data));
+      }
+    } catch {
+      // The failure is already toasted (the axios interceptor shows the backend's message): the
+      // dialog stays open so the form can be fixed and sent again.
+      return;
     }
+    setOpen(false);
+    form.reset();
+    onClose?.();
   };
 
   const handleOpenChange = (newOpen: boolean) => {
@@ -159,409 +227,213 @@ export function PlanDialog({ plan, onSubmit, trigger, title, onClose }: PlanDial
     }
   };
 
-  const watchUnlimitedMenuItems = form.watch("unlimitedMenuItems");
-  const watchUnlimitedTables = form.watch("unlimitedTables");
-  const watchUnlimitedEmployees = form.watch("unlimitedEmployees");
-  const watchUnlimitedCategories = form.watch("unlimitedCategories");
-  const watchUnlimitedOptionGroups = form.watch("unlimitedOptionGroups");
-  const watchUnlimitedPromotions = form.watch("unlimitedPromotions");
+  const isSubmitting = form.formState.isSubmitting;
+  const submitLabel = isSubmitting ? "Guardando..." : plan ? "Actualizar plan" : "Crear plan";
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Crear Plan
-          </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <Form {...form}>
-          {/* noValidate: la validación es la de zod, con mensajes en español en cada campo; la nativa
-              (min/step de los inputs numéricos) mostraría un globito del navegador en su lugar. */}
-          <form
-            noValidate
-            onSubmit={form.handleSubmit(handleSubmit)}
-            className="space-y-4 overflow-y-auto max-h-[calc(90vh-8rem)] pr-2"
-          >
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="planType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Tipo de Plan</FormLabel>
-                    {isEditing ? (
-                      <>
-                        <FormControl>
-                          <Input value={field.value} disabled />
-                        </FormControl>
-                        <FormDescription>El tipo de un plan no se puede cambiar.</FormDescription>
-                      </>
-                    ) : (
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccionar tipo" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {PLAN_TYPES.map((type) => (
-                            <SelectItem key={type} value={type}>
-                              {type}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="displayName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nombre</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Nombre del plan" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+    <FormDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={title}
+      description={
+        plan
+          ? `Cambia los precios, los límites y el estado de ${plan.displayName}.`
+          : "Define un plan de suscripción: su precio, sus límites y si se puede contratar."
+      }
+      // noValidate: la validación es la de zod, con mensajes en español en cada campo; la nativa
+      // (min/step de los inputs numéricos) mostraría un globito del navegador en su lugar.
+      noValidate
+      onSubmit={form.handleSubmit(handleSubmit)}
+      submitLabel={submitLabel}
+      isSubmitting={isSubmitting}
+      trigger={trigger}
+      className="sm:max-w-2xl"
+    >
+      <Form {...form}>
+        <div className="space-y-4">
+          {!isEditing && (
+            <InlineNotice tone="info" icon={Info}>
+              Cada tipo de plan existe una sola vez y el backend ya trae los cuatro: crear uno solo funciona si
+              antes eliminaste el plan de ese tipo.
+            </InlineNotice>
+          )}
 
+          <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
-              name="description"
+              name="planType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Descripción</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="Descripción del plan" {...field} rows={2} />
-                  </FormControl>
-                  <FormDescription
-                    className={cn(
-                      "text-right text-xs",
-                      field.value.length > PLAN_DESCRIPTION_MAX_LENGTH && "text-destructive"
-                    )}
-                  >
-                    {field.value.length}/{PLAN_DESCRIPTION_MAX_LENGTH}
-                  </FormDescription>
+                  <FormLabel>Tipo de plan</FormLabel>
+                  {isEditing ? (
+                    <>
+                      <FormControl>
+                        <Input value={field.value} disabled className={FORM_INPUT_CLASS} />
+                      </FormControl>
+                      <FormDescription>El tipo de un plan no se puede cambiar.</FormDescription>
+                    </>
+                  ) : (
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger className={FORM_INPUT_CLASS}>
+                          <SelectValue placeholder="Seleccionar tipo" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {PLAN_TYPES.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
             />
-
-            <div className="grid grid-cols-2 gap-4">
-              <ArsPriceField control={form.control} name="monthlyPriceArs" label="Precio mensual (ARS)" />
-              <ArsPriceField control={form.control} name="yearlyPriceArs" label="Precio anual (ARS)" />
-            </div>
-
-            <div
-              role="note"
-              className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground"
-            >
-              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                Los precios nuevos rigen para las suscripciones nuevas: las suscripciones activas
-                conservan el monto con el que se crearon. Un plan sin precio en ARS para un ciclo no
-                se puede comprar con Mercado Pago.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="monthlyPriceUsd"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Precio mensual (USD, referencia)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        placeholder="0.00"
-                        {...numberInputProps(field)}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="yearlyPriceUsd"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Precio anual (USD, referencia)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        placeholder="0.00"
-                        {...numberInputProps(field)}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <div className="space-y-3">
-              <h4 className="font-medium text-sm">Límites</h4>
-              <div className="grid grid-cols-2 gap-4">
-                {/* Max Menu Items */}
-                <div className="space-y-2 border rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Menu Items</span>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={watchUnlimitedMenuItems}
-                        onCheckedChange={(checked) => form.setValue("unlimitedMenuItems", !!checked)}
-                      />
-                      <span className="text-xs text-muted-foreground">Ilimitado</span>
-                    </div>
-                  </div>
-                  {!watchUnlimitedMenuItems && (
-                    <FormField
-                      control={form.control}
-                      name="maxMenuItems"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              {...numberInputProps(field)}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </div>
-
-                {/* Max Tables */}
-                <div className="space-y-2 border rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Mesas</span>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={watchUnlimitedTables}
-                        onCheckedChange={(checked) => form.setValue("unlimitedTables", !!checked)}
-                      />
-                      <span className="text-xs text-muted-foreground">Ilimitado</span>
-                    </div>
-                  </div>
-                  {!watchUnlimitedTables && (
-                    <FormField
-                      control={form.control}
-                      name="maxTables"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              {...numberInputProps(field)}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </div>
-
-                {/* Max Employees */}
-                <div className="space-y-2 border rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Empleados</span>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={watchUnlimitedEmployees}
-                        onCheckedChange={(checked) => form.setValue("unlimitedEmployees", !!checked)}
-                      />
-                      <span className="text-xs text-muted-foreground">Ilimitado</span>
-                    </div>
-                  </div>
-                  {!watchUnlimitedEmployees && (
-                    <FormField
-                      control={form.control}
-                      name="maxEmployees"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              {...numberInputProps(field)}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </div>
-
-                {/* Max Categories */}
-                <div className="space-y-2 border rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Categorías</span>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={watchUnlimitedCategories}
-                        onCheckedChange={(checked) => form.setValue("unlimitedCategories", !!checked)}
-                      />
-                      <span className="text-xs text-muted-foreground">Ilimitado</span>
-                    </div>
-                  </div>
-                  {!watchUnlimitedCategories && (
-                    <FormField
-                      control={form.control}
-                      name="maxCategories"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              {...numberInputProps(field)}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </div>
-
-                {/* Max Option Groups */}
-                <div className="space-y-2 border rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Grupos de opciones</span>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={watchUnlimitedOptionGroups}
-                        onCheckedChange={(checked) => form.setValue("unlimitedOptionGroups", !!checked)}
-                      />
-                      <span className="text-xs text-muted-foreground">Ilimitado</span>
-                    </div>
-                  </div>
-                  {!watchUnlimitedOptionGroups && (
-                    <FormField
-                      control={form.control}
-                      name="maxOptionGroups"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              {...numberInputProps(field)}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </div>
-
-                {/* Max Promotions */}
-                <div className="space-y-2 border rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Promociones</span>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={watchUnlimitedPromotions}
-                        onCheckedChange={(checked) => form.setValue("unlimitedPromotions", !!checked)}
-                      />
-                      <span className="text-xs text-muted-foreground">Ilimitado</span>
-                    </div>
-                  </div>
-                  {!watchUnlimitedPromotions && (
-                    <FormField
-                      control={form.control}
-                      name="maxPromotions"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min={0}
-                              {...numberInputProps(field)}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-
             <FormField
               control={form.control}
-              name="deliveryEnabled"
+              name="displayName"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                  <div className="space-y-0.5">
-                    <FormLabel>Delivery</FormLabel>
-                    <div className="text-sm text-muted-foreground">
-                      Habilitar servicio de delivery
-                    </div>
-                  </div>
+                <FormItem>
+                  <FormLabel>Nombre</FormLabel>
                   <FormControl>
-                    <Switch
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
+                    <Input placeholder="Nombre del plan" className={FORM_INPUT_CLASS} {...field} />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
+          </div>
 
+          <FormField
+            control={form.control}
+            name="description"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Descripción</FormLabel>
+                <FormControl>
+                  <Textarea placeholder="Descripción del plan" className={FORM_INPUT_CLASS} {...field} rows={2} />
+                </FormControl>
+                <FormDescription
+                  className={cn(
+                    "text-right text-xs",
+                    field.value.length > PLAN_DESCRIPTION_MAX_LENGTH && "text-destructive"
+                  )}
+                >
+                  {field.value.length}/{PLAN_DESCRIPTION_MAX_LENGTH}
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ArsPriceField control={form.control} name="monthlyPriceArs" label="Precio mensual (ARS)" />
+            <ArsPriceField control={form.control} name="yearlyPriceArs" label="Precio anual (ARS)" />
+          </div>
+
+          <InlineNotice tone="info" role="note" icon={Info}>
+            Los precios nuevos rigen para las suscripciones nuevas: las suscripciones activas conservan el monto con
+            el que se crearon. Un plan sin precio en ARS para un ciclo no se puede comprar con Mercado Pago.
+          </InlineNotice>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
-              name="active"
+              name="monthlyPriceUsd"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                  <div className="space-y-0.5">
-                    <FormLabel>Activo</FormLabel>
-                    <div className="text-sm text-muted-foreground">
-                      {field.value === undefined
-                        ? "No se pudo leer el estado actual del plan: se conserva mientras no se cambie este interruptor."
-                        : "Un plan inactivo sale del catálogo público y no se puede comprar con Mercado Pago. Las suscripciones que ya lo tienen lo conservan."}
-                    </div>
-                  </div>
+                <FormItem>
+                  <FormLabel>Precio mensual (USD, referencia)</FormLabel>
                   <FormControl>
-                    <Switch
-                      checked={field.value === true}
-                      onCheckedChange={field.onChange}
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="0.00"
+                      className={FORM_INPUT_CLASS}
+                      {...numberInputProps(field)}
                     />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="yearlyPriceUsd"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Precio anual (USD, referencia)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="0.00"
+                      className={FORM_INPUT_CLASS}
+                      {...numberInputProps(field)}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
 
-            <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? "Guardando..." : `${plan ? "Actualizar" : "Crear"} Plan`}
-            </Button>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-zinc-900 dark:text-white">Límites</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <LimitField form={form} label="Ítems del menú" name="maxMenuItems" unlimitedName="unlimitedMenuItems" />
+              <LimitField form={form} label="Mesas" name="maxTables" unlimitedName="unlimitedTables" />
+              <LimitField form={form} label="Empleados" name="maxEmployees" unlimitedName="unlimitedEmployees" />
+              <LimitField form={form} label="Categorías" name="maxCategories" unlimitedName="unlimitedCategories" />
+              <LimitField
+                form={form}
+                label="Grupos de opciones"
+                name="maxOptionGroups"
+                unlimitedName="unlimitedOptionGroups"
+              />
+              <LimitField form={form} label="Promociones" name="maxPromotions" unlimitedName="unlimitedPromotions" />
+            </div>
+          </div>
+
+          <FormField
+            control={form.control}
+            name="deliveryEnabled"
+            render={({ field }) => (
+              <FormItem className={SWITCH_ROW_CLASS}>
+                <div className="space-y-0.5">
+                  <FormLabel>Delivery</FormLabel>
+                  <div className="text-sm text-muted-foreground">Habilitar servicio de delivery</div>
+                </div>
+                <FormControl>
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="active"
+            render={({ field }) => (
+              <FormItem className={SWITCH_ROW_CLASS}>
+                <div className="space-y-0.5">
+                  <FormLabel>Activo</FormLabel>
+                  <div className="text-sm text-muted-foreground">
+                    {field.value === undefined
+                      ? "No se pudo leer el estado actual del plan: se conserva mientras no se cambie este interruptor."
+                      : "Un plan inactivo sale del catálogo público y no se puede comprar con Mercado Pago. Las suscripciones que ya lo tienen lo conservan."}
+                  </div>
+                </div>
+                <FormControl>
+                  <Switch checked={field.value === true} onCheckedChange={field.onChange} />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+        </div>
+      </Form>
+    </FormDialog>
   );
 }

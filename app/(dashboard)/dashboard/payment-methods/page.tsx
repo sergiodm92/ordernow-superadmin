@@ -1,28 +1,25 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { CreditCard } from "lucide-react"
+"use client";
+
+import { CreditCard } from "lucide-react";
+import { EmptyState } from "@/components/common/EmptyState";
+import { GlassCard } from "@/components/common/GlassCard";
+import { PageHeader } from "@/components/common/PageHeader";
 
 export default function PaymentMethodsPage() {
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between space-y-2">
-        <h2 className="text-3xl font-bold tracking-tight">Payment Methods</h2>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Default Payment Method
-            </CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">Visa ending in 4242</div>
-            <p className="text-xs text-muted-foreground">
-              Expires 12/24
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Métodos de pago"
+        subtitle="Cómo cobra cada establecimiento a sus clientes."
+        icon={CreditCard}
+      />
+      <GlassCard>
+        <EmptyState
+          icon={CreditCard}
+          title="Próximamente"
+          message="Los métodos de pago se administran en cada establecimiento y todavía no hay una vista de toda la plataforma."
+        />
+      </GlassCard>
     </div>
-  )
+  );
 }

@@ -8,7 +8,6 @@ const services = vi.hoisted(() => ({
   createPlanService: vi.fn(),
   updatePlanService: vi.fn(),
   deletePlanService: vi.fn(),
-  deactivatePlanService: vi.fn(),
 }));
 
 vi.mock("@/modules/admin/services/planService", () => services);

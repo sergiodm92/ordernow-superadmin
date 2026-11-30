@@ -1,31 +1,30 @@
 import api from "@/config/api.axios";
+import { ApiData } from "@/types/api";
 import { CreatePlanDto, Plan, UpdatePlanDto } from "../types/plan";
 
-// Las respuestas se tipan con `Plan` y no con el contrato generado: ese no trae los precios en ARS (ver types/plan.ts).
 export const getPlansService = async (): Promise<Plan[]> => {
-  const response = await api.get<{ data: Plan[] }>("/plans");
+  const response = await api.get<{ data: ApiData<"/api/v1/plans", "get"> }>("/plans");
   return response.data.data;
 };
 
 export const createPlanService = async (data: CreatePlanDto): Promise<Plan> => {
-  const response = await api.post<{ data: Plan }>("/plans", data);
+  const response = await api.post<{ data: ApiData<"/api/v1/plans", "post"> }>("/plans", data);
   return response.data.data;
 };
 
 export const updatePlanService = async (data: UpdatePlanDto): Promise<Plan> => {
-  // El tipo de un plan no se cambia: PUT /plans/:id responde 400 ante cualquier propiedad que no
-  // conoce, y planType es una. Se saca acá aunque un llamador (o un `any`) lo siga mandando.
+  // A plan's type never changes: PUT /plans/:id answers 400 to any property it does not know, and
+  // planType is one. It is dropped here even if a caller (or an `any`) still sends it.
   const { id, ...body } = data as UpdatePlanDto & { planType?: unknown };
   delete body.planType;
-  const response = await api.put<{ data: Plan }>(`/plans/${id}`, body);
+  const response = await api.put<{ data: ApiData<"/api/v1/plans/{id}", "put"> }>(`/plans/${id}`, body);
   return response.data.data;
 };
 
-// DELETE and PATCH /deactivate both respond 204 (no body) — nothing to return.
+// DELETE responds 204 (no body). The caller words a refusal itself (see getPlanDeleteErrorMessage):
+// the backend's 409 message is "Data integrity violation", which does not say a subscription uses the plan.
+// There is no separate "deactivate" call: PUT with `active: false` does the same and PUT with
+// `active: true` brings the plan back, so the "Activo" switch of the edit form covers both.
 export const deletePlanService = async (id: number): Promise<void> => {
-  await api.delete(`/plans/${id}`);
-};
-
-export const deactivatePlanService = async (id: number): Promise<void> => {
-  await api.patch(`/plans/${id}/deactivate`);
+  await api.delete(`/plans/${id}`, { skipErrorToast: true });
 };

@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { Role } from "../types/role";
 
 interface RolesState {
@@ -13,12 +13,10 @@ export const useRolesStore = create<RolesState>()(
     (set) => ({
       roles: [],
       setRoles: (roles) => set({ roles }),
-      
     }),
-
     {
       name: "roles-storage", // Clave en localStorage
-      getStorage: () => localStorage, // Usa localStorage
+      storage: createJSONStorage(() => localStorage),
     }
   )
 );

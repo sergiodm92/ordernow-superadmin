@@ -1,169 +1,143 @@
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { ChevronDown, ChevronRight, Pencil, Trash2 } from 'lucide-react';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { useEffect, useMemo, useState } from 'react';
-import React from 'react';
-import { PermissionDTO } from '../../types/permission';
-import { useToast } from '@/hooks/useToast';
-import toastConfirm from '@/components/common/ToastConfirm';
+"use client";
+
+import { useMemo, useState, type ReactNode } from "react";
+import { Lock, Pencil, SearchX, Trash2 } from "lucide-react";
+import { BrandChip } from "@/components/common/BrandChip";
+import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
+import { EmptyState } from "@/components/common/EmptyState";
+import { FilterBar } from "@/components/common/FilterBar";
+import { Pager } from "@/components/common/Pager";
+import type { PermissionDTO } from "../../types/permission";
+
+const PAGE_SIZE = 20;
+
+/** The part of `resource:action` before the first colon: what the permission is about. */
+export const permissionFeature = (permission: PermissionDTO): string => permission.name.split(":")[0] || permission.name;
 
 interface PermissionsTableProps {
   permissions: PermissionDTO[];
+  isLoading?: boolean;
   onEdit: (permission: PermissionDTO) => void;
-  onDelete: (permissionId: string) => void;
+  /** The user asked to delete the permission: the page confirms it. */
+  onDelete: (permission: PermissionDTO) => void;
+  /** Shown in the empty state when there are no permissions at all (a "Nuevo permiso" button). */
+  emptyAction?: ReactNode;
 }
 
-export function PermissionsTable({ permissions = [], onEdit, onDelete }: PermissionsTableProps) {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filteredPermissions, setFilteredPermissions] = useState<PermissionDTO[]>([]);
-  const [expandedFeatures, setExpandedFeatures] = useState<string[]>([]);
-  const { toast } = useToast();
+/** Permissions grouped by feature (the filter), searchable, and paged on the client (the backend sends them all). */
+export function PermissionsTable({ permissions, isLoading = false, onEdit, onDelete, emptyAction }: PermissionsTableProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [featureFilter, setFeatureFilter] = useState("");
+  const [page, setPage] = useState(0);
 
-  const toggleFeature = (feature: string) => {
-    setExpandedFeatures(prev =>
-      prev.includes(feature)
-        ? prev.filter(f => f !== feature)
-        : [...prev, feature]
+  const features = useMemo(
+    () => Array.from(new Set(permissions.map(permissionFeature))).sort((a, b) => a.localeCompare(b)),
+    [permissions]
+  );
+
+  const filtered = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return permissions
+      .filter(
+        (permission) =>
+          (featureFilter === "" || permissionFeature(permission) === featureFilter) &&
+          (term === "" ||
+            permission.name.toLowerCase().includes(term) ||
+            permission.description.toLowerCase().includes(term))
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [permissions, searchTerm, featureFilter]);
+
+  // Deleting the last row of the last page leaves `page` past the end: show the last page instead.
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
+  const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+
+  const columns: DataTableColumn<PermissionDTO>[] = [
+    {
+      key: "feature",
+      label: "Característica",
+      render: (permission) => <BrandChip>{permissionFeature(permission)}</BrandChip>,
+    },
+    {
+      key: "name",
+      label: "Permiso",
+      render: (permission) => (
+        <span className="font-mono text-xs font-medium text-zinc-900 dark:text-white">{permission.name}</span>
+      ),
+    },
+    { key: "description", label: "Descripción" },
+  ];
+
+  const filtersActive = searchTerm.trim() !== "" || featureFilter !== "";
+
+  const emptyState =
+    permissions.length === 0 ? (
+      <EmptyState icon={Lock} title="Sin permisos" message="Todavía no hay permisos creados." action={emptyAction} />
+    ) : (
+      <EmptyState icon={SearchX} title="Sin resultados" message="Ningún permiso coincide con la búsqueda o el filtro." />
     );
-  };
-
-  useEffect(() => {
-    const filtered = permissions.filter((permission) => {
-      const searchTermLower = searchTerm.toLowerCase();
-      const [feature = '', action = ''] = permission.name.split(':');
-      
-      return feature.toLowerCase().includes(searchTermLower) ||
-        action.toLowerCase().includes(searchTermLower) ||
-        permission.description.toLowerCase().includes(searchTermLower);
-    });
-    
-    // Ordenar por feature (parte antes del :)
-    const sorted = [...filtered].sort((a, b) => {
-      const featureA = a.name.split(':')[0] || '';
-      const featureB = b.name.split(':')[0] || '';
-      return featureA.localeCompare(featureB);
-    });
-    
-    setFilteredPermissions(sorted);
-  }, [permissions, searchTerm]);
-
-  const groupedPermissions = useMemo(() => {
-    return filteredPermissions.reduce<Record<string, PermissionDTO[]>>((acc, permission) => {
-      const [feature = 'Sin categoría'] = permission.name.split(':');
-      
-      if (!acc[feature]) {
-        acc[feature] = [];
-      }
-      acc[feature].push(permission);
-      return acc;
-    }, {});
-  }, [filteredPermissions]);
-
-  const handleDelete = async (permissionId: string) => {
-    toastConfirm(
-      async () => {
-        try {
-          await onDelete(permissionId);
-          toast({
-            title: 'Permiso eliminado',
-            description: 'El permiso ha sido eliminado exitosamente',
-          });
-        } catch (error) {
-          toast({
-            title: 'Error',
-            description: 'Hubo un error al eliminar el permiso',
-            variant: 'destructive',
-          });
-        }
-      },
-      '¿Estás seguro de eliminar este permiso?',
-    );
-  };
 
   return (
     <div className="space-y-4">
-      <Input
-        placeholder="Buscar permisos..."
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        className="max-w-sm"
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          setPage(0);
+        }}
+        searchPlaceholder="Buscar permisos..."
+        filters={[
+          {
+            key: "feature",
+            label: "Filtrar por característica",
+            value: featureFilter,
+            onChange: (value) => {
+              setFeatureFilter(value);
+              setPage(0);
+            },
+            allLabel: "Todas las características",
+            options: features.map((feature) => ({ value: feature, label: feature })),
+          },
+        ]}
+        onClear={() => {
+          setSearchTerm("");
+          setFeatureFilter("");
+          setPage(0);
+        }}
       />
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Característica</TableHead>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Descripción</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {Object.entries(groupedPermissions).map(([feature, permissions]) => (
-              <React.Fragment key={feature}>
-                <TableRow className="bg-muted/50 cursor-pointer hover:bg-muted">
-                  <TableCell colSpan={4} className="font-medium">
-                    <div 
-                      className="flex items-center space-x-2" 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleFeature(feature);
-                      }}
-                    >
-                      <Button variant="ghost" size="sm" className="p-0">
-                        {expandedFeatures.includes(feature) ? (
-                          <ChevronDown className="h-4 w-4" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4" />
-                        )}
-                      </Button>
-                      <span>{feature} ({permissions.length})</span>
-                    </div>
-                  </TableCell>
-                </TableRow>
-                {expandedFeatures.includes(feature) && permissions.map((permission) => (
-                  <TableRow key={permission.id} className="hover:bg-muted/50">
-                    <TableCell className="pl-10"></TableCell>
-                    <TableCell>{permission.name.split(':')[1] || permission.name}</TableCell>
-                    <TableCell>{permission.description}</TableCell>
-                    <TableCell className="text-right space-x-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEdit(permission);
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-600"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDelete(permission.id);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </React.Fragment>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+
+      <DataTable
+        data={visible}
+        columns={columns}
+        rowKey={(permission) => permission.id}
+        isLoading={isLoading}
+        emptyState={emptyState}
+        actions={(permission) => (
+          <>
+            <RowActionButton
+              label={`Editar ${permission.name}`}
+              icon={Pencil}
+              tone="edit"
+              onClick={() => onEdit(permission)}
+            />
+            <RowActionButton
+              label={`Eliminar ${permission.name}`}
+              icon={Trash2}
+              tone="danger"
+              onClick={() => onDelete(permission)}
+            />
+          </>
+        )}
+      />
+
+      {!isLoading && filtered.length > 0 && (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {filtered.length} {filtered.length === 1 ? "permiso" : "permisos"}
+          {filtersActive ? " con este filtro" : " en total"}
+        </p>
+      )}
+      <Pager page={currentPage} totalPages={totalPages} onPageChange={setPage} className="mt-0" />
     </div>
   );
 }

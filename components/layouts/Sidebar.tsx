@@ -1,216 +1,130 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Users,
-  UserCircle,
-  UserPlus,
-  Store,
-  CreditCard,
-  Crown,
-  Settings,
-  Home,
-  Lock,
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-  LogOut
-} from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useAuthStore } from "@/modules/auth/store/auth";
-import { toast } from "sonner";
+import { Fragment } from "react";
+import { usePathname } from "next/navigation";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { useSidebar } from "@/contexts/SidebarContext";
+import { useAuthStore } from "@/modules/auth/store/auth";
+import { useLogout } from "@/modules/auth/hooks/useLogout";
+import { NotificationBell } from "@/modules/notifications/components/NotificationBell";
+import { SidebarHeader } from "./SidebarHeader";
+import { SidebarLogoutButton } from "./SidebarLogoutButton";
+import { SidebarNavButton } from "./SidebarNavButton";
+import { NAV_SECTIONS, isNavItemActive } from "./navigation";
+import { USER_ROLE_LABEL, getUserDisplayName, getUserInitials } from "./sidebarProfile";
 
-const routes = [
-  {
-    label: "Home",
-    icon: Home,
-    href: "/dashboard",
-  },
-  {
-    label: "Users",
-    icon: Users,
-    href: "/dashboard/users",
-  },
-  {
-    label: "Empleados",
-    icon: UserPlus,
-    href: "/dashboard/employees",
-  },
-  {
-    label: "Establishments",
-    icon: Store,
-    href: "/dashboard/establishments",
-  },
-  {
-    label: "Roles",
-    icon: UserCircle,
-    href: "/dashboard/roles",
-  },
-  {
-    label: "Permissions",
-    icon: Lock,
-    href: "/dashboard/permissions",
-  },
-  {
-    label: "Plans",
-    icon: Crown,
-    href: "/dashboard/plans",
-  },
-  {
-    label: "Payment Methods",
-    icon: CreditCard,
-    href: "/dashboard/payment-methods",
-  },
-  {
-    label: "Notifications",
-    icon: Bell,
-    href: "/dashboard/notifications",
-  },
-  {
-    label: "Settings",
-    icon: Settings,
-    href: "/dashboard/settings",
-  },
-];
+interface SidebarProps {
+  /** Mobile drawer only: closes it. Replaces the fold toggle with a close button. */
+  onClose?: () => void;
+  /** Called after following any link (closes the mobile drawer). */
+  onNavigate?: () => void;
+  /** The mobile drawer leaves the bell to the mobile header (a popover cannot open sideways there). */
+  showNotificationBell?: boolean;
+}
 
-export function Sidebar() {
+const ICON_BUTTON_CLASS =
+  "text-muted-foreground hover:bg-brand/10 hover:text-brand dark:hover:bg-brand/10 dark:hover:text-brand-light";
+
+function UserAvatar({ initials }: { initials: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="w-8 h-8 rounded-full bg-gradient-to-br from-brand to-brand-secondary flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
+    >
+      {initials}
+    </div>
+  );
+}
+
+/** Navigation, tools, the logged-in user and logout. The width is set by the wrapper (desktop) or the drawer. */
+export function Sidebar({ onClose, onNavigate, showNotificationBell = true }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { isCollapsed, setIsCollapsed } = useSidebar();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const { logout } = useAuthStore();
+  const { isCollapsed } = useSidebar();
+  const user = useAuthStore((state) => state.user);
+  const { logout, isLoggingOut } = useLogout();
 
-  const handleLogout = async () => {
-    setIsLoggingOut(true);
-    try {
-      logout();
-      toast.success("Sesión cerrada exitosamente");
-      router.push("/login");
-    } catch (error) {
-      toast.error("Error al cerrar sesión");
-      console.error(error);
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
+  const displayName = getUserDisplayName(user);
+  const initials = getUserInitials(user);
 
   return (
     <TooltipProvider delayDuration={0}>
-      <div className={`space-y-4 py-6 flex flex-col h-full transition-all duration-300 ${isCollapsed ? 'w-20' : 'w-72'}`}>
-        {/* Header with Toggle */}
-        <div className={`px-6 py-4 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
-          {!isCollapsed && (
-            <h2 className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
-              Super Admin
-            </h2>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="h-8 w-8 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/20"
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
-          </Button>
-        </div>
+      <div className="flex h-full w-full flex-col overflow-hidden">
+        <SidebarHeader onClose={onClose} onNavigate={onNavigate} />
 
-        {/* Navigation Links */}
-        <ScrollArea className={`flex-1 ${isCollapsed ? 'px-3' : 'px-6'}`}>
-          <div className="space-y-2">
-            {routes.map((route) => {
-              const isActive = pathname === route.href;
-              const buttonContent = (
-                <Button
-                  key={route.href}
-                  asChild
-                  variant="ghost"
-                  className={`w-full transition-all duration-200 hover:bg-gradient-to-r hover:from-purple-50 hover:to-indigo-50 dark:hover:from-purple-900/20 dark:hover:to-indigo-900/20 ${
-                    isCollapsed ? 'justify-center px-2' : 'justify-start'
-                  } ${
-                    isActive
-                      ? 'bg-gradient-to-r from-purple-100 to-indigo-100 dark:from-purple-900/30 dark:to-indigo-900/30 text-purple-700 dark:text-purple-300 border border-purple-200/50 dark:border-purple-700/50 shadow-sm'
-                      : 'text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-white'
+        <nav
+          aria-label="Navegación principal"
+          className={`flex-1 overflow-y-auto overflow-x-hidden py-3 ${isCollapsed ? "px-[14px]" : "px-3"}`}
+        >
+          {NAV_SECTIONS.map((section, index) => (
+            <Fragment key={section.label}>
+              {isCollapsed ? (
+                index > 0 && <div aria-hidden="true" className="mx-2 my-3 h-px bg-zinc-200/60 dark:bg-white/[0.06]" />
+              ) : (
+                <p
+                  className={`px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 ${
+                    index > 0 ? "mt-5" : ""
                   }`}
                 >
-                  <Link href={route.href} className="flex items-center w-full">
-                    <route.icon className={`h-4 w-4 ${isCollapsed ? '' : 'mr-3'} ${
-                      isActive ? 'text-purple-600 dark:text-purple-400' : ''
-                    }`} />
-                    {!isCollapsed && <span>{route.label}</span>}
-                  </Link>
-                </Button>
-              );
+                  {section.label}
+                </p>
+              )}
+              <ul className="space-y-0.5">
+                {section.items.map((item) => (
+                  <li key={item.href}>
+                    <SidebarNavButton
+                      label={item.label}
+                      href={item.href}
+                      icon={item.icon}
+                      isActive={isNavItemActive(pathname, item.href)}
+                      onNavigate={onNavigate}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          ))}
+        </nav>
 
-              if (isCollapsed) {
-                return (
-                  <Tooltip key={route.href}>
-                    <TooltipTrigger asChild>
-                      {buttonContent}
-                    </TooltipTrigger>
-                    <TooltipContent side="right">
-                      <p>{route.label}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              }
-
-              return buttonContent;
-            })}
+        <div className="shrink-0 border-t border-zinc-200/60 dark:border-white/[0.06] p-3 space-y-1">
+          <div className={isCollapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-1 px-1"}>
+            {showNotificationBell && (
+              <NotificationBell side="right" align="end" className={ICON_BUTTON_CLASS} />
+            )}
+            <ThemeToggle className={ICON_BUTTON_CLASS} />
           </div>
-        </ScrollArea>
 
-        {/* Logout Button */}
-        <div className={`border-t border-gray-200 dark:border-gray-700 pt-4 ${isCollapsed ? 'px-3' : 'px-6'}`}>
           {isCollapsed ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleLogout}
-                  disabled={isLoggingOut}
-                  className="w-full h-10 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400 transition-colors"
+                <div
+                  role="img"
+                  tabIndex={0}
+                  aria-label={`${displayName}, ${USER_ROLE_LABEL}`}
+                  className="flex items-center justify-center rounded-xl py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {isLoggingOut ? (
-                    <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <LogOut className="h-4 w-4" />
-                  )}
-                </Button>
+                  <UserAvatar initials={initials} />
+                </div>
               </TooltipTrigger>
-              <TooltipContent side="right">
-                <p>Cerrar Sesión</p>
+              <TooltipContent
+                side="right"
+                sideOffset={12}
+                className="rounded-lg border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium shadow-lg"
+              >
+                {displayName}
               </TooltipContent>
             </Tooltip>
           ) : (
-            <Button
-              variant="ghost"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-              className="w-full justify-start hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400 transition-colors"
-            >
-              {isLoggingOut ? (
-                <>
-                  <div className="mr-3 w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
-                  <span>Cerrando sesión...</span>
-                </>
-              ) : (
-                <>
-                  <LogOut className="mr-3 h-4 w-4" />
-                  <span>Cerrar Sesión</span>
-                </>
-              )}
-            </Button>
+            <div className="flex items-center gap-3 px-3 py-2">
+              <UserAvatar initials={initials} />
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-sm font-medium text-zinc-900 dark:text-white">{displayName}</span>
+                <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{USER_ROLE_LABEL}</span>
+              </div>
+            </div>
           )}
+
+          <SidebarLogoutButton onClick={logout} isPending={isLoggingOut} />
         </div>
       </div>
     </TooltipProvider>

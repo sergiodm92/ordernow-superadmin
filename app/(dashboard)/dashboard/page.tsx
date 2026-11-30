@@ -1,106 +1,118 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Overview } from "@/components/dashboard/Overview";
-import { RecentActivity } from "@/components/dashboard/RecentActivity";
-import { Users, Store, CreditCard } from "lucide-react";
-import { useEffect, useState } from "react";
-import { getDashboardStats } from "@/modules/admin/services/admin.service";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Crown, Home, Info, Lock, Store, UserCircle, UserPlus, Users } from "lucide-react";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { PageHeader } from "@/components/common/PageHeader";
+import { StatCard } from "@/components/common/StatCard";
+import { QuickAccessCard } from "@/components/dashboard/QuickAccessCard";
+import { useDashboardStats } from "@/modules/admin/hooks/useDashboardStats";
+
+const formatCount = (value: number | undefined): string => (value ?? 0).toLocaleString("es-AR");
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalEstablishments: 0,
-    totalPaymentMethods: 0
-  });
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const data = await getDashboardStats();
-        setStats({
-          totalUsers: data.totalUsers,
-          totalEstablishments: data.totalEstablishments,
-          totalPaymentMethods: data.totalPaymentMethods
-        });
-      } catch (error) {
-        console.error('Error fetching dashboard stats:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchStats();
-  }, []);
+  const { users, establishments, employees, plans, roles, permissions } = useDashboardStats();
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">
-          Dashboard
+      <PageHeader
+        title="Inicio"
+        subtitle="Un vistazo a lo que hay hoy en la plataforma."
+        icon={Home}
+      />
+
+      <section aria-label="Totales de la plataforma" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard
+          icon={Users}
+          tone="brand"
+          label="Usuarios"
+          value={formatCount(users.data)}
+          subtitle="Cuentas registradas"
+          isLoading={users.isPending}
+          isError={users.isError}
+          onRetry={() => users.refetch()}
+        />
+        <StatCard
+          icon={Store}
+          tone="success"
+          label="Establecimientos"
+          value={formatCount(establishments.data)}
+          subtitle="Locales en la plataforma"
+          isLoading={establishments.isPending}
+          isError={establishments.isError}
+          onRetry={() => establishments.refetch()}
+        />
+        <StatCard
+          icon={UserPlus}
+          tone="accent"
+          label="Empleados"
+          value={formatCount(employees.data)}
+          subtitle="Personal cargado en los locales"
+          isLoading={employees.isPending}
+          isError={employees.isError}
+          onRetry={() => employees.refetch()}
+        />
+        <StatCard
+          icon={Crown}
+          tone="secondary"
+          label="Planes"
+          value={formatCount(plans.data?.total)}
+          subtitle={plans.data ? `${formatCount(plans.data.active)} ${plans.data.active === 1 ? "activo" : "activos"}` : undefined}
+          isLoading={plans.isPending}
+          isError={plans.isError}
+          onRetry={() => plans.refetch()}
+        />
+        <StatCard
+          icon={UserCircle}
+          tone="brand"
+          label="Roles"
+          value={formatCount(roles.data)}
+          subtitle="Roles de acceso definidos"
+          isLoading={roles.isPending}
+          isError={roles.isError}
+          onRetry={() => roles.refetch()}
+        />
+        <StatCard
+          icon={Lock}
+          tone="accent"
+          label="Permisos"
+          value={formatCount(permissions.data)}
+          subtitle="Permisos asignables a roles"
+          isLoading={permissions.isPending}
+          isError={permissions.isError}
+          onRetry={() => permissions.refetch()}
+        />
+      </section>
+
+      <section aria-labelledby="quick-access-title" className="space-y-3">
+        <h2 id="quick-access-title" className="text-sm font-semibold text-zinc-900 dark:text-white">
+          Accesos rápidos
         </h2>
-      </div>
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <Card className="border border-green-200/50 dark:border-green-700/50 bg-gradient-to-br from-green-50/50 to-blue-50/50 dark:from-green-900/10 dark:to-blue-900/10 hover:shadow-lg transition-all duration-200 hover:border-green-300/50 dark:hover:border-green-600/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-700 dark:text-gray-200">Total Users</CardTitle>
-            <Users className="h-5 w-5 text-green-600 dark:text-green-400" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <div className="text-2xl font-bold text-green-700 dark:text-green-300">{stats.totalUsers.toLocaleString()}</div>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="border border-blue-200/50 dark:border-blue-700/50 bg-gradient-to-br from-blue-50/50 to-indigo-50/50 dark:from-blue-900/10 dark:to-indigo-900/10 hover:shadow-lg transition-all duration-200 hover:border-blue-300/50 dark:hover:border-blue-600/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-700 dark:text-gray-200">Establishments</CardTitle>
-            <Store className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <div className="text-2xl font-bold text-blue-700 dark:text-blue-300">{stats.totalEstablishments.toLocaleString()}</div>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="border border-indigo-200/50 dark:border-indigo-700/50 bg-gradient-to-br from-indigo-50/50 to-purple-50/50 dark:from-indigo-900/10 dark:to-purple-900/10 hover:shadow-lg transition-all duration-200 hover:border-indigo-300/50 dark:hover:border-indigo-600/50">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-700 dark:text-gray-200">Payment Methods</CardTitle>
-            <CreditCard className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <div className="text-2xl font-bold text-indigo-700 dark:text-indigo-300">{stats.totalPaymentMethods.toLocaleString()}</div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-      <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4 border border-gray-200/50 dark:border-gray-700/50 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm hover:shadow-lg transition-all duration-200">
-          <CardHeader>
-            <CardTitle className="text-lg font-semibold text-gray-800 dark:text-gray-200">Overview</CardTitle>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <Overview />
-          </CardContent>
-        </Card>
-        <Card className="col-span-3 border border-gray-200/50 dark:border-gray-700/50 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm hover:shadow-lg transition-all duration-200">
-          <CardHeader>
-            <CardTitle className="text-lg font-semibold text-gray-800 dark:text-gray-200">Recent Activity</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <RecentActivity />
-          </CardContent>
-        </Card>
-      </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <QuickAccessCard
+            href="/dashboard/users"
+            icon={Users}
+            title="Usuarios"
+            description="Crea, edita y cambia el plan de las cuentas"
+          />
+          <QuickAccessCard
+            href="/dashboard/establishments"
+            icon={Store}
+            title="Establecimientos"
+            description="Locales, dueños y datos de contacto"
+          />
+          <QuickAccessCard
+            href="/dashboard/plans"
+            icon={Crown}
+            title="Planes"
+            description="Límites y precios de cada plan"
+          />
+        </div>
+      </section>
+
+      <InlineNotice tone="info" icon={Info} role="note">
+        Las métricas de ingresos y suscripciones de toda la plataforma todavía no están disponibles. Los totales de
+        arriba salen de los listados de cada sección.
+      </InlineNotice>
     </div>
   );
 }

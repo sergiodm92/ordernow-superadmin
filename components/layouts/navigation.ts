@@ -1,0 +1,70 @@
+import {
+  Bell,
+  CreditCard,
+  Crown,
+  Home,
+  Lock,
+  Settings,
+  Store,
+  UserCircle,
+  UserPlus,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+export interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+/** The dashboard navigation, shared by the desktop sidebar and the mobile drawer. */
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    label: "Plataforma",
+    items: [
+      { label: "Inicio", href: "/dashboard", icon: Home },
+      { label: "Usuarios", href: "/dashboard/users", icon: Users },
+      { label: "Establecimientos", href: "/dashboard/establishments", icon: Store },
+      { label: "Empleados", href: "/dashboard/employees", icon: UserPlus },
+    ],
+  },
+  {
+    label: "Accesos",
+    items: [
+      { label: "Roles", href: "/dashboard/roles", icon: UserCircle },
+      { label: "Permisos", href: "/dashboard/permissions", icon: Lock },
+    ],
+  },
+  {
+    label: "Facturación",
+    items: [
+      { label: "Planes", href: "/dashboard/plans", icon: Crown },
+      { label: "Métodos de pago", href: "/dashboard/payment-methods", icon: CreditCard },
+    ],
+  },
+  {
+    label: "Sistema",
+    items: [
+      { label: "Notificaciones", href: "/dashboard/notifications", icon: Bell },
+      { label: "Configuración", href: "/dashboard/settings", icon: Settings },
+    ],
+  },
+];
+
+const HOME_HREF = "/dashboard";
+
+/**
+ * Nested routes keep their section active (`/dashboard/users/123` -> Usuarios). Home is matched
+ * exactly: every dashboard route starts with it.
+ */
+export const isNavItemActive = (pathname: string | null, href: string): boolean => {
+  if (!pathname) return false;
+  if (href === HOME_HREF) return pathname === HOME_HREF;
+  return pathname === href || pathname.startsWith(`${href}/`);
+};

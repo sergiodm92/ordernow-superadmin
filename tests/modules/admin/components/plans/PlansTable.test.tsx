@@ -6,11 +6,6 @@ import userEvent from "@testing-library/user-event";
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 5000 });
 
-// toastConfirm abre un toast de sonner con "Confirmar": acá se confirma en el acto.
-vi.mock("@/components/common/ToastConfirm", () => ({
-  default: (callback: () => void) => callback(),
-}));
-
 import { PlansTable } from "@/modules/admin/components/plans/PlansTable";
 import type { Plan } from "@/modules/admin/types/plan";
 import { makePlan } from "../../../../helpers/plans";
@@ -128,7 +123,7 @@ describe("PlansTable: detalle del plan", () => {
   it("muestra los precios ARS con su USD de referencia", async () => {
     const dialog = await openDetail(makePlan());
 
-    expect(dialog.getByText("Detalles del Plan")).toBeInTheDocument();
+    expect(dialog.getByText("Detalles del plan")).toBeInTheDocument();
     expect(dialog.getByText("Precio mensual (ARS)")).toBeInTheDocument();
     expect(dialog.getByText("$ 29.900")).toBeInTheDocument();
     expect(dialog.getByText("$ 299.000")).toBeInTheDocument();
@@ -165,7 +160,8 @@ describe("PlansTable: acciones que siguen funcionando", () => {
     expect(onEdit).toHaveBeenCalledWith(plan);
   });
 
-  it("eliminar (ya confirmado) llama a onDelete con el id", async () => {
+  // La tabla solo avisa que se pidió eliminar: la confirmación (ConfirmDialog) es de la página.
+  it("eliminar llama a onDelete con el id", async () => {
     const user = userEvent.setup();
     const onDelete = vi.fn().mockResolvedValue(undefined);
     render(<PlansTable plans={[makePlan({ id: 42 })]} onEdit={vi.fn()} onDelete={onDelete} />);
@@ -192,5 +188,47 @@ describe("PlansTable: acciones que siguen funcionando", () => {
 
     expect(screen.getByText("Profesional", { selector: "td" })).toBeInTheDocument();
     expect(screen.queryByText("Basico", { selector: "td" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PlansTable: aspecto compartido", () => {
+  it("las acciones son botones de ícono con nombre accesible", () => {
+    render(<PlansTable plans={[makePlan()]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Ver el detalle de Pro" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Pro" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Eliminar Pro" })).toBeInTheDocument();
+  });
+
+  it("el estado y el delivery son pastillas de estado, sin el verde fijo de antes", () => {
+    render(<PlansTable plans={[makePlan({ active: true, deliveryEnabled: true })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Pro");
+    expect(within(row).getByText("Activo")).toHaveAttribute("data-tone", "success");
+    expect(within(row).getByText("Sí")).toHaveAttribute("data-tone", "success");
+    expect(row.innerHTML).not.toMatch(/bg-green-600/);
+  });
+
+  it("los textos de la tabla están en español", () => {
+    render(<PlansTable plans={[makePlan()]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(within(rowOf("Pro")).getByText("Ítems: 500")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Acciones" })).toBeInTheDocument();
+  });
+
+  it("sin planes muestra un estado vacío, y sin coincidencias de búsqueda otro", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<PlansTable plans={[]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText("Todavía no hay planes creados.")).toBeInTheDocument();
+
+    rerender(<PlansTable plans={[makePlan()]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    await user.type(screen.getByPlaceholderText("Buscar planes..."), "zzz");
+    expect(screen.getByText("Ningún plan coincide con la búsqueda.")).toBeInTheDocument();
+  });
+
+  it("mientras carga, la tabla queda ocupada", () => {
+    render(<PlansTable plans={[]} isLoading onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
   });
 });

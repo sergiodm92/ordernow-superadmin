@@ -1,117 +1,101 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState } from "react";
+import { Bell, BellOff, CheckCheck } from "lucide-react";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
+import { GlassCard } from "@/components/common/GlassCard";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Pager } from "@/components/common/Pager";
 import { Button } from "@/components/ui/button";
-import { Notification } from "@/modules/notifications/types/notification";
-import { getNotifications, markAsRead, markAllAsRead } from "@/modules/notifications/services/notificationService";
-import { useNotificationStore } from "@/modules/notifications/store/notificationStore";
-import { NotificationItem } from "@/modules/notifications/components/NotificationItem";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CreateNotificationDialog } from "@/modules/notifications/components/CreateNotificationDialog";
-import { CheckCheck } from "lucide-react";
+import { NotificationItem } from "@/modules/notifications/components/NotificationItem";
+import {
+  NOTIFICATIONS_PAGE_SIZE,
+  useMarkAllAsRead,
+  useMarkAsRead,
+  useNotificationsPage,
+  useUnreadCount,
+} from "@/modules/notifications/hooks/useNotifications";
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const { decrementUnreadCount, resetUnreadCount } = useNotificationStore();
+  const { data, isPending, isError, isPlaceholderData, refetch } = useNotificationsPage(page, NOTIFICATIONS_PAGE_SIZE);
+  const { data: unreadCount } = useUnreadCount();
+  const markAsRead = useMarkAsRead();
+  const markAllAsRead = useMarkAllAsRead();
 
-  const fetchNotifications = useCallback(async (pageNum: number) => {
-    setLoading(true);
-    try {
-      const data = await getNotifications(pageNum, 10);
-      setNotifications(data.content);
-      setTotalPages(data.totalPages);
-    } catch {
-      // Silently fail
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const notifications = data?.content ?? [];
+  const totalPages = data?.totalPages ?? 0;
 
-  useEffect(() => {
-    fetchNotifications(page);
-  }, [page, fetchNotifications]);
+  const subtitle =
+    unreadCount === undefined
+      ? "Los avisos que recibes y los que envías a la plataforma."
+      : unreadCount === 0
+        ? "Estás al día: no tienes notificaciones sin leer."
+        : `Tienes ${unreadCount} ${unreadCount === 1 ? "notificación sin leer" : "notificaciones sin leer"}.`;
 
-  const handleMarkAsRead = async (id: string) => {
-    try {
-      await markAsRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
+  const renderBody = () => {
+    if (isPending) {
+      return (
+        <div className="space-y-3 p-4" aria-hidden="true" data-testid="notifications-skeleton">
+          {[0, 1, 2, 3].map((row) => (
+            <Skeleton key={row} className="h-16 w-full" />
+          ))}
+        </div>
       );
-      decrementUnreadCount();
-    } catch {
-      // Silently fail
     }
-  };
-
-  const handleMarkAllAsRead = async () => {
-    try {
-      await markAllAsRead();
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true, readAt: new Date().toISOString() })));
-      resetUnreadCount();
-    } catch {
-      // Silently fail
+    if (isError) {
+      return <ErrorState message="No se pudieron cargar las notificaciones." onRetry={() => refetch()} />;
     }
+    if (notifications.length === 0) {
+      return (
+        <EmptyState
+          icon={BellOff}
+          title="Sin notificaciones"
+          message="Cuando haya avisos para ti, aparecerán aquí."
+        />
+      );
+    }
+    return (
+      <ul>
+        {notifications.map((notification) => (
+          <NotificationItem
+            key={notification.id}
+            notification={notification}
+            onMarkAsRead={(id) => markAsRead.mutate(id)}
+          />
+        ))}
+      </ul>
+    );
   };
 
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Notifications</h2>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={handleMarkAllAsRead}>
-            <CheckCheck className="h-4 w-4 mr-2" />
-            Mark all read
-          </Button>
-          <CreateNotificationDialog defaultType="PLATFORM" />
-        </div>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>All Notifications</CardTitle>
-          <CardDescription>Manage and view your notifications.</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          {notifications.length === 0 && !loading ? (
-            <div className="px-4 py-8 text-center text-sm text-gray-500">
-              No notifications yet
-            </div>
-          ) : (
-            notifications.map((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                onMarkAsRead={handleMarkAsRead}
-              />
-            ))
-          )}
-        </CardContent>
-      </Card>
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <div className="text-sm text-muted-foreground">
-            Page {page + 1} of {totalPages}
-          </div>
-          <div className="flex space-x-2">
+    <div className="space-y-6">
+      <PageHeader
+        title="Notificaciones"
+        subtitle={subtitle}
+        icon={Bell}
+        actions={
+          <>
             <Button
               variant="outline"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={page === 0}
+              className="rounded-xl"
+              onClick={() => markAllAsRead.mutate()}
+              disabled={unreadCount === 0 || markAllAsRead.isPending}
             >
-              Previous
+              <CheckCheck className="mr-2 h-4 w-4" aria-hidden="true" />
+              Marcar todas como leídas
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => setPage((p) => p + 1)}
-              disabled={page >= totalPages - 1}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+            <CreateNotificationDialog />
+          </>
+        }
+      />
+
+      <GlassCard className="overflow-hidden">{renderBody()}</GlassCard>
+
+      <Pager page={page} totalPages={totalPages} onPageChange={setPage} disabled={isPlaceholderData} className="mt-0" />
     </div>
   );
 }

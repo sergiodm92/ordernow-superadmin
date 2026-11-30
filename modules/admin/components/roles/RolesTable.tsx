@@ -1,191 +1,172 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useEffect, useState } from "react";
-import { Pencil, Trash2, Search, Star, Shield, Eye } from "lucide-react";
-import { Role } from "../../types/role";
-import { useToast } from "@/hooks/useToast";
-import toastConfirm from "@/components/common/ToastConfirm";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { useMemo, useState, type ReactNode } from "react";
+import { Eye, Pencil, SearchX, Shield, Star, Trash2, UserCircle } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { BrandChip } from "@/components/common/BrandChip";
+import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
+import { EmptyState } from "@/components/common/EmptyState";
+import { FilterBar } from "@/components/common/FilterBar";
+import { StatusPill } from "@/components/common/StatusPill";
+import type { Role } from "../../types/role";
 
 interface RolesTableProps {
   roles: Role[];
+  isLoading?: boolean;
   onEdit: (role: Role) => void;
-  onDelete: (roleId: string) => void;
+  /** The user asked to delete the role: the page confirms it. */
+  onDelete: (role: Role) => void;
+  /** Shown in the empty state when there are no roles at all (a "Nuevo rol" button). */
+  emptyAction?: ReactNode;
 }
 
-export function RolesTable({ roles = [], onEdit, onDelete }: RolesTableProps) {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filteredRoles, setFilteredRoles] = useState<Role[]>([]);
-  const [selectedRole, setSelectedRole] = useState<Role | null>(null);
-  const { toast } = useToast();
+const permissionsLabel = (count: number) => `${count} ${count === 1 ? "permiso" : "permisos"}`;
 
-  useEffect(() => {
-    const filtered = (roles || []).filter(
-      (role) =>
-        role.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        role.description.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-    setFilteredRoles(filtered);
+const RoleDefaultPill = ({ isDefault }: { isDefault: boolean | null }) =>
+  isDefault ? (
+    <StatusPill tone="info" icon={Star}>
+      Por defecto
+    </StatusPill>
+  ) : (
+    <span className="text-zinc-500 dark:text-zinc-400">—</span>
+  );
+
+export function RolesTable({ roles, isLoading = false, onEdit, onDelete, emptyAction }: RolesTableProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+  // The role being shown is kept while its dialog fades out, so the dialog does not blank mid-animation.
+  const [selectedRole, setSelectedRole] = useState<Role | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+
+  // The backend sends roles in no particular order: the most privileged (level 1) first.
+  const filtered = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return roles
+      .filter(
+        (role) => term === "" || role.name.toLowerCase().includes(term) || role.description.toLowerCase().includes(term)
+      )
+      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   }, [roles, searchTerm]);
 
-  const handleDelete = async (roleId: string) => {
-    toastConfirm(
-      async () => {
-        try {
-          await onDelete(roleId);
-          toast({
-            title: "Role deleted",
-            description: "The role has been deleted successfully",
-          });
-        } catch (error) {
-          toast({
-            title: "Error",
-            description: "There was an error deleting the role",
-            variant: "destructive",
-          });
-        }
-      },
-      "¿Estás seguro de eliminar este rol?"
+  const columns: DataTableColumn<Role>[] = [
+    {
+      key: "name",
+      label: "Nombre",
+      render: (role) => <span className="font-medium text-zinc-900 dark:text-white">{role.name}</span>,
+    },
+    { key: "description", label: "Descripción" },
+    {
+      key: "level",
+      label: "Nivel",
+      render: (role) => (
+        <StatusPill tone="neutral" icon={Shield}>
+          Nivel {role.level}
+        </StatusPill>
+      ),
+    },
+    { key: "isDefault", label: "Estado", render: (role) => <RoleDefaultPill isDefault={role.isDefault} /> },
+    {
+      key: "permissions",
+      label: "Permisos",
+      render: (role) => <BrandChip>{permissionsLabel(role.permissions.length)}</BrandChip>,
+    },
+  ];
+
+  const emptyState =
+    roles.length === 0 ? (
+      <EmptyState icon={UserCircle} title="Sin roles" message="Todavía no hay roles creados." action={emptyAction} />
+    ) : (
+      <EmptyState icon={SearchX} title="Sin resultados" message="Ningún rol coincide con la búsqueda." />
     );
-  };
 
   return (
-    <Card className="w-full">
-      <div className="p-4">
-        <div className="flex items-center gap-4 mb-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search roles..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8"
-            />
-          </div>
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead>Level</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Permissions</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredRoles.map((role) => (
-              <TableRow key={role.id}>
-                <TableCell className="font-medium">
-                  <div className="flex items-center gap-2">
-                    {role.name}
-                    {role.isDefault && (
-                      <Star className="h-4 w-4 text-yellow-500" fill="currentColor" />
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>{role.description}</TableCell>
-                <TableCell>
-                  <Badge variant="secondary">
-                    <Shield className="h-3 w-3 mr-1" />
-                    Level {role.level}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {role.isDefault ? (
-                    <Badge variant="default">Default</Badge>
-                  ) : (
-                    <Badge variant="secondary">Custom</Badge>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{role.permissions.length} permissions</Badge>
-                </TableCell>
-                <TableCell className="text-right space-x-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setSelectedRole(role)}
-                  >
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => onEdit(role)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => handleDelete(role.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+    <div className="space-y-4">
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Buscar roles..."
+        onClear={() => setSearchTerm("")}
+      />
 
-      <Dialog open={!!selectedRole} onOpenChange={(open) => !open && setSelectedRole(null)}>
-        <DialogContent className="max-w-2xl">
+      <DataTable
+        data={filtered}
+        columns={columns}
+        rowKey={(role) => role.id}
+        isLoading={isLoading}
+        emptyState={emptyState}
+        actions={(role) => (
+          <>
+            <RowActionButton
+              label={`Ver el detalle de ${role.name}`}
+              icon={Eye}
+              onClick={() => {
+                setSelectedRole(role);
+                setDetailOpen(true);
+              }}
+            />
+            <RowActionButton label={`Editar ${role.name}`} icon={Pencil} tone="edit" onClick={() => onEdit(role)} />
+            <RowActionButton label={`Eliminar ${role.name}`} icon={Trash2} tone="danger" onClick={() => onDelete(role)} />
+          </>
+        )}
+      />
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Detalles del Rol</DialogTitle>
+            <DialogTitle>Detalles del rol</DialogTitle>
+            <DialogDescription>{selectedRole?.name}</DialogDescription>
           </DialogHeader>
           {selectedRole && (
-            <div className="space-y-6">
-              <div className="grid gap-4">
+            <div className="space-y-5">
+              <div>
+                <h4 className="mb-1 text-sm font-medium text-zinc-900 dark:text-white">Descripción</h4>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">{selectedRole.description}</p>
+              </div>
+              <div className="flex flex-wrap gap-6">
                 <div>
-                  <h4 className="font-medium mb-2">Nombre</h4>
-                  <p className="text-sm text-muted-foreground">{selectedRole.name}</p>
+                  <h4 className="mb-1 text-sm font-medium text-zinc-900 dark:text-white">Nivel</h4>
+                  <StatusPill tone="neutral" icon={Shield}>
+                    Nivel {selectedRole.level}
+                  </StatusPill>
                 </div>
                 <div>
-                  <h4 className="font-medium mb-2">Descripción</h4>
-                  <p className="text-sm text-muted-foreground">{selectedRole.description}</p>
-                </div>
-                <div>
-                  <h4 className="font-medium mb-2">Nivel</h4>
-                  <Badge variant="secondary">
-                    <Shield className="h-3 w-3 mr-1" />
-                    Level {selectedRole.level}
-                  </Badge>
-                </div>
-                <div>
-                  <h4 className="font-medium mb-2">Estado</h4>
+                  <h4 className="mb-1 text-sm font-medium text-zinc-900 dark:text-white">Estado</h4>
                   {selectedRole.isDefault ? (
-                    <Badge variant="default">Default</Badge>
+                    <StatusPill tone="info" icon={Star}>
+                      Por defecto
+                    </StatusPill>
                   ) : (
-                    <Badge variant="secondary">Custom</Badge>
+                    <StatusPill tone="neutral">No es el rol por defecto</StatusPill>
                   )}
                 </div>
-                <div>
-                  <h4 className="font-medium mb-2">Permisos ({selectedRole.permissions.length})</h4>
-                  <ScrollArea className="h-[200px] rounded-md border p-4">
-                    <div className="space-y-4">
-                      {selectedRole.permissions.map((permission) => (
-                        <div key={permission.id} className="space-y-1">
-                          <h5 className="text-sm font-medium">{permission.name}</h5>
-                          <p className="text-sm text-muted-foreground">{permission.description}</p>
-                        </div>
+              </div>
+              <div>
+                <h4 className="mb-2 text-sm font-medium text-zinc-900 dark:text-white">
+                  Permisos ({selectedRole.permissions.length})
+                </h4>
+                {selectedRole.permissions.length === 0 ? (
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">Este rol no otorga ningún permiso.</p>
+                ) : (
+                  <div className="flex max-h-[220px] flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-zinc-200/60 p-3 dark:border-white/10">
+                    {[...selectedRole.permissions]
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((permission) => (
+                        <BrandChip key={permission.id} title={permission.description} className="font-mono">
+                          {permission.name}
+                        </BrandChip>
                       ))}
-                    </div>
-                  </ScrollArea>
-                </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
-    </Card>
+    </div>
   );
 }

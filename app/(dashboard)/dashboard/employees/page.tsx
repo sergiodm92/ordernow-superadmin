@@ -1,154 +1,204 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { useFetchEmployees } from "@/modules/admin/hooks/useFetchEmployees";
-import { useEmployeesStore } from "@/modules/admin/store/employees";
-import { deleteEmployeeService } from "@/modules/admin/services/employeeService";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Trash2, UserRound } from "lucide-react";
+import { CardContent } from "@/components/ui/card";
+import { BreakableEmail } from "@/components/common/BreakableEmail";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
+import { FilterBar } from "@/components/common/FilterBar";
+import { GlassCard } from "@/components/common/GlassCard";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Pager } from "@/components/common/Pager";
+import { StatusPill } from "@/components/common/StatusPill";
+import { EMPLOYEES_QUERY_KEY, useEmployeesPage } from "@/modules/admin/hooks/useEmployees";
+import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
+import { deleteEmployeeService } from "@/modules/admin/services/employeeService";
+import type { IEmployee } from "@/modules/admin/types/employee";
+
+const PAGE_SIZE = 20;
 
 export default function EmployeesPage() {
   const [page, setPage] = useState(0);
-  const [size] = useState(20);
   const [searchTerm, setSearchTerm] = useState("");
+  // The last row picked is kept while the confirmation fades out, so its text does not blank mid-animation.
+  const [toDelete, setToDelete] = useState<IEmployee | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const { fetchEmployees } = useFetchEmployees(page, size);
-  const { employees, totalElements, totalPages } = useEmployeesStore();
+  const queryClient = useQueryClient();
+  const { data, isPending, isError, isPlaceholderData, refetch } = useEmployeesPage({ page, size: PAGE_SIZE });
+  const employees = useMemo(() => data?.content ?? [], [data]);
+  const totalElements = data?.totalElements ?? 0;
+  const totalPages = data?.totalPages ?? 0;
 
-  const filteredEmployees = employees.filter((emp) => {
-    if (searchTerm === "") return true;
-    const term = searchTerm.toLowerCase();
-    return (
-      emp.firstName.toLowerCase().includes(term) ||
-      emp.lastName.toLowerCase().includes(term) ||
-      emp.email.toLowerCase().includes(term)
-    );
-  });
+  // The employee payload only carries `establishmentId`: the names come from the establishments list.
+  const { establishments, isLoading: loadingEstablishments, fetchEstablishments } = useEstablishments();
+  useEffect(() => {
+    fetchEstablishments();
+  }, [fetchEstablishments]);
+  const establishmentNames = useMemo(
+    () => new Map(establishments.map((establishment) => [establishment.id, establishment.name])),
+    [establishments],
+  );
 
-  const handleDelete = async (id: number, name: string) => {
+  // Deleting the last employee of the last page leaves the pager past the end: step back to the last page.
+  useEffect(() => {
+    if (!isPlaceholderData && data && page > 0 && page >= totalPages) setPage(Math.max(totalPages - 1, 0));
+  }, [data, isPlaceholderData, page, totalPages]);
+
+  // GET /employees has no text search: this only narrows the page that is loaded.
+  const term = searchTerm.trim().toLowerCase();
+  const visibleEmployees = useMemo(
+    () =>
+      term === ""
+        ? employees
+        : employees.filter(
+            (employee) =>
+              employee.firstName.toLowerCase().includes(term) ||
+              employee.lastName.toLowerCase().includes(term) ||
+              employee.email.toLowerCase().includes(term),
+          ),
+    [employees, term],
+  );
+
+  // The backend answers a failure with its own message (a ticket or delivery still references the
+  // employee...) and the axios interceptor toasts it: the dialog just stays open.
+  const deleteEmployee = useMutation({ mutationFn: deleteEmployeeService });
+
+  const handleConfirmDelete = async () => {
+    if (!toDelete) return;
     try {
-      await deleteEmployeeService(id);
-      toast.success(`Empleado ${name} eliminado exitosamente`);
-      fetchEmployees();
+      await deleteEmployee.mutateAsync(toDelete.id);
     } catch {
-      toast.error("Error al eliminar empleado");
+      return;
     }
+    toast.success(`Empleado ${toDelete.firstName} ${toDelete.lastName} eliminado`);
+    setDeleteOpen(false);
+    queryClient.invalidateQueries({ queryKey: [EMPLOYEES_QUERY_KEY] });
   };
 
-  return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Empleados</h2>
-      </div>
-      <div className="grid gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Todos los Empleados</CardTitle>
-            <CardDescription>
-              {totalElements} empleados en total.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="mb-4">
-              <Input
-                placeholder="Buscar por nombre o email..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="max-w-sm"
-              />
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Apellido</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Establecimiento</TableHead>
-                  <TableHead>Posición</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredEmployees.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center text-muted-foreground py-8"
-                    >
-                      No se encontraron empleados.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredEmployees.map((emp) => (
-                    <TableRow key={emp.id}>
-                      <TableCell className="font-medium">
-                        {emp.firstName}
-                      </TableCell>
-                      <TableCell>{emp.lastName}</TableCell>
-                      <TableCell>{emp.email}</TableCell>
-                      <TableCell>{emp.establishmentId}</TableCell>
-                      <TableCell>{emp.position}</TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() =>
-                            handleDelete(
-                              emp.id,
-                              `${emp.firstName} ${emp.lastName}`
-                            )
-                          }
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+  const renderEstablishment = (employee: IEmployee) => {
+    const name = establishmentNames.get(employee.establishmentId);
+    if (name) return name;
+    // Not resolved (still loading, or the establishment is not in the list): show the id, muted.
+    return (
+      <span className="text-zinc-500 dark:text-zinc-400">
+        {loadingEstablishments ? "…" : `Establecimiento #${employee.establishmentId}`}
+      </span>
+    );
+  };
 
-            <div className="flex items-center justify-between mt-4">
-              <div className="text-sm text-muted-foreground">
-                Página {page + 1} de {Math.max(totalPages, 1)}
-              </div>
-              <div className="flex space-x-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setPage(page - 1)}
-                  disabled={page === 0}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setPage(page + 1)}
-                  disabled={page >= totalPages - 1}
-                >
-                  Siguiente
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+  const columns: DataTableColumn<IEmployee>[] = [
+    {
+      key: "employee",
+      label: "Empleado",
+      render: (employee) => (
+        <div>
+          <p className="font-medium text-zinc-900 dark:text-white">
+            {employee.firstName} {employee.lastName}
+          </p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <BreakableEmail email={employee.email} />
+          </p>
+        </div>
+      ),
+    },
+    { key: "establishment", label: "Establecimiento", render: renderEstablishment },
+    { key: "position", label: "Posición" },
+    { key: "department", label: "Departamento" },
+    {
+      key: "status",
+      label: "Estado",
+      render: (employee) =>
+        employee.isActive ? (
+          <StatusPill tone="success">Activo</StatusPill>
+        ) : (
+          <StatusPill tone="neutral">Inactivo</StatusPill>
+        ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Empleados"
+        subtitle="El personal de todos los establecimientos."
+        icon={UserRound}
+      />
+
+      <GlassCard>
+        <CardContent className="space-y-4 p-6">
+          <FilterBar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Buscar por nombre o email"
+            onClear={() => setSearchTerm("")}
+          />
+
+          {term !== "" && (
+            <InlineNotice tone="info">
+              La búsqueda filtra solo los empleados de esta página: el backend no permite buscar entre todos.
+            </InlineNotice>
+          )}
+
+          {isError ? (
+            <ErrorState message="No se pudieron cargar los empleados." onRetry={() => refetch()} />
+          ) : (
+            <>
+              <DataTable
+                data={visibleEmployees}
+                columns={columns}
+                rowKey={(employee) => employee.id}
+                isLoading={isPending}
+                emptyState={
+                  <EmptyState
+                    icon={UserRound}
+                    title={term !== "" ? "Sin coincidencias en esta página" : "Sin empleados"}
+                    message={
+                      term !== ""
+                        ? "Ningún empleado de esta página coincide con la búsqueda."
+                        : "Todavía no hay empleados registrados."
+                    }
+                  />
+                }
+                actions={(employee) => (
+                  <RowActionButton
+                    label={`Eliminar a ${employee.firstName} ${employee.lastName}`}
+                    icon={Trash2}
+                    tone="danger"
+                    onClick={() => {
+                      setToDelete(employee);
+                      setDeleteOpen(true);
+                    }}
+                  />
+                )}
+              />
+              {totalElements > 0 && (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  {totalElements} {totalElements === 1 ? "empleado" : "empleados"} en total
+                </p>
+              )}
+              <Pager page={page} totalPages={totalPages} onPageChange={setPage} disabled={isPlaceholderData} className="mt-0" />
+            </>
+          )}
+        </CardContent>
+      </GlassCard>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Eliminar empleado"
+        description={`Se eliminará el registro de ${toDelete ? `${toDelete.firstName} ${toDelete.lastName}` : "el empleado"}. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        destructive
+        isLoading={deleteEmployee.isPending}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

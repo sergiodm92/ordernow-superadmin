@@ -227,7 +227,7 @@ export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
 
 /**
  * Con "Ilimitado" tildado, -1. Si no, el número, que el esquema ya validó (entero, de 0 en adelante):
- * un límite vacío no pasa la validación, así que acá nunca llega `null`.
+ * un límite vacío no pasa la validación, así que aquí nunca llega `null`.
  */
 const toLimit = (value: number | null, unlimited: boolean): number =>
   unlimited ? -1 : (value as number);
@@ -254,7 +254,8 @@ function buildPlanFields(values: PlanFormValues) {
 /** Cuerpo de POST /plans: incluye el tipo de plan. */
 export function buildCreatePlanPayload(values: PlanFormValues): CreatePlanDto {
   return {
-    planType: values.planType,
+    // The select only offers PLAN_TYPES, and the backend validates the value anyway.
+    planType: values.planType as CreatePlanDto["planType"],
     ...buildPlanFields(values),
     active: values.active ?? true,
   };

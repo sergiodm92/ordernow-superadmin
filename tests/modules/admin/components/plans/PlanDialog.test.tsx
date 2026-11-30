@@ -21,19 +21,19 @@ const renderEdit = (plan: Plan = makePlan()) => {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   const onClose = vi.fn();
   render(
-    <PlanDialog plan={plan} title="Editar Plan" onSubmit={onSubmit} onClose={onClose} trigger={null} />
+    <PlanDialog plan={plan} title="Editar plan" onSubmit={onSubmit} onClose={onClose} trigger={null} />
   );
   return { onSubmit, onClose, user: userEvent.setup() };
 };
 
 const renderCreate = () => {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  render(<PlanDialog title="Crear Plan" onSubmit={onSubmit} trigger={<button>Abrir</button>} />);
+  render(<PlanDialog title="Crear plan" onSubmit={onSubmit} trigger={<button>Abrir</button>} />);
   return { onSubmit, user: userEvent.setup() };
 };
 
 const submitEdit = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole("button", { name: "Actualizar Plan" }));
+  user.click(screen.getByRole("button", { name: "Actualizar plan" }));
 
 const lastPayload = (onSubmit: ReturnType<typeof vi.fn>) => {
   expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -44,7 +44,7 @@ describe("PlanDialog en modo edición", () => {
   it("muestra el tipo de plan de solo lectura", async () => {
     renderEdit(makePlan({ planType: "PRO" }));
 
-    const type = await screen.findByLabelText("Tipo de Plan");
+    const type = await screen.findByLabelText("Tipo de plan");
     expect(type).toBeDisabled();
     expect(type).toHaveValue("PRO");
     expect(screen.getByText("El tipo de un plan no se puede cambiar.")).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe("PlanDialog en modo edición", () => {
   it("no ofrece el selector de tipo", async () => {
     renderEdit();
 
-    await screen.findByLabelText("Tipo de Plan");
+    await screen.findByLabelText("Tipo de plan");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
@@ -443,7 +443,7 @@ describe("PlanDialog: límites numéricos", () => {
 
   it("vaciar un límite no lo convierte en 0: queda vacío, con un mensaje, y no se guarda", async () => {
     const { onSubmit, user } = renderEdit();
-    const input = await spinbutton("Menu Items");
+    const input = await spinbutton("Ítems del menú");
 
     await user.clear(input);
     expect(input).toHaveValue(null);
@@ -458,7 +458,7 @@ describe("PlanDialog: límites numéricos", () => {
   // quedaba "0100" (en el navegador, un "9." intermedio se leía vacío y perdía los dígitos).
   it("al borrar y escribir un número, el texto del campo es justo lo que se escribió", async () => {
     const { onSubmit, user } = renderEdit();
-    const input = (await spinbutton("Menu Items")) as HTMLInputElement;
+    const input = (await spinbutton("Ítems del menú")) as HTMLInputElement;
 
     await user.clear(input);
     await user.type(input, "100");
@@ -507,7 +507,7 @@ describe("PlanDialog: límites numéricos", () => {
 
   it("acepta el 0 y el máximo que entra en la base de datos", async () => {
     const { onSubmit, user } = renderEdit();
-    const items = await spinbutton("Menu Items");
+    const items = await spinbutton("Ítems del menú");
     const groups = await spinbutton("Grupos de opciones");
 
     await user.clear(items);
@@ -598,7 +598,7 @@ describe("PlanDialog: guardando", () => {
   it("un doble clic manda un solo guardado", async () => {
     const { onSubmit, user, finish } = renderSlowEdit();
 
-    await user.dblClick(screen.getByRole("button", { name: "Actualizar Plan" }));
+    await user.dblClick(screen.getByRole("button", { name: "Actualizar plan" }));
     await screen.findByRole("button", { name: "Guardando..." });
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -612,7 +612,7 @@ describe("PlanDialog: guardando", () => {
 
     await submitEdit(user);
 
-    const retry = await screen.findByRole("button", { name: "Actualizar Plan" });
+    const retry = await screen.findByRole("button", { name: "Actualizar plan" });
     expect(retry).toBeEnabled();
   });
 });
@@ -622,12 +622,12 @@ describe("PlanDialog en modo alta", () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    expect(await screen.findByLabelText("Tipo de Plan")).toBeEnabled();
+    expect(await screen.findByLabelText("Tipo de plan")).toBeEnabled();
     expect(screen.getByRole("combobox")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
-    await user.click(screen.getByRole("button", { name: "Crear Plan" }));
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
 
     expect(await screen.findByText("El tipo de plan es requerido")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
@@ -641,7 +641,7 @@ describe("PlanDialog en modo alta", () => {
     await user.click(await screen.findByRole("option", { name: "BASIC" }));
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
-    await user.click(screen.getByRole("button", { name: "Crear Plan" }));
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     const payload = lastPayload(onSubmit);
@@ -665,7 +665,7 @@ describe("PlanDialog en modo alta", () => {
     await user.type(screen.getByLabelText("Descripción"), "Plan pro");
     await user.type(screen.getByLabelText("Precio mensual (ARS)"), "29900");
     await user.type(screen.getByLabelText("Precio anual (ARS)"), "299000");
-    await user.click(screen.getByRole("button", { name: "Crear Plan" }));
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(lastPayload(onSubmit)).toMatchObject({
@@ -684,7 +684,7 @@ describe("PlanDialog en modo alta", () => {
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
     await user.click(screen.getByRole("switch", { name: "Activo" }));
-    await user.click(screen.getByRole("button", { name: "Crear Plan" }));
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(lastPayload(onSubmit)).toHaveProperty("active", false);

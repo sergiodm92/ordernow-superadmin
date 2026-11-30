@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  delete: vi.fn(),
+}));
+
+vi.mock("@/config/api.axios", () => ({ default: api }));
+
+import {
+  createUserService,
+  escapeSearchText,
+  getUsersPageService,
+  updateUserService,
+} from "@/modules/admin/services/userService";
+
+const pageOf = (data: unknown[] = [], total = 0) => ({ data: { success: true, data: { data, total, page: 1, size: 10 } } });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.get.mockResolvedValue(pageOf());
+});
+
+describe("getUsersPageService: la base de la página", () => {
+  // La UI cuenta las páginas desde 0 (el Pager), el backend desde 1 en /users/all y en /users/search.
+  // Este servicio es el único lugar que convierte.
+  it("la página 0 de la UI es la página 1 del backend", async () => {
+    await getUsersPageService({ page: 0, size: 10 });
+
+    expect(api.get).toHaveBeenCalledWith("/users/all", { params: { page: 1, size: 10 } });
+  });
+
+  it("la página 4 de la UI es la página 5 del backend", async () => {
+    await getUsersPageService({ page: 4, size: 25 });
+
+    expect(api.get).toHaveBeenCalledWith("/users/all", { params: { page: 5, size: 25 } });
+  });
+
+  it("nunca pide la página 0 al backend (daría 400)", async () => {
+    for (const page of [0, 1, 2, 7]) {
+      api.get.mockClear();
+      await getUsersPageService({ page, size: 10 });
+      expect(api.get.mock.calls[0][1].params.page).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("también convierte cuando busca por texto", async () => {
+    await getUsersPageService({ page: 2, size: 10, query: "garcia" });
+
+    expect(api.get).toHaveBeenCalledWith("/users/search", { params: { page: 3, size: 10, query: "garcia" } });
+  });
+
+  it("devuelve lo que trae el backend: la página, el total y los usuarios", async () => {
+    api.get.mockResolvedValue(pageOf([{ id: "u1" }], 41));
+
+    const result = await getUsersPageService({ page: 0, size: 10 });
+
+    expect(result.total).toBe(41);
+    expect(result.data).toEqual([{ id: "u1" }]);
+  });
+});
+
+describe("getUsersPageService: la búsqueda", () => {
+  it("sin texto (o solo espacios) lista con /users/all y no busca", async () => {
+    await getUsersPageService({ page: 0, size: 10, query: "   " });
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get.mock.calls[0][0]).toBe("/users/all");
+  });
+
+  it("con texto usa /users/search y le saca los espacios de los costados", async () => {
+    await getUsersPageService({ page: 0, size: 10, query: "  ana@  " });
+
+    expect(api.get).toHaveBeenCalledWith("/users/search", { params: { page: 1, size: 10, query: "ana@" } });
+  });
+
+  it("escapa % y _ para que no actúen como comodines del ILIKE del backend", async () => {
+    await getUsersPageService({ page: 0, size: 10, query: "100%_ok" });
+
+    expect(api.get.mock.calls[0][1].params.query).toBe("100\\%\\_ok");
+  });
+});
+
+describe("escapeSearchText", () => {
+  it.each([
+    ["garcia", "garcia"],
+    ["a_b", "a\\_b"],
+    ["50%", "50\\%"],
+    ["a\\b", "a\\\\b"],
+  ])("%s -> %s", (text, expected) => {
+    expect(escapeSearchText(text)).toBe(expected);
+  });
+});
+
+describe("updateUserService y createUserService", () => {
+  it("PUT /users/{id} manda el cuerpo sin el id (el id va en la URL)", async () => {
+    api.put.mockResolvedValue({ data: { data: {} } });
+
+    await updateUserService({ id: "u1", firstName: "Ana", phoneNumber: null });
+
+    expect(api.put).toHaveBeenCalledWith("/users/u1", { firstName: "Ana", phoneNumber: null });
+  });
+
+  it("POST /auth/register tiene 30 s de plazo (hashea y manda el mail antes de responder; un timeout deja al admin sin la contraseña)", async () => {
+    api.post.mockResolvedValue({ data: { data: {} } });
+
+    await createUserService({ email: "a@b.com", firstName: "Ana", lastName: "García", password: "S3cret!pass" } as never);
+
+    expect(api.post).toHaveBeenCalledWith("/auth/register", expect.anything(), { timeout: 30000 });
+  });
+
+  it("POST /auth/register manda el cuerpo tal cual", async () => {
+    api.post.mockResolvedValue({ data: { data: {} } });
+    const body = { email: "a@b.com", password: "S3cret!pass", firstName: "Ana", lastName: "García" };
+
+    await createUserService(body);
+
+    expect(api.post).toHaveBeenCalledWith("/auth/register", body, expect.objectContaining({ timeout: expect.any(Number) }));
+  });
+});

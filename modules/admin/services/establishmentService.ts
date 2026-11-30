@@ -13,11 +13,6 @@ export const getEstablishmentsService = async (): Promise<IEstablishment[]> => {
   return response.data.data.map(toEstablishment);
 };
 
-export const getEstablishmentByIdService = async (id: number): Promise<IEstablishment> => {
-  const response = await api.get<{ data: ApiData<"/api/v1/establishments/{id}", "get"> }>(`/establishments/${id}`);
-  return toEstablishment(response.data.data);
-};
-
 export const createEstablishmentService = async (data: CreateEstablishmentDto): Promise<IEstablishment> => {
   const response = await api.post<{ data: ApiData<"/api/v1/establishments", "post"> }>("/establishments", data);
   return toEstablishment(response.data.data);
@@ -31,6 +26,8 @@ export const updateEstablishmentService = async (id: number, data: UpdateEstabli
   return toEstablishment(response.data.data);
 };
 
+// The caller words the failure itself: the backend's 409 ESTABLISHMENT_HAS_HISTORY message is in
+// English and lists counts, so the interceptor's own toast is skipped.
 export const deleteEstablishmentService = async (id: number): Promise<void> => {
-  await api.delete(`/establishments/${id}`);
+  await api.delete(`/establishments/${id}`, { skipErrorToast: true });
 };

@@ -1,21 +1,27 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useEffect, useState } from "react";
-import { Pencil, Trash2, Search, Eye, Truck } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Crown, Eye, Pencil, SearchX, Trash2, Truck } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { BrandChip } from "@/components/common/BrandChip";
+import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
+import { EmptyState } from "@/components/common/EmptyState";
+import { FilterBar } from "@/components/common/FilterBar";
+import { StatusPill } from "@/components/common/StatusPill";
 import { Plan } from "../../types/plan";
-import { useToast } from "@/hooks/useToast";
-import toastConfirm from "@/components/common/ToastConfirm";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatArsPrice, formatUsdPrice } from "../../utils/formatPrice";
 
 interface PlansTableProps {
   plans: Plan[];
+  isLoading?: boolean;
   onEdit: (plan: Plan) => void;
+  /** The user asked to delete the plan: the page confirms it. */
   onDelete: (planId: number) => void;
 }
 
@@ -27,228 +33,211 @@ function PlanPrice({ ars, usd }: { ars: number | null | undefined; usd: number }
   return (
     <div className="whitespace-nowrap">
       <div
-        className={hasArsPrice ? "font-medium" : "text-muted-foreground"}
+        className={hasArsPrice ? "font-medium" : "text-zinc-500 dark:text-zinc-400"}
         title={hasArsPrice ? undefined : "Este plan no se puede comprar con Mercado Pago en este ciclo"}
       >
         {formatArsPrice(ars)}
       </div>
-      <div className="text-xs text-muted-foreground">{formatUsdPrice(usd)} (ref.)</div>
+      <div className="text-xs text-zinc-500 dark:text-zinc-400">{formatUsdPrice(usd)} (ref.)</div>
     </div>
   );
 }
 
-/** Un plan sin dato de `active` no es "Inactivo": se muestra neutro. */
-function PlanStatusBadge({ active }: { active: boolean | undefined }) {
-  if (active === true) return <Badge variant="default" className="bg-green-600">Activo</Badge>;
-  if (active === false) return <Badge variant="destructive">Inactivo</Badge>;
-  return <Badge variant="outline">Sin dato</Badge>;
+/** Un plan sin dato de `active` no es "Inactivo": se muestra aparte. */
+function PlanStatusPill({ active }: { active: boolean | undefined }) {
+  if (active === true) return <StatusPill tone="success">Activo</StatusPill>;
+  if (active === false) return <StatusPill tone="neutral">Inactivo</StatusPill>;
+  return <StatusPill tone="warning">Sin dato</StatusPill>;
 }
 
-export function PlansTable({ plans = [], onEdit, onDelete }: PlansTableProps) {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filteredPlans, setFilteredPlans] = useState<Plan[]>([]);
-  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
-  const { toast } = useToast();
+function DeliveryPill({
+  enabled,
+  enabledLabel,
+  disabledLabel,
+}: {
+  enabled: boolean;
+  enabledLabel: string;
+  disabledLabel: string;
+}) {
+  return enabled ? (
+    <StatusPill tone="success" icon={Truck}>
+      {enabledLabel}
+    </StatusPill>
+  ) : (
+    <StatusPill tone="neutral">{disabledLabel}</StatusPill>
+  );
+}
 
-  useEffect(() => {
-    const filtered = (plans || []).filter(
+const DETAIL_LABEL_CLASS = "mb-1 text-sm font-medium text-zinc-900 dark:text-white";
+const DETAIL_LIMIT_CLASS =
+  "flex items-center justify-between rounded-lg border border-zinc-200/60 p-2 dark:border-white/10";
+
+export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: PlansTableProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+  // The plan being shown is kept while its dialog fades out, so the dialog does not blank mid-animation.
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+
+  const filteredPlans = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return (plans || []).filter(
       (plan) =>
-        plan.displayName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        plan.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        plan.planType.toLowerCase().includes(searchTerm.toLowerCase())
+        plan.displayName.toLowerCase().includes(term) ||
+        plan.description.toLowerCase().includes(term) ||
+        plan.planType.toLowerCase().includes(term)
     );
-    setFilteredPlans(filtered);
   }, [plans, searchTerm]);
 
-  const handleDelete = async (planId: number) => {
-    toastConfirm(
-      async () => {
-        try {
-          await onDelete(planId);
-          toast({
-            title: "Plan eliminado",
-            description: "El plan ha sido eliminado exitosamente",
-          });
-        } catch (error) {
-          toast({
-            title: "Error",
-            description: "Hubo un error al eliminar el plan",
-            variant: "destructive",
-          });
-        }
-      },
-      "¿Estás seguro de eliminar este plan?"
+  const columns: DataTableColumn<Plan>[] = [
+    {
+      key: "displayName",
+      label: "Nombre",
+      // The name goes straight into the cell (no inner element): the cell itself carries the weight.
+      render: (plan) => plan.displayName,
+      className: "font-medium text-zinc-900 dark:text-white",
+    },
+    { key: "planType", label: "Tipo", render: (plan) => <BrandChip>{plan.planType}</BrandChip> },
+    {
+      key: "monthlyPriceArs",
+      label: "Precio mensual (ARS)",
+      render: (plan) => <PlanPrice ars={plan.monthlyPriceArs} usd={plan.monthlyPriceUsd} />,
+    },
+    {
+      key: "yearlyPriceArs",
+      label: "Precio anual (ARS)",
+      render: (plan) => <PlanPrice ars={plan.yearlyPriceArs} usd={plan.yearlyPriceUsd} />,
+    },
+    {
+      key: "limits",
+      label: "Límites",
+      render: (plan) => (
+        <div className="space-y-0.5 whitespace-nowrap text-xs">
+          <div>Ítems: {formatLimit(plan.maxMenuItems)}</div>
+          <div>Mesas: {formatLimit(plan.maxTables)}</div>
+        </div>
+      ),
+    },
+    {
+      key: "deliveryEnabled",
+      label: "Delivery",
+      render: (plan) => <DeliveryPill enabled={plan.deliveryEnabled} enabledLabel="Sí" disabledLabel="No" />,
+    },
+    { key: "active", label: "Estado", render: (plan) => <PlanStatusPill active={plan.active} /> },
+  ];
+
+  const emptyState =
+    plans.length === 0 ? (
+      <EmptyState icon={Crown} title="Sin planes" message="Todavía no hay planes creados." />
+    ) : (
+      <EmptyState icon={SearchX} title="Sin resultados" message="Ningún plan coincide con la búsqueda." />
     );
-  };
 
   return (
-    <Card className="w-full">
-      <div className="p-4">
-        <div className="flex items-center gap-4 mb-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar planes..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8"
-            />
-          </div>
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead>Precio mensual (ARS)</TableHead>
-              <TableHead>Precio anual (ARS)</TableHead>
-              <TableHead>Límites</TableHead>
-              <TableHead>Delivery</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredPlans.map((plan) => (
-              <TableRow key={plan.id}>
-                <TableCell className="font-medium">{plan.displayName}</TableCell>
-                <TableCell>
-                  <Badge variant="secondary">{plan.planType}</Badge>
-                </TableCell>
-                <TableCell>
-                  <PlanPrice ars={plan.monthlyPriceArs} usd={plan.monthlyPriceUsd} />
-                </TableCell>
-                <TableCell>
-                  <PlanPrice ars={plan.yearlyPriceArs} usd={plan.yearlyPriceUsd} />
-                </TableCell>
-                <TableCell>
-                  <div className="text-xs space-y-0.5">
-                    <div>Items: {formatLimit(plan.maxMenuItems)}</div>
-                    <div>Mesas: {formatLimit(plan.maxTables)}</div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {plan.deliveryEnabled ? (
-                    <Badge variant="default" className="bg-green-600">
-                      <Truck className="h-3 w-3 mr-1" />
-                      Sí
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary">No</Badge>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <PlanStatusBadge active={plan.active} />
-                </TableCell>
-                <TableCell className="text-right space-x-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setSelectedPlan(plan)}
-                  >
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => onEdit(plan)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => handleDelete(plan.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+    <div className="space-y-4">
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Buscar planes..."
+        onClear={() => setSearchTerm("")}
+      />
 
-      <Dialog open={!!selectedPlan} onOpenChange={(open) => !open && setSelectedPlan(null)}>
-        <DialogContent className="max-w-2xl">
+      <DataTable
+        data={filteredPlans}
+        columns={columns}
+        rowKey={(plan) => plan.id}
+        isLoading={isLoading}
+        emptyState={emptyState}
+        actions={(plan) => (
+          <>
+            <RowActionButton
+              label={`Ver el detalle de ${plan.displayName}`}
+              icon={Eye}
+              onClick={() => {
+                setSelectedPlan(plan);
+                setDetailOpen(true);
+              }}
+            />
+            <RowActionButton label={`Editar ${plan.displayName}`} icon={Pencil} tone="edit" onClick={() => onEdit(plan)} />
+            <RowActionButton
+              label={`Eliminar ${plan.displayName}`}
+              icon={Trash2}
+              tone="danger"
+              onClick={() => onDelete(plan.id)}
+            />
+          </>
+        )}
+      />
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Detalles del Plan</DialogTitle>
+            <DialogTitle>Detalles del plan</DialogTitle>
+            <DialogDescription>El plan tal como lo guarda el backend.</DialogDescription>
           </DialogHeader>
           {selectedPlan && (
-            <div className="space-y-6">
-              <div className="grid gap-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <h4 className="font-medium mb-1">Nombre</h4>
-                    <p className="text-sm text-muted-foreground">{selectedPlan.displayName}</p>
-                  </div>
-                  <div>
-                    <h4 className="font-medium mb-1">Tipo</h4>
-                    <Badge variant="secondary">{selectedPlan.planType}</Badge>
-                  </div>
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <h4 className={DETAIL_LABEL_CLASS}>Nombre</h4>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">{selectedPlan.displayName}</p>
                 </div>
                 <div>
-                  <h4 className="font-medium mb-1">Descripción</h4>
-                  <p className="text-sm text-muted-foreground">{selectedPlan.description}</p>
+                  <h4 className={DETAIL_LABEL_CLASS}>Tipo</h4>
+                  <BrandChip>{selectedPlan.planType}</BrandChip>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <h4 className="font-medium mb-1">Precio mensual (ARS)</h4>
-                    <PlanPrice ars={selectedPlan.monthlyPriceArs} usd={selectedPlan.monthlyPriceUsd} />
-                  </div>
-                  <div>
-                    <h4 className="font-medium mb-1">Precio anual (ARS)</h4>
-                    <PlanPrice ars={selectedPlan.yearlyPriceArs} usd={selectedPlan.yearlyPriceUsd} />
-                  </div>
+              </div>
+              <div>
+                <h4 className={DETAIL_LABEL_CLASS}>Descripción</h4>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">{selectedPlan.description}</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <h4 className={DETAIL_LABEL_CLASS}>Precio mensual (ARS)</h4>
+                  <PlanPrice ars={selectedPlan.monthlyPriceArs} usd={selectedPlan.monthlyPriceUsd} />
                 </div>
                 <div>
-                  <h4 className="font-medium mb-2">Límites</h4>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex justify-between border rounded-lg p-2">
-                      <span className="text-sm">Menu Items</span>
-                      <Badge variant="outline">{formatLimit(selectedPlan.maxMenuItems)}</Badge>
-                    </div>
-                    <div className="flex justify-between border rounded-lg p-2">
-                      <span className="text-sm">Mesas</span>
-                      <Badge variant="outline">{formatLimit(selectedPlan.maxTables)}</Badge>
-                    </div>
-                    <div className="flex justify-between border rounded-lg p-2">
-                      <span className="text-sm">Empleados</span>
-                      <Badge variant="outline">{formatLimit(selectedPlan.maxEmployees)}</Badge>
-                    </div>
-                    <div className="flex justify-between border rounded-lg p-2">
-                      <span className="text-sm">Categorías</span>
-                      <Badge variant="outline">{formatLimit(selectedPlan.maxCategories)}</Badge>
-                    </div>
-                    <div className="flex justify-between border rounded-lg p-2">
-                      <span className="text-sm">Grupos de opciones</span>
-                      <Badge variant="outline">{formatLimit(selectedPlan.maxOptionGroups)}</Badge>
-                    </div>
-                    <div className="flex justify-between border rounded-lg p-2">
-                      <span className="text-sm">Promociones</span>
-                      <Badge variant="outline">{formatLimit(selectedPlan.maxPromotions)}</Badge>
-                    </div>
-                  </div>
+                  <h4 className={DETAIL_LABEL_CLASS}>Precio anual (ARS)</h4>
+                  <PlanPrice ars={selectedPlan.yearlyPriceArs} usd={selectedPlan.yearlyPriceUsd} />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <h4 className="font-medium mb-1">Delivery</h4>
-                    {selectedPlan.deliveryEnabled ? (
-                      <Badge variant="default" className="bg-green-600">Habilitado</Badge>
-                    ) : (
-                      <Badge variant="secondary">Deshabilitado</Badge>
-                    )}
-                  </div>
-                  <div>
-                    <h4 className="font-medium mb-1">Estado</h4>
-                    <PlanStatusBadge active={selectedPlan.active} />
-                  </div>
+              </div>
+              <div>
+                <h4 className="mb-2 text-sm font-medium text-zinc-900 dark:text-white">Límites</h4>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      ["Ítems del menú", selectedPlan.maxMenuItems],
+                      ["Mesas", selectedPlan.maxTables],
+                      ["Empleados", selectedPlan.maxEmployees],
+                      ["Categorías", selectedPlan.maxCategories],
+                      ["Grupos de opciones", selectedPlan.maxOptionGroups],
+                      ["Promociones", selectedPlan.maxPromotions],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div key={label} className={DETAIL_LIMIT_CLASS}>
+                      <span className="text-sm">{label}</span>
+                      <BrandChip>{formatLimit(value)}</BrandChip>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <h4 className={DETAIL_LABEL_CLASS}>Delivery</h4>
+                  <DeliveryPill
+                    enabled={selectedPlan.deliveryEnabled}
+                    enabledLabel="Habilitado"
+                    disabledLabel="Deshabilitado"
+                  />
+                </div>
+                <div>
+                  <h4 className={DETAIL_LABEL_CLASS}>Estado</h4>
+                  <PlanStatusPill active={selectedPlan.active} />
                 </div>
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
-    </Card>
+    </div>
   );
 }

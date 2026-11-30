@@ -1,180 +1,158 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
+import { useEffect } from "react";
+import { MailWarning } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
-import * as yup from "yup";
-import { toast } from "sonner";
 import { useMutation } from "@tanstack/react-query";
-import { UpdateUserData, updateUserService } from "../../services/userService";
-import { AdminUser } from "../../store/user";
-import { Pencil } from "lucide-react"
-import { useState } from "react";
-
-const schema = yup.object().shape({
-  email: yup.string().email("Correo electrónico inválido").required("El correo electrónico es requerido"),
-  firstName: yup.string().required("El nombre es requerido"),
-  lastName: yup.string().required("El apellido es requerido"),
-  phoneNumber: yup.string().required("El teléfono es requerido"),
-  roles: yup.array().min(1, "Debe seleccionar al menos un rol").required("El rol es requerido"),
-});
+import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { FormDialog } from "@/components/common/FormDialog";
+import { FormField } from "@/components/common/FormField";
+import { FORM_INPUT_CLASS } from "@/components/common/formStyles";
+import { InlineNotice } from "@/components/common/InlineNotice";
+import { StatusPill } from "@/components/common/StatusPill";
+import { updateUserService } from "../../services/userService";
+import type { AdminUser } from "../../types/user";
+import { editUserSchema, type EditUserFormValues } from "../../validations/userValidation";
 
 interface EditUserDialogProps {
-  user: AdminUser;
-  roles: any[];
+  /** The user being edited. Keep the last one while the dialog fades out. */
+  user: AdminUser | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
 }
 
-export function EditUserDialog({ user, roles, onSuccess }: EditUserDialogProps) {
-  const [isOpen, setIsOpen] = useState(false);
+const toFormValues = (user: AdminUser | null): EditUserFormValues => ({
+  email: user?.email ?? "",
+  firstName: user?.firstName ?? "",
+  lastName: user?.lastName ?? "",
+  phoneNumber: user?.phoneNumber ?? "",
+});
 
-  const form = useForm({
-    resolver: yupResolver(schema),
-    defaultValues: {
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      phoneNumber: user.phoneNumber || "",
-      roles: user.roles.map(role => role.name)
-    },
+export function EditUserDialog({ user, open, onOpenChange, onSuccess }: EditUserDialogProps) {
+  const form = useForm<EditUserFormValues>({
+    resolver: yupResolver(editUserSchema),
+    defaultValues: toFormValues(user),
   });
+  const { register, handleSubmit, reset, watch, formState: { errors } } = form;
 
-  const updateUserMutation = useMutation({
-    mutationFn: updateUserService,
-    onSuccess: () => {
-      toast.success("¡Usuario actualizado exitosamente!");
-      setIsOpen(false);
-      onSuccess();
-      form.reset();
-    },
-    onError: () => {
-      toast.error("Error al actualizar usuario. Por favor, intente nuevamente.");
-    },
-  });
+  // useForm reads `defaultValues` once and reset() with no arguments goes back to them, so a form
+  // built from the first user would show stale values after a save or for another user. Reset with
+  // the current user every time the dialog opens or switches user (not on every refetch of the same
+  // user: that would wipe what is being typed).
+  useEffect(() => {
+    if (open) reset(toFormValues(user));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id, reset]);
 
-  const onSubmit = (data: any) => {
-    updateUserMutation.mutate({
-      id: user.id,
-      ...data,
-    });
-  };
+  // The backend answers a failure with its own message and the axios interceptor toasts it.
+  const updateUser = useMutation({ mutationFn: updateUserService });
 
+  const typedEmail = (watch("email") ?? "").trim();
+  const emailChanged = Boolean(user) && typedEmail !== "" && typedEmail !== user?.email && !errors.email;
 
-  const handleDialogChange = (open: boolean) => {
-    setIsOpen(open);
-    if (!open) {
-      form.reset();
+  const onSubmit = handleSubmit(async (values) => {
+    if (!user) return;
+    try {
+      // PUT /users/{id} ignores `roles`, so they are not sent. An empty phone clears it (null).
+      await updateUser.mutateAsync({
+        id: user.id,
+        firstName: values.firstName,
+        lastName: values.lastName,
+        phoneNumber: values.phoneNumber === "" ? null : values.phoneNumber,
+        ...(values.email !== user.email ? { email: values.email } : {}),
+      });
+    } catch {
+      return;
     }
-  };
+    toast.success("Usuario actualizado");
+    onOpenChange(false);
+    onSuccess();
+  });
 
   return (
-    <Dialog
-      open={isOpen} onOpenChange={handleDialogChange}
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Editar usuario"
+      description={user ? `Datos de ${user.firstName} ${user.lastName}.` : undefined}
+      onSubmit={onSubmit}
+      submitLabel="Guardar cambios"
+      isSubmitting={updateUser.isPending}
     >
-      <DialogTrigger asChild>
-        <Button variant="ghost" className="h-8 w-8 p-0">
-          <Pencil className="h-4 w-4" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>Editar Usuario</DialogTitle>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Correo electrónico</FormLabel>
-                  <FormControl>
-                    <Input placeholder="correo@ejemplo.com" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="firstName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Nombre</FormLabel>
-                  <FormControl>
-                    <Input placeholder="John" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="lastName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Apellido</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Doe" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="phoneNumber"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Teléfono</FormLabel>
-                  <FormControl>
-                    <Input placeholder="+1234567890" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="roles"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Roles</FormLabel>
-                  <div className="grid grid-cols-1 gap-3 p-4 border rounded-lg">
-                    {roles.map((role) => {
-                      const roleName = typeof role === 'string' ? role : role.name;
-                      return (
-                        <div key={roleName} className="flex items-center space-x-2">
-                          <Checkbox
-                            checked={field.value?.includes(roleName)}
-                            onCheckedChange={(checked) => {
-                              const updatedRoles = checked
-                                ? [...(field.value || []), roleName]
-                                : (field.value || []).filter((name: string) => name !== roleName);
-                              field.onChange(updatedRoles);
-                            }}
-                          />
-                          <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                            {roleName}
-                          </label>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <Button type="submit" className="w-full">
-              Guardar cambios
-            </Button>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+      <FormField label="Email" htmlFor="edit-user-email" error={errors.email?.message} errorId="edit-user-email-error">
+        <Input
+          id="edit-user-email"
+          type="text"
+          inputMode="email"
+          autoComplete="off"
+          aria-invalid={Boolean(errors.email)}
+          aria-describedby={errors.email ? "edit-user-email-error" : undefined}
+          className={FORM_INPUT_CLASS}
+          {...register("email")}
+        />
+      </FormField>
+
+      {emailChanged && (
+        <InlineNotice tone="warning" icon={MailWarning}>
+          Al cambiar el email, la cuenta queda sin verificar: el usuario tendrá que verificar la nueva dirección
+          antes de volver a iniciar sesión.
+        </InlineNotice>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Nombre" htmlFor="edit-user-first-name" error={errors.firstName?.message} errorId="edit-user-first-name-error">
+          <Input
+            id="edit-user-first-name"
+            autoComplete="off"
+            aria-invalid={Boolean(errors.firstName)}
+            aria-describedby={errors.firstName ? "edit-user-first-name-error" : undefined}
+            className={FORM_INPUT_CLASS}
+            {...register("firstName")}
+          />
+        </FormField>
+        <FormField label="Apellido" htmlFor="edit-user-last-name" error={errors.lastName?.message} errorId="edit-user-last-name-error">
+          <Input
+            id="edit-user-last-name"
+            autoComplete="off"
+            aria-invalid={Boolean(errors.lastName)}
+            aria-describedby={errors.lastName ? "edit-user-last-name-error" : undefined}
+            className={FORM_INPUT_CLASS}
+            {...register("lastName")}
+          />
+        </FormField>
+      </div>
+
+      <FormField label="Teléfono (opcional)" htmlFor="edit-user-phone" error={errors.phoneNumber?.message} errorId="edit-user-phone-error">
+        <Input
+          id="edit-user-phone"
+          type="tel"
+          autoComplete="off"
+          placeholder="+54 11 5555-1234"
+          aria-invalid={Boolean(errors.phoneNumber)}
+          aria-describedby={errors.phoneNumber ? "edit-user-phone-error" : undefined}
+          className={FORM_INPUT_CLASS}
+          {...register("phoneNumber")}
+        />
+      </FormField>
+
+      {user && user.roles.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Roles</p>
+          <div className="flex flex-wrap gap-2">
+            {user.roles.map((role) => (
+              <StatusPill key={role.id} tone="neutral">
+                {role.name}
+              </StatusPill>
+            ))}
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Los roles no se pueden cambiar desde aquí: el backend ignora ese campo al editar un usuario.
+          </p>
+        </div>
+      )}
+    </FormDialog>
   );
 }

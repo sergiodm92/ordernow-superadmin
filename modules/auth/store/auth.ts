@@ -1,8 +1,11 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import Cookies from "js-cookie";
 import { IUser } from "../types/user";
 import { Role } from "@/modules/admin/types/role";
+import { hasSuperAdminRole } from "../utils/roles";
+import { clearSessionCookie, writeSessionCookie } from "../utils/sessionCookie";
+
+const STORAGE_KEY = "auth-storage";
 
 interface AuthState {
   user: IUser | null;
@@ -10,7 +13,9 @@ interface AuthState {
   refreshToken: string | null;
   tokenExpiresIn: number | null;
   login: (token: string, refreshToken: string, tokenExpiresIn: number, user: IUser) => void;
+  /** Called by the axios interceptor after every refresh: this store is the single source of the tokens. */
   updateTokens: (token: string, refreshToken: string, tokenExpiresIn: number) => void;
+  /** Local logout only. To revoke the tokens in the backend and wipe the persisted stores use `useLogout`. */
   logout: () => void;
   roles: Role[];
   // Getters computados
@@ -18,23 +23,23 @@ interface AuthState {
   userRoles: () => Role[];
 }
 
+const EMPTY_SESSION = {
+  user: null,
+  token: null,
+  refreshToken: null,
+  tokenExpiresIn: null,
+  roles: [] as Role[],
+};
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
-      user: null,
-      token: null,
-      refreshToken: null,
-      tokenExpiresIn: null,
-      roles: [],
+      ...EMPTY_SESSION,
 
       login: (token, refreshToken, tokenExpiresIn, user) => {
-        // Cookie mínima para el middleware (evita superar 4KB por cookie del navegador).
-        // El objeto user completo (con permisos) queda en localStorage vía Zustand persist.
-        const cookieData = {
-          token,
-          user: { roles: (user.roles || []).map((r) => ({ name: r.name })) },
-        };
-        Cookies.set("auth-storage", JSON.stringify(cookieData));
+        // Minimal cookie for the middleware (token + role names). The full user (with permissions)
+        // stays in localStorage through Zustand persist.
+        writeSessionCookie(token, user.roles || []);
 
         set({
           token,
@@ -46,64 +51,48 @@ export const useAuthStore = create<AuthState>()(
       },
 
       updateTokens: (token, refreshToken, tokenExpiresIn) => {
-        const existing = JSON.parse(Cookies.get("auth-storage") || "{}");
-        Cookies.set("auth-storage", JSON.stringify({ ...existing, token }));
+        writeSessionCookie(token, get().user?.roles || []);
         set({ token, refreshToken, tokenExpiresIn });
       },
 
       logout: () => {
+        clearSessionCookie();
+        // State first: `persist` rewrites the storage key on every `set`, so the key goes after.
+        set(EMPTY_SESSION);
         try {
-          Cookies.remove("auth-storage");
-          localStorage.removeItem("auth-storage");
-
-          set({
-            user: null,
-            token: null,
-            refreshToken: null,
-            tokenExpiresIn: null,
-            roles: []
-          });
+          localStorage.removeItem(STORAGE_KEY);
         } catch (error) {
-          console.error('[AuthStore] Error during logout:', error);
-
-          try {
-            Cookies.remove("auth-storage");
-            localStorage.removeItem("auth-storage");
-          } catch (cleanupError) {
-            console.error('[AuthStore] Error during cleanup:', cleanupError);
-          }
-
-          set({
-            user: null,
-            token: null,
-            refreshToken: null,
-            tokenExpiresIn: null,
-            roles: []
-          });
+          console.error("[AuthStore] Error clearing the persisted session:", error);
         }
       },
 
       // Getters computados
-      isSuperAdmin: () => {
-        const state = get();
-        return state.user?.roles.some(role => role.name === "ROLE_SUPER_ADMIN") ?? false;
-      },
+      isSuperAdmin: () => hasSuperAdminRole(get().user?.roles),
 
-      userRoles: () => {
-        const state = get();
-        return state.user?.roles ?? [];
-      },
+      userRoles: () => get().user?.roles ?? [],
     }),
     {
-      name: "auth-storage",
+      name: STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
       onRehydrateStorage: () => {
         return (state, error) => {
           if (error) {
-            console.error('Auth store rehydration failed:', error);
+            console.error("Auth store rehydration failed:", error);
           }
         };
       },
     }
   )
 );
+
+// Tabs share one session (localStorage + cookie) but each keeps its own in-memory copy of it. The
+// refresh token is single use, so a tab that kept the old copy would send a rotated (refused) token
+// and its failed refresh would end the session of every tab. The `storage` event fires in the OTHER
+// tabs whenever one of them writes the key (a refresh, a login, a logout): re-read it.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY && event.storageArea === window.localStorage) {
+      void useAuthStore.persist.rehydrate();
+    }
+  });
+}

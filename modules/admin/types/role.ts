@@ -1,19 +1,13 @@
 import { Schemas } from "@/types/api";
 
-// Mirrors the backend's Role / Permission entities (GET/POST/PUT /roles).
-export type Permission = Schemas["Permission"];
-export type Role = Schemas["Role"];
+export type Permission = Schemas["PermissionResponseDto"];
+export type Role = Schemas["RoleResponseDto"];
 
-// Frontend-only write shapes: the UI works with a `permissions: string[]` (ids) field and
-// roleService.ts remaps it to the backend's `permissionIds` before sending.
-export interface CreateRoleDto {
-  name: string;
-  description: string;
-  isDefault?: boolean;
-  permissions?: string[];
-  level?: number;
-}
+/** POST /roles body. `level` and `isDefault` are set here and never change afterwards. */
+export type CreateRoleDto = Schemas["CreateRoleDto"];
 
-export interface UpdateRoleDto extends CreateRoleDto {
-  id: string;
-}
+/**
+ * PUT /roles/{id} body, plus the id that goes in the URL. The backend answers 400 to `level` and
+ * `isDefault` (they cannot be changed), and `permissionIds` REPLACES the role's permissions.
+ */
+export type UpdateRoleDto = Schemas["UpdateRoleDto"] & { id: string };

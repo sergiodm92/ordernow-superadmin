@@ -1,39 +1,36 @@
 import api from "@/config/api.axios";
 import { ApiBody, ApiData } from "@/types/api";
 
-// Both hit POST /auth/register (RegisterDto) — kept as separate named aliases since callers use
-// them for two distinct flows (super-admin user vs. establishment employee).
 export type CreateUserData = ApiBody<"/api/v1/auth/register", "post">;
-export type CreateEmployeeData = ApiBody<"/api/v1/auth/register", "post">;
 
-export type UpdateUserData = ApiBody<"/api/v1/users/{id}", "put"> & { id: string };
+// `roles` is accepted by PUT /users/{id} but ignored (the only way to change a staff role is PUT
+// /users/{id}/staff), so the panel does not send it.
+export type UpdateUserData = Omit<ApiBody<"/api/v1/users/{id}", "put">, "roles"> & { id: string };
+
+/**
+ * POST /auth/register hashes the password and may send the verification email before it answers, so
+ * it can take longer than the 10 s of the shared client. A timeout here is dangerous (the user may
+ * still be created without the admin ever seeing the temporary password), so it gets more room.
+ */
+export const REGISTER_TIMEOUT_MS = 30_000;
 
 export const createUserService = async (createUserData: CreateUserData) => {
   const response = await api.post<{ data: ApiData<"/api/v1/auth/register", "post"> }>(
     "/auth/register",
-    createUserData
-  );
-  return response.data.data;
-};
-
-export const createEmployeeService = async (data: CreateEmployeeData) => {
-  const response = await api.post<{ data: ApiData<"/api/v1/auth/register", "post"> }>(
-    "/auth/register",
-    data
+    createUserData,
+    { timeout: REGISTER_TIMEOUT_MS }
   );
   return response.data.data;
 };
 
 export const updateUserService = async (updateUserData: UpdateUserData) => {
-  const {id, ...data} = updateUserData;
+  const { id, ...data } = updateUserData;
   const response = await api.put<{ data: ApiData<"/api/v1/users/{id}", "put"> }>(`/users/${id}`, data);
   return response.data.data;
 };
 
-export const getAllUsersService = async (page: number, size: number) => {
-  const response = await api.get<{ data: ApiData<"/api/v1/users/all", "get"> }>(
-    `/users/all?page=${page}&size=${size}`
-  );
+export const getUserByIdService = async (id: string) => {
+  const response = await api.get<{ data: ApiData<"/api/v1/users/{id}", "get"> }>(`/users/${id}`);
   return response.data.data;
 };
 
@@ -42,3 +39,43 @@ export const deleteUserService = async (id: string) => {
   return response.data.data;
 };
 
+/** The most users the backend returns per page, in both /users/all and /users/search. */
+export const MAX_USERS_PAGE_SIZE = 100;
+
+/** Longest search text the panel sends. */
+export const MAX_USER_SEARCH_LENGTH = 100;
+
+export interface UsersPageParams {
+  /** 0-based, like the panel's pager. This service is the only place that turns it into the backend's base. */
+  page: number;
+  size: number;
+  /** Free text matched by the backend against first name, last name and email. Empty lists everyone. */
+  query?: string;
+}
+
+/**
+ * The backend runs the search text through `ILIKE '%text%'`, where `%` and `_` are wildcards. A user
+ * who types "a_b" wants those three characters, so the wildcards (and the escape character) are escaped.
+ */
+export const escapeSearchText = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
+
+/**
+ * One page of users, newest first. Both endpoints are 1-based (`page >= 1`): GET /users/all lists
+ * everyone, GET /users/search narrows by text. The returned `page` is the backend's 1-based one.
+ */
+export const getUsersPageService = async ({ page, size, query = "" }: UsersPageParams) => {
+  const text = query.trim();
+  const backendPage = page + 1;
+
+  if (text === "") {
+    const response = await api.get<{ data: ApiData<"/api/v1/users/all", "get"> }>("/users/all", {
+      params: { page: backendPage, size },
+    });
+    return response.data.data;
+  }
+
+  const response = await api.get<{ data: ApiData<"/api/v1/users/search", "get"> }>("/users/search", {
+    params: { page: backendPage, size, query: escapeSearchText(text) },
+  });
+  return response.data.data;
+};

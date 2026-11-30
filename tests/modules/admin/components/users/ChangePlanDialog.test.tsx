@@ -121,7 +121,9 @@ describe("ChangePlanDialog", () => {
     await waitFor(() => expect(service.assignPlanService).toHaveBeenCalledWith("user-1", "PRO"));
   });
 
-  it("si el backend rechaza, muestra su mensaje y deja el diálogo abierto", async () => {
+  // El mensaje del backend (en español) ya lo muestra el interceptor de axios con un toast: si el
+  // diálogo mostrara otro, el admin vería el mismo aviso dos veces.
+  it("si el backend rechaza, deja el diálogo abierto y no duplica el aviso del interceptor", async () => {
     const message = "El usuario tiene una suscripción que cobra Stripe. Tiene que cancelarla él mismo antes de poder asignarle un plan a mano.";
     service.assignPlanService.mockRejectedValue(
       new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
@@ -138,20 +140,27 @@ describe("ChangePlanDialog", () => {
     await ui.selectOptions(selector(), "PRO");
     await ui.click(submitButton());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    await waitFor(() => expect(service.assignPlanService).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+    expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("si el error no trae mensaje, muestra uno genérico", async () => {
-    service.assignPlanService.mockRejectedValue(new Error("network"));
+  it("si falla sin respuesta (sin red) tampoco duplica el aviso, y se puede reintentar", async () => {
+    service.assignPlanService.mockRejectedValueOnce(new Error("network"));
     const ui = renderDialog();
     await open(ui);
 
     await ui.selectOptions(selector(), "PRO");
     await ui.click(submitButton());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No se pudo asignar el plan"));
+    await waitFor(() => expect(service.assignPlanService).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+    expect(toast.error).not.toHaveBeenCalled();
+
+    await ui.click(submitButton());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Plan Pro asignado a Ana García"));
   });
 
   it("al cerrar y volver a abrir, el selector vuelve al plan que el usuario tiene", async () => {

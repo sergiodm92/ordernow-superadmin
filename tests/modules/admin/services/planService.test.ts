@@ -12,7 +12,6 @@ vi.mock("@/config/api.axios", () => ({ default: api }));
 
 import {
   createPlanService,
-  deactivatePlanService,
   deletePlanService,
   getPlansService,
   updatePlanService,
@@ -106,17 +105,18 @@ describe("el resto de los servicios de planes sigue igual", () => {
     expect(api.get).toHaveBeenCalledWith("/plans");
   });
 
-  it("deletePlanService hace DELETE /plans/:id", async () => {
+  // El interceptor mostraría "Data integrity violation" (409 si una suscripción usa el plan): la
+  // pantalla de planes redacta ese mensaje ella misma, así que el servicio apaga el toast.
+  it("deletePlanService hace DELETE /plans/:id y apaga el toast del interceptor", async () => {
     api.delete.mockResolvedValue({});
 
     await deletePlanService(7);
-    expect(api.delete).toHaveBeenCalledWith("/plans/7");
+    expect(api.delete).toHaveBeenCalledWith("/plans/7", { skipErrorToast: true });
   });
 
-  it("deactivatePlanService hace PATCH /plans/:id/deactivate", async () => {
-    api.patch.mockResolvedValue({});
-
-    await deactivatePlanService(7);
-    expect(api.patch).toHaveBeenCalledWith("/plans/7/deactivate");
+  // Desactivar un plan es PUT con active=false (y reactivarlo, active=true): no hay llamada aparte.
+  it("no existe un servicio de desactivar: el interruptor Activo del PUT lo cubre", async () => {
+    const service = await import("@/modules/admin/services/planService");
+    expect(service).not.toHaveProperty("deactivatePlanService");
   });
 });
