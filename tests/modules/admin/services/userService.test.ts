@@ -86,6 +86,46 @@ describe("getUsersPageService: la búsqueda", () => {
   });
 });
 
+describe("getUsersPageService: solo las cuentas sin establecimiento", () => {
+  it("con unassigned lista /users/all?unassigned=true, con la misma conversión de página (0 de la UI es 1 del backend)", async () => {
+    await getUsersPageService({ page: 0, size: 10, unassigned: true });
+
+    expect(api.get).toHaveBeenCalledWith("/users/all", { params: { page: 1, size: 10, unassigned: true } });
+  });
+
+  it("la página 2 de la UI es la 3 del backend también con unassigned", async () => {
+    await getUsersPageService({ page: 2, size: 10, unassigned: true });
+
+    expect(api.get.mock.calls[0][1].params).toEqual({ page: 3, size: 10, unassigned: true });
+  });
+
+  it("con texto busca en /users/search?unassigned=true, con el texto escapado y sin espacios", async () => {
+    await getUsersPageService({ page: 1, size: 10, query: "  50%_off ", unassigned: true });
+
+    expect(api.get).toHaveBeenCalledWith("/users/search", {
+      params: { page: 2, size: 10, query: "50\\%\\_off", unassigned: true },
+    });
+  });
+
+  it("sin la marca no manda `unassigned` (ni false: el backend lo lee como 'sin filtro', no como 'solo con establecimiento')", async () => {
+    await getUsersPageService({ page: 0, size: 10 });
+    await getUsersPageService({ page: 0, size: 10, unassigned: false });
+    await getUsersPageService({ page: 0, size: 10, query: "ana", unassigned: false });
+
+    for (const [, config] of api.get.mock.calls) {
+      expect(config.params).not.toHaveProperty("unassigned");
+    }
+  });
+
+  it("devuelve el total que cuenta solo esas cuentas", async () => {
+    api.get.mockResolvedValue(pageOf([{ id: "u1" }], 23));
+
+    const result = await getUsersPageService({ page: 0, size: 10, unassigned: true });
+
+    expect(result.total).toBe(23);
+  });
+});
+
 describe("escapeSearchText", () => {
   it.each([
     ["garcia", "garcia"],

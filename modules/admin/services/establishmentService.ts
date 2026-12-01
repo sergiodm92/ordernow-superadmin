@@ -3,6 +3,7 @@ import { ApiData } from "@/types/api";
 import {
   CreateEstablishmentDto,
   EstablishmentOverview,
+  EstablishmentOverviewWithMembers,
   IEstablishment,
   UpdateEstablishmentDto,
 } from "../types/establishment";
@@ -33,6 +34,20 @@ export const getEstablishmentsOverviewService = async (): Promise<EstablishmentO
     "/establishments/overview"
   );
   return response.data.data;
+};
+
+/**
+ * The overview plus `members` on every establishment (GET /establishments/overview?includeMembers=true,
+ * super admin only): its owner first, then its active staff. An owner of several establishments is a
+ * member of each of them. Kept apart from the plain overview so the establishments page never downloads
+ * the members. An item that came without `members` (an older backend) is read as having none.
+ */
+export const getEstablishmentsOverviewWithMembersService = async (): Promise<EstablishmentOverviewWithMembers[]> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/establishments/overview", "get"> }>(
+    "/establishments/overview",
+    { params: { includeMembers: true } }
+  );
+  return response.data.data.map((establishment) => ({ ...establishment, members: establishment.members ?? [] }));
 };
 
 export const createEstablishmentService = async (data: CreateEstablishmentDto): Promise<IEstablishment> => {

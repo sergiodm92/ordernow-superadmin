@@ -11,6 +11,16 @@ export type EstablishmentOverview = Schemas["PlatformEstablishmentOverviewDto"];
 export type EstablishmentOverviewOwner = Schemas["PlatformEstablishmentOverviewOwnerDto"];
 export type EstablishmentCounts = Schemas["PlatformEstablishmentOverviewCountsDto"];
 
+// GET /establishments/overview?includeMembers=true: every item also carries the accounts of the establishment.
+export type EstablishmentMember = Schemas["PlatformEstablishmentMemberDto"];
+export type EstablishmentMemberRole = Schemas["PlatformEstablishmentMemberRoleDto"];
+export type EstablishmentMemberPlan = Schemas["PlatformEstablishmentMemberPlanDto"];
+
+/** An overview item as `includeMembers=true` returns it: `members` is always there (owner first, then staff by name). */
+export type EstablishmentOverviewWithMembers = Omit<EstablishmentOverview, "members"> & {
+  members: EstablishmentMember[];
+};
+
 export interface IEstablishmentSettings {
   id: number;
   establishmentId: number;

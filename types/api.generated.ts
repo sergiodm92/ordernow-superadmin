@@ -431,7 +431,7 @@ export interface paths {
         };
         /**
          * List all users
-         * @description Users newest first, each with its roles and their permissions. `total` counts only the users the caller may see. Scoped to the caller: `ROLE_SUPER_ADMIN` sees every user. Anyone else sees their own account plus the users with an employee record at an establishment they have access to: an owner sees its staff, staff see their co-workers, and `ROLE_MULTI_ADMIN`, which owns several establishments, sees the employees of those. An owner has no employee record, so apart from itself only `ROLE_SUPER_ADMIN` sees it. Only `ROLE_SUPER_ADMIN` holds `user:read:all` by default, and it gets every user; a role granted it later lists the same users as GET /users/search.
+         * @description Users newest first, each with its roles and their permissions. `total` counts only the users the caller may see. Scoped to the caller: `ROLE_SUPER_ADMIN` sees every user. Anyone else sees their own account plus the users with an employee record at an establishment they have access to: an owner sees its staff, staff see their co-workers, and `ROLE_MULTI_ADMIN`, which owns several establishments, sees the employees of those. An owner has no employee record, so apart from itself only `ROLE_SUPER_ADMIN` sees it. Only `ROLE_SUPER_ADMIN` holds `user:read:all` by default, and it gets every user; a role granted it later lists the same users as GET /users/search. With `unassigned=true` it keeps only the accounts that belong to NO establishment (they own none and have no ACTIVE employee record: customers, super admins, owners who have not created an establishment, staff whose record was deactivated), which is what the panel lists apart from the establishments. The filter is applied in the query, before paging, so `total` counts only those users; it narrows what the caller may see and never widens it, and `unassigned=false` is the same as leaving it out.
          *
          *     **Required permission** (any of): `user:read:all`
          */
@@ -453,7 +453,7 @@ export interface paths {
         };
         /**
          * Search users
-         * @description Case-insensitive substring match of `query` against first name, last name and email, newest first, among the users the caller may see; `total` counts only those. Each user includes its roles and their permissions. Scoped to the caller: `ROLE_SUPER_ADMIN` sees every user. Anyone else sees their own account plus the users with an employee record at an establishment they have access to: an owner sees its staff, staff see their co-workers, and `ROLE_MULTI_ADMIN`, which owns several establishments, sees the employees of those. An owner has no employee record, so apart from itself only `ROLE_SUPER_ADMIN` sees it.
+         * @description Case-insensitive substring match of `query` against first name, last name and email, newest first, among the users the caller may see; `total` counts only those. Each user includes its roles and their permissions. Scoped to the caller: `ROLE_SUPER_ADMIN` sees every user. Anyone else sees their own account plus the users with an employee record at an establishment they have access to: an owner sees its staff, staff see their co-workers, and `ROLE_MULTI_ADMIN`, which owns several establishments, sees the employees of those. An owner has no employee record, so apart from itself only `ROLE_SUPER_ADMIN` sees it. With `unassigned=true` it keeps only the accounts that belong to NO establishment (they own none and have no ACTIVE employee record: customers, super admins, owners who have not created an establishment, staff whose record was deactivated), which is what the panel lists apart from the establishments. The filter is applied in the query, before paging, so `total` counts only those users; it narrows what the caller may see and never widens it, and `unassigned=false` is the same as leaving it out.
          *
          *     **Required permission** (any of): `user:read`
          */
@@ -1032,6 +1032,8 @@ export interface paths {
          * @description One entry per establishment of the whole platform, with its owner and usage counts, ordered by owner (first name, last name, email) and then by establishment name; the panel groups them by `owner.id`. Unlike `GET /establishments`, it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`. Not paged; capped at 1000 establishments.
          *
          *     Counts, all of live rows: `users` is the ACTIVE employees linked to a user account (the owner is not counted); `tables` the dining tables; `products` the catalog items, simple or combo, available or not; `menus` the menus, the default one included; `categories` the categories of the establishment, the default one included.
+         *
+         *     With `includeMembers=true` every item also carries `members`, so that the panel can show each establishment with its people in ONE call: the owner first, then the staff (the users with an ACTIVE employee record there), ordered by first name, last name and email. An owner of several establishments is a member of each of them (`isOwner: true` in every one), and an owner who also has an employee record at their establishment is listed once, as the owner. Only the owner carries `plan`: the plan belongs to the owner account, not to the establishment. Accounts that belong to no establishment (customers, super admins, owners with none) are not here: list them with `GET /users/all?unassigned=true`. Members are capped at 10000 across the whole answer (a warning is logged at the cap, and the establishments with the highest ids may then come back with fewer). Without the flag, or with `includeMembers=false`, the items have no `members` key.
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -8480,6 +8482,104 @@ export interface components {
              */
             categories: number;
         };
+        PlatformEstablishmentMemberRoleDto: {
+            /**
+             * Format: uuid
+             * @example 8d4e2a7b-1c3f-4b5a-8e9d-0f1a2b3c4d5e
+             */
+            id: string;
+            /**
+             * @description Live role name, e.g. `ROLE_ADMIN` or `ROLE_WAITER`
+             * @example ROLE_WAITER
+             */
+            name: string;
+            /**
+             * @description Privilege rank as stored: 1 is the most privileged (`ROLE_SUPER_ADMIN`), 8 the least (`ROLE_USER`)
+             * @example 7
+             */
+            level: number;
+            /**
+             * @description Whether this is the default role (the stored column is nullable: `null` is answered as `false`)
+             * @example false
+             */
+            isDefault: boolean;
+        };
+        /**
+         * @description Subscription plan tier
+         * @enum {string}
+         */
+        PlanType: "FREE" | "BASIC" | "PRO" | "ENTERPRISE";
+        /**
+         * @description Lifecycle state of a subscription
+         * @enum {string}
+         */
+        SubscriptionStatus: "ACTIVE" | "PAST_DUE" | "CANCELED" | "EXPIRED" | "SUSPENDED";
+        PlatformEstablishmentMemberPlanDto: {
+            /**
+             * @description Plan tier
+             * @example PRO
+             */
+            planType: components["schemas"]["PlanType"];
+            /**
+             * @description Name shown to customers
+             * @example Pro
+             */
+            displayName: string;
+            /**
+             * @description Lifecycle state of the owner's subscription, `ACTIVE` for the implicit FREE plan. Anything but `ACTIVE` means the plan is not in good standing (`PAST_DUE`, `SUSPENDED`, `CANCELED`)
+             * @example ACTIVE
+             */
+            status: components["schemas"]["SubscriptionStatus"];
+            /**
+             * @description Provider that bills the subscription; `null` when nobody bills it (FREE, or a plan granted by hand). While it is set and `status` is not `CANCELED`, the plan cannot be assigned by hand
+             * @example MERCADO_PAGO
+             * @enum {string|null}
+             */
+            paymentProvider: "STRIPE" | "MERCADO_PAGO" | null;
+        };
+        PlatformEstablishmentMemberDto: {
+            /**
+             * Format: uuid
+             * @description UUID of the account (the id every `/users/:id` route takes)
+             * @example 3f1c9b2e-8a4d-4c1e-9f2a-6b7d8e9f0a1b
+             */
+            id: string;
+            /** @example Ana */
+            firstName: string;
+            /** @example García */
+            lastName: string;
+            /**
+             * Format: email
+             * @example ana.garcia@example.com
+             */
+            email: string;
+            /** @example +54 11 5555-1234 */
+            phoneNumber: string | null;
+            /**
+             * @description Whether the email address is verified (the stored column is nullable: `null` is answered as `false`)
+             * @example true
+             */
+            isEmailVerified: boolean;
+            /**
+             * @description A locked account cannot log in (the stored column is nullable: `null` is answered as `false`)
+             * @example false
+             */
+            accountLocked: boolean;
+            /**
+             * @description `false` once the account is deactivated (the stored column is nullable: `null` counts as enabled, like everywhere else)
+             * @example true
+             */
+            accountEnabled: boolean;
+            /**
+             * @description `true` when this account owns THIS establishment. An owner of several establishments is a member of each of them, `isOwner: true` in every one; a member who is not the owner works there as staff
+             * @example false
+             */
+            isOwner: boolean;
+            /** @description The live roles of the account, most privileged first (`level` ascending, then name), with no permissions */
+            roles: components["schemas"]["PlatformEstablishmentMemberRoleDto"][];
+            /** @description The plan of the account, only for the owner of the establishment: the owner's stored subscription, or the implicit FREE plan when it has none. `null` for staff (their limits come from their owner's plan) */
+            plan: components["schemas"]["PlatformEstablishmentMemberPlanDto"] | null;
+        };
         PlatformEstablishmentOverviewDto: {
             /**
              * @description Establishment id
@@ -8508,6 +8608,8 @@ export interface components {
             /** @description The owner of the establishment. `null` when the owner cannot be resolved; the schema requires an owner on every establishment, so today it is always present */
             owner: components["schemas"]["PlatformEstablishmentOverviewOwnerDto"] | null;
             counts: components["schemas"]["PlatformEstablishmentOverviewCountsDto"];
+            /** @description Present only when the request sent `includeMembers=true`; absent otherwise. The accounts of the establishment: its owner first, then the staff with an ACTIVE employee record, ordered by first name, last name and email. An owner who also has an employee record here is listed once, as the owner. Capped at 10000 members across the whole answer (see the operation description) */
+            members?: components["schemas"]["PlatformEstablishmentMemberDto"][];
         };
         MenuAppearanceDto: {
             /**
@@ -18641,11 +18743,6 @@ export interface components {
             /** @description The answer, in Markdown (bold for the names of screens and buttons) */
             reply: string;
         };
-        /**
-         * @description Subscription plan tier
-         * @enum {string}
-         */
-        PlanType: "FREE" | "BASIC" | "PRO" | "ENTERPRISE";
         PlanDto: {
             /**
              * @description Plan ID
@@ -18758,11 +18855,6 @@ export interface components {
         SubscriptionProvidersDto: {
             mercadoPago: components["schemas"]["MercadoPagoProviderDto"];
         };
-        /**
-         * @description Lifecycle state of a subscription
-         * @enum {string}
-         */
-        SubscriptionStatus: "ACTIVE" | "PAST_DUE" | "CANCELED" | "EXPIRED" | "SUSPENDED";
         /**
          * @description Provider that bills a subscription
          * @enum {string}
@@ -20996,6 +21088,8 @@ export interface operations {
                 page?: number;
                 /** @description Page size */
                 size?: number;
+                /** @description `true`: only the accounts that belong to NO establishment: they own none and have no ACTIVE employee record (customers, super admins, owners who have not created one yet, staff whose record was deactivated). It narrows the users the caller may see, it never widens them. `false` or omitted: no filter (`false` does NOT mean "only assigned accounts") */
+                unassigned?: boolean;
             };
             header?: never;
             path?: never;
@@ -21021,7 +21115,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid query: `page` is not an integer of at least 1, or `size` is not an integer between 1 and 100 (`details` lists every rejected field) */
+            /** @description Invalid query: `page` is not an integer of at least 1, or `size` is not an integer between 1 and 100 (`details` lists every rejected field), or `unassigned` is not `true` or `false` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -21057,6 +21151,8 @@ export interface operations {
                 page?: number;
                 /** @description Page size */
                 size?: number;
+                /** @description `true`: only the accounts that belong to NO establishment: they own none and have no ACTIVE employee record (customers, super admins, owners who have not created one yet, staff whose record was deactivated). It narrows the users the caller may see, it never widens them. `false` or omitted: no filter (`false` does NOT mean "only assigned accounts") */
+                unassigned?: boolean;
                 /** @description Text to look for. Empty or omitted matches every user the caller may see; `%` and `_` act as SQL wildcards */
                 query?: string;
             };
@@ -21084,7 +21180,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid query: `page` is not an integer of at least 1, or `size` is not an integer between 1 and 100 (`details` lists every rejected field), or `query` is not a single string */
+            /** @description Invalid query: `page` is not an integer of at least 1, or `size` is not an integer between 1 and 100 (`details` lists every rejected field), `query` is not a single string, or `unassigned` is not `true` or `false` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23210,7 +23306,10 @@ export interface operations {
     };
     PlatformEstablishmentOverviewController_findOverview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true`: every item also carries `members`, the accounts that belong to that establishment (its owner, then its active staff). `false` or omitted: the items are returned without `members`, exactly as before the flag existed */
+                includeMembers?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23228,6 +23327,15 @@ export interface operations {
                         message: string;
                         data: components["schemas"]["PlatformEstablishmentOverviewDto"][];
                     };
+                };
+            };
+            /** @description `includeMembers` is not `true` or `false` (or is repeated), or the query carries a key the route does not know */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
                 };
             };
             /** @description Bearer token missing, invalid, expired or revoked */

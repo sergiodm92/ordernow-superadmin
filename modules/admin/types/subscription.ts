@@ -18,3 +18,11 @@ export interface UserSubscription {
   currentPeriodEnd?: string | null;
   yearlyBilling: boolean;
 }
+
+/**
+ * What the plan dialog reads from a subscription: the plan's type and name, its state and who bills it.
+ * A `UserSubscription` has all of it, and so does the plan that comes with an establishment's owner.
+ */
+export type SubscriptionSummary = Pick<UserSubscription, "status" | "paymentProvider"> & {
+  plan: Pick<Plan, "planType" | "displayName">;
+};

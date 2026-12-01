@@ -65,7 +65,7 @@ export const groupEstablishmentsByOwner = (establishments: EstablishmentOverview
 };
 
 /** Lowercase and without accents, so "cordoba" finds "Córdoba". */
-const normalize = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const normalize = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /**
  * Keeps the establishments that match `query` (case and accent insensitive) in the owner's name or

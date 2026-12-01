@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   Armchair,
   BookOpen,
-  Building2,
   ChevronRight,
   Package,
   Pencil,
@@ -17,14 +16,19 @@ import {
 import { BrandChip } from "@/components/common/BrandChip";
 import { RowActionButton } from "@/components/common/DataTable";
 import {
+  FOCUS_RING_CLASS,
+  GROUP_ROW_CLASS,
+  GROUP_STICKY_FILL,
+  GUIDE_LINE_CLASS,
   HEADER_ROW_CLASS,
   HEAD_CLASS,
+  RAIL_CLASS,
   ROW_CLASS,
-  STICKY_ACTIONS_CLASS,
-  STICKY_ACTIONS_SHADOW,
   STICKY_CELL_FILL,
   STICKY_HEAD_FILL,
   TABLE_WRAPPER_CLASS,
+  stickyCellClass,
+  type StickyState,
 } from "@/components/common/dataTableStyles";
 import { InitialsAvatar } from "@/components/common/InitialsAvatar";
 import { useStickyActions } from "@/components/common/useStickyActions";
@@ -35,6 +39,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 import type { EstablishmentCounts, EstablishmentOverview } from "../../types/establishment";
 import { COUNT_KEYS, type CountKey, type OwnerGroup } from "../../utils/establishmentGroups";
+import { EstablishmentMark } from "./EstablishmentMark";
 
 interface CountColumn {
   key: CountKey;
@@ -84,18 +89,6 @@ const COUNT_HEAD_CLASS = "whitespace-nowrap px-2 text-center";
 const COUNT_CELL_CLASS = "whitespace-nowrap px-2 py-3 text-center tabular-nums";
 const ACTIONS_CELL_CLASS = "px-3 py-3";
 
-// The owner row is the heavier band: a solid fill (not a translucent one) so the pinned actions cell matches it.
-const GROUP_ROW_CLASS =
-  "group/row cursor-pointer border-b border-zinc-200/70 bg-zinc-100 transition-colors duration-200 hover:bg-zinc-200 dark:border-zinc-700/50 dark:bg-zinc-900 dark:hover:bg-zinc-950";
-const GROUP_STICKY_FILL =
-  "bg-zinc-100 group-hover/row:bg-zinc-200 dark:bg-zinc-900 dark:group-hover/row:bg-zinc-950";
-const GUIDE_LINE_CLASS = "absolute bg-zinc-300 dark:bg-zinc-600";
-// A brand rail on the left edge runs from an open owner row through its establishments: one block.
-const RAIL_CLASS = "absolute inset-y-0 left-0 w-[3px]";
-
-const FOCUS_RING_CLASS =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-background";
-
 const SKELETON_ROWS = 5;
 
 export const pluralizeEstablishments = (count: number) =>
@@ -103,14 +96,6 @@ export const pluralizeEstablishments = (count: number) =>
 
 const joinParts = (...parts: (string | null | undefined)[]) =>
   parts.filter((part): part is string => Boolean(part && part.trim())).join(" · ");
-
-interface StickyState {
-  active: boolean;
-  shadow: boolean;
-}
-
-const stickyCellClass = (sticky: StickyState, fill: string) =>
-  sticky.active && [STICKY_ACTIONS_CLASS, fill, sticky.shadow && STICKY_ACTIONS_SHADOW];
 
 const rowDomId = (establishmentId: number) => `establishment-row-${establishmentId}`;
 
@@ -286,18 +271,6 @@ function CountCells({ counts, strong }: { counts: EstablishmentCounts; strong?: 
         </TableCell>
       ))}
     </>
-  );
-}
-
-/** A square building icon: marks an establishment, as the avatar marks an owner. */
-function EstablishmentMark() {
-  return (
-    <div
-      aria-hidden="true"
-      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand-subtle text-brand-dark dark:bg-brand/15 dark:text-brand-lighter"
-    >
-      <Building2 className="h-4 w-4" />
-    </div>
   );
 }
 

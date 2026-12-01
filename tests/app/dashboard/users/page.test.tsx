@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { configure, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -11,7 +11,11 @@ const services = vi.hoisted(() => ({
   users: { getUsersPageService: vi.fn(), updateStaffUserService: vi.fn(), updateOwnerRoleService: vi.fn() },
   plans: { getPlansService: vi.fn() },
   subscriptions: { getUsersSubscriptionsService: vi.fn(), assignPlanService: vi.fn() },
-  establishments: { getEstablishmentsService: vi.fn(), getEstablishmentsOverviewService: vi.fn() },
+  establishments: {
+    getEstablishmentsService: vi.fn(),
+    getEstablishmentsOverviewService: vi.fn(),
+    getEstablishmentsOverviewWithMembersService: vi.fn(),
+  },
   roles: { getRolesService: vi.fn() },
 }));
 vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
@@ -45,6 +49,8 @@ const locked = makeAdminUser({ id: "u-lock", firstName: "Lola", lastName: "Ruiz"
 
 const pageOf = (data = [ana, beto], total = data.length) => ({ data, total, page: 1, size: 10 });
 
+// The page opens "Por establecimiento"; these tests are about the flat list, so they switch to "Lista" first.
+// The grouped view has its own page test (tests/app/dashboard/users/groupedPage.test.tsx).
 const renderPage = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -52,6 +58,7 @@ const renderPage = () => {
       <UsersPage />
     </QueryClientProvider>
   );
+  fireEvent.click(screen.getByRole("button", { name: "Lista" }));
   return userEvent.setup();
 };
 
@@ -68,6 +75,7 @@ beforeEach(() => {
   services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([]);
   services.establishments.getEstablishmentsService.mockResolvedValue([]);
   services.establishments.getEstablishmentsOverviewService.mockResolvedValue([]);
+  services.establishments.getEstablishmentsOverviewWithMembersService.mockResolvedValue([]);
   services.roles.getRolesService.mockResolvedValue([roleNamed("ROLE_ADMIN"), roleNamed("ROLE_WAITER")]);
 });
 
@@ -112,7 +120,15 @@ describe("UsersPage: listado", () => {
   });
 
   it("si la carga falla muestra el error con Reintentar, y reintenta", async () => {
-    services.users.getUsersPageService.mockRejectedValueOnce(new Error("Request failed"));
+    // The page opens grouped, and that view asks for the "sin establecimiento" accounts first: only the flat list's first call fails.
+    let failed = false;
+    services.users.getUsersPageService.mockImplementation(async (params: { unassigned?: boolean }) => {
+      if (!params.unassigned && !failed) {
+        failed = true;
+        throw new Error("Request failed");
+      }
+      return pageOf();
+    });
     const ui = renderPage();
 
     expect(await screen.findByText("No se pudieron cargar los usuarios.")).toBeInTheDocument();

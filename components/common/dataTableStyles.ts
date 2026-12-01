@@ -28,3 +28,27 @@ export const STICKY_ACTIONS_SHADOW =
 export const STICKY_HEAD_FILL =
   'bg-white bg-gradient-to-r from-brand-secondary-subtle/50 to-brand-secondary-subtle/50 dark:bg-zinc-800 dark:from-brand-secondary-hover/10 dark:to-brand-secondary-hover/10';
 export const STICKY_CELL_FILL = 'bg-white group-hover/row:bg-brand-subtle dark:bg-zinc-800 dark:group-hover/row:bg-zinc-700';
+
+// Tables that nest rows under a group row (the establishments by owner, the users by establishment).
+
+// The group row is the heavier band: a solid fill (not a translucent one) so the pinned actions cell matches it.
+export const GROUP_ROW_CLASS =
+  'group/row cursor-pointer border-b border-zinc-200/70 bg-zinc-100 transition-colors duration-200 hover:bg-zinc-200 dark:border-zinc-700/50 dark:bg-zinc-900 dark:hover:bg-zinc-950';
+export const GROUP_STICKY_FILL =
+  'bg-zinc-100 group-hover/row:bg-zinc-200 dark:bg-zinc-900 dark:group-hover/row:bg-zinc-950';
+export const GUIDE_LINE_CLASS = 'absolute bg-zinc-300 dark:bg-zinc-600';
+// A brand rail on the left edge runs from an open group row through its nested rows: one block.
+export const RAIL_CLASS = 'absolute inset-y-0 left-0 w-[3px]';
+
+export const FOCUS_RING_CLASS =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-background';
+
+/** Whether the table is wider than its box (the actions column sticks) and has content hidden on its right (a shadow). */
+export interface StickyState {
+  active: boolean;
+  shadow: boolean;
+}
+
+/** Classes of a cell of the pinned actions column, or `false` while the table fits its box. */
+export const stickyCellClass = (sticky: StickyState, fill: string) =>
+  sticky.active && [STICKY_ACTIONS_CLASS, fill, sticky.shadow && STICKY_ACTIONS_SHADOW];

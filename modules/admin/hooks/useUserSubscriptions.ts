@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignPlanService, getUsersSubscriptionsService } from "../services/subscriptionService";
 import type { UserSubscription } from "../types/subscription";
+import { ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY } from "./useEstablishmentsOverview";
 
 const KEY = "admin-user-subscriptions";
 
@@ -28,6 +29,8 @@ export const useAssignPlan = () => {
     mutationFn: ({ userId, planType }: { userId: string; planType: string }) => assignPlanService(userId, planType),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [KEY] });
+      // The owner rows of the users page grouped by establishment show the plan that came with the members.
+      queryClient.invalidateQueries({ queryKey: [...ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY] });
     },
   });
 };

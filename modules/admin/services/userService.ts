@@ -98,6 +98,12 @@ export interface UsersPageParams {
   size: number;
   /** Free text matched by the backend against first name, last name and email. Empty lists everyone. */
   query?: string;
+  /**
+   * Only the accounts that belong to no establishment (they own none and have no ACTIVE employee record:
+   * customers, super admins, owners without one, deactivated staff). `total` counts only those. Sent as
+   * `unassigned=true` or not sent at all: `false` would mean "no filter", not "only the assigned ones".
+   */
+  unassigned?: boolean;
 }
 
 /**
@@ -110,19 +116,20 @@ export const escapeSearchText = (text: string): string => text.replace(/[\\%_]/g
  * One page of users, newest first. Both endpoints are 1-based (`page >= 1`): GET /users/all lists
  * everyone, GET /users/search narrows by text. The returned `page` is the backend's 1-based one.
  */
-export const getUsersPageService = async ({ page, size, query = "" }: UsersPageParams) => {
+export const getUsersPageService = async ({ page, size, query = "", unassigned = false }: UsersPageParams) => {
   const text = query.trim();
   const backendPage = page + 1;
+  const filter = unassigned ? { unassigned: true } : {};
 
   if (text === "") {
     const response = await api.get<{ data: ApiData<"/api/v1/users/all", "get"> }>("/users/all", {
-      params: { page: backendPage, size },
+      params: { page: backendPage, size, ...filter },
     });
     return response.data.data;
   }
 
   const response = await api.get<{ data: ApiData<"/api/v1/users/search", "get"> }>("/users/search", {
-    params: { page: backendPage, size, query: escapeSearchText(text) },
+    params: { page: backendPage, size, query: escapeSearchText(text), ...filter },
   });
   return response.data.data;
 };

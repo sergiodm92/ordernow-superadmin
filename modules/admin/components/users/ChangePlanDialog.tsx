@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { IUser } from "@/modules/auth/types/user";
 import { useAssignPlan } from "../../hooks/useUserSubscriptions";
 import type { Plan } from "../../types/plan";
-import type { UserSubscription } from "../../types/subscription";
+import type { SubscriptionSummary } from "../../types/subscription";
 import { mayStillBeBilledByProvider, providerLabel, statusLabel } from "../../utils/subscriptionLabels";
 
 const formatLimit = (value: number) => (value === -1 ? "Ilimitado" : String(value));
@@ -29,7 +29,7 @@ interface ChangePlanDialogProps {
   /** Los planes que se pueden asignar (los activos). */
   plans: Plan[];
   /** La suscripción guardada del usuario; undefined = todavía no cargó, o tiene la FREE implícita. */
-  subscription?: UserSubscription;
+  subscription?: SubscriptionSummary;
 }
 
 export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialogProps) {

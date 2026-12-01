@@ -13,9 +13,10 @@ vi.mock("@/config/api.axios", () => ({ default: api }));
 import {
   getEstablishmentService,
   getEstablishmentsOverviewService,
+  getEstablishmentsOverviewWithMembersService,
   getEstablishmentsService,
 } from "@/modules/admin/services/establishmentService";
-import { makeOverview } from "../../../helpers/establishments";
+import { makeMember, makeOverview, makeOverviewWithMembers } from "../../../helpers/establishments";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,6 +38,52 @@ describe("getEstablishmentsOverviewService", () => {
     api.get.mockRejectedValue(new Error("Request failed"));
 
     await expect(getEstablishmentsOverviewService()).rejects.toThrow("Request failed");
+  });
+});
+
+describe("getEstablishmentsOverviewWithMembersService", () => {
+  it("pide GET /establishments/overview con includeMembers=true (y solo eso: el backend rechaza otras claves)", async () => {
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: [] } });
+
+    await getEstablishmentsOverviewWithMembersService();
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledWith("/establishments/overview", { params: { includeMembers: true } });
+  });
+
+  it("devuelve cada establecimiento con sus miembros, en el orden del servidor", async () => {
+    const rows = [
+      makeOverviewWithMembers({ id: 1, members: [makeMember({ id: "m-1" }), makeMember({ id: "m-2" })] }),
+      makeOverviewWithMembers({ id: 2, members: [makeMember({ id: "m-3" })] }),
+    ];
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: rows } });
+
+    const result = await getEstablishmentsOverviewWithMembersService();
+
+    expect(result).toEqual(rows);
+    expect(result[0].members.map((member) => member.id)).toEqual(["m-1", "m-2"]);
+  });
+
+  it("un establecimiento que llegó sin `members` se lee como sin miembros", async () => {
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: [makeOverview({ id: 1 })] } });
+
+    const [row] = await getEstablishmentsOverviewWithMembersService();
+
+    expect(row.members).toEqual([]);
+  });
+
+  it("el overview liso sigue sin pedir los miembros", async () => {
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: [] } });
+
+    await getEstablishmentsOverviewService();
+
+    expect(api.get).toHaveBeenCalledWith("/establishments/overview");
+  });
+
+  it("deja pasar el error de la petición", async () => {
+    api.get.mockRejectedValue(new Error("Request failed"));
+
+    await expect(getEstablishmentsOverviewWithMembersService()).rejects.toThrow("Request failed");
   });
 });
 
