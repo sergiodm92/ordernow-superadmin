@@ -28,6 +28,11 @@ interface ConfirmDialogProps {
   destructive?: boolean;
   /** Detail under the description (e.g. what will be lost). */
   children?: ReactNode;
+  /**
+   * Where focus goes when it closes. Radix sends it back to an AlertDialog.Trigger, which this component
+   * has none of, so by default it falls to <body>: `preventDefault()` and focus something to override it.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -45,12 +50,14 @@ export const ConfirmDialog = ({
   onConfirm,
   destructive = false,
   children,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) => (
   <AlertDialog open={open} onOpenChange={(next) => !isLoading && onOpenChange(next)}>
-    <AlertDialogContent>
+    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>{description}</AlertDialogDescription>
+        {/* `anywhere`: a description that quotes user text (a long title with no spaces) must wrap, not stretch the dialog. */}
+        <AlertDialogDescription className="[overflow-wrap:anywhere]">{description}</AlertDialogDescription>
       </AlertDialogHeader>
       {children}
       <AlertDialogFooter>

@@ -107,6 +107,19 @@ describe("NotificationsPage: listado", () => {
   });
 });
 
+describe("NotificationsPage: nueva notificación", () => {
+  it("el botón del encabezado abre el diálogo con las dos audiencias a la vista, la de todos los restaurantes elegida", async () => {
+    const ui = renderPage();
+
+    await ui.click(screen.getByRole("button", { name: "Nueva notificación" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Nueva notificación" });
+    expect(within(dialog).getByRole("radiogroup", { name: "Destinatarios" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Todos los restaurantes" })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: "Un restaurante" })).not.toBeChecked();
+  });
+});
+
 describe("NotificationsPage: marcar como leída", () => {
   it("el botón de la fila llama al backend con el id y la fila deja de estar sin leer", async () => {
     service.markAsRead.mockImplementation(async () => {
