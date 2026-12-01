@@ -149,7 +149,7 @@ export function EditUserDialog({ user, open, onOpenChange, onSuccess }: EditUser
             ))}
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Los roles no se pueden cambiar desde aquí: el backend ignora ese campo al editar un usuario.
+            Los roles no se pueden cambiar desde aquí: el backend ignora ese campo al editar un usuario. El rol del personal (mozo, cajero, cocina, repartidor) se cambia desde la tabla.
           </p>
         </div>
       )}

@@ -14,6 +14,7 @@ import {
   createUserService,
   escapeSearchText,
   getUsersPageService,
+  updateStaffUserService,
   updateUserService,
 } from "@/modules/admin/services/userService";
 
@@ -119,5 +120,36 @@ describe("updateUserService y createUserService", () => {
     await createUserService(body);
 
     expect(api.post).toHaveBeenCalledWith("/auth/register", body, expect.objectContaining({ timeout: expect.any(Number) }));
+  });
+});
+
+describe("updateStaffUserService", () => {
+  it("PUT /users/{id}/staff manda solo { role } y el cliente no toastea el error (lo muestra el diálogo)", async () => {
+    api.put.mockResolvedValue({ data: { data: { id: "u1" } } });
+
+    const result = await updateStaffUserService("3f1c9b2e-8a4d-4c1e-9f2a-6b7d8e9f0a1b", { role: "ROLE_CASHIER" });
+
+    expect(api.put).toHaveBeenCalledTimes(1);
+    const [url, body, config] = api.put.mock.calls[0];
+    expect(url).toBe("/users/3f1c9b2e-8a4d-4c1e-9f2a-6b7d8e9f0a1b/staff");
+    expect(body).toStrictEqual({ role: "ROLE_CASHIER" });
+    expect(config).toStrictEqual({ skipErrorToast: true });
+    expect(result).toEqual({ id: "u1" });
+  });
+
+  it("aunque le pasen de más, el backend (forbidNonWhitelisted) solo recibe la clave role", async () => {
+    api.put.mockResolvedValue({ data: { data: {} } });
+    const sloppy = { role: "ROLE_DELIVERY", firstName: "Ana", roles: ["ROLE_SUPER_ADMIN"] } as never;
+
+    await updateStaffUserService("u1", sloppy);
+
+    expect(api.put.mock.calls[0][1]).toStrictEqual({ role: "ROLE_DELIVERY" });
+  });
+
+  it("deja pasar el error para que quien llama lo traduzca", async () => {
+    const failure = new Error("403");
+    api.put.mockRejectedValue(failure);
+
+    await expect(updateStaffUserService("u1", { role: "ROLE_WAITER" })).rejects.toBe(failure);
   });
 });

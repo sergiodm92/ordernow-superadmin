@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Shield, Star, Trash2, Users } from "lucide-react";
+import { Pencil, Trash2, Users } from "lucide-react";
 import { CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
 import { BreakableEmail } from "@/components/common/BreakableEmail";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -15,16 +14,19 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Pager } from "@/components/common/Pager";
 import { StatusPill, type StatusPillTone } from "@/components/common/StatusPill";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { ChangeRoleDialog } from "@/modules/admin/components/users/ChangeRoleDialog";
 import { CreateUserDialog } from "@/modules/admin/components/users/CreateUserDialog";
 import { ChangePlanDialog } from "@/modules/admin/components/users/ChangePlanDialog";
 import { DeleteUserDialog } from "@/modules/admin/components/users/DeleteUserDialog";
 import { EditUserDialog } from "@/modules/admin/components/users/EditUserDialog";
+import { UserRoles } from "@/modules/admin/components/users/UserRoles";
 import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
 import { useFetchRoles } from "@/modules/admin/hooks/useFetchRoles";
 import { usePlans } from "@/modules/admin/hooks/usePlans";
 import { useUsersPage } from "@/modules/admin/hooks/useUsers";
 import { useUserSubscriptions } from "@/modules/admin/hooks/useUserSubscriptions";
 import { useRolesStore } from "@/modules/admin/store/roles";
+import { useAuthStore } from "@/modules/auth/store/auth";
 import { MAX_USER_SEARCH_LENGTH } from "@/modules/admin/services/userService";
 import type { IEstablishment } from "@/modules/admin/types/establishment";
 import type { AdminUser } from "@/modules/admin/types/user";
@@ -53,6 +55,11 @@ export default function UsersPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [changingRole, setChangingRole] = useState<AdminUser | null>(null);
+  const [changeRoleOpen, setChangeRoleOpen] = useState(false);
+
+  // Nobody changes their own role: the backend answers 403, so the panel does not offer it.
+  const currentUserId = useAuthStore((state) => state.user?.id);
 
   // Search runs on the server (GET /users/search): the text is sent after the typing pauses.
   const query = useDebouncedValue(searchText.trim(), SEARCH_DEBOUNCE_MS);
@@ -170,22 +177,14 @@ export default function UsersPage() {
       key: "roles",
       label: "Roles",
       render: (user) => (
-        <div className="flex flex-wrap gap-1.5">
-          {user.roles.map((role) => (
-            <div key={`${user.id}-${role.id}`} className="flex items-center gap-1">
-              {role.isDefault && <Star className="h-4 w-4 text-brand-secondary" aria-label="Rol por defecto" />}
-              <Badge variant="secondary" className="flex items-center gap-1">
-                {role.name}
-                {role.level != null && (
-                  <span className="ml-1 flex items-center">
-                    <Shield className="h-3 w-3" aria-hidden="true" />
-                    {role.level}
-                  </span>
-                )}
-              </Badge>
-            </div>
-          ))}
-        </div>
+        <UserRoles
+          user={user}
+          currentUserId={currentUserId}
+          onChangeRole={(target) => {
+            setChangingRole(target);
+            setChangeRoleOpen(true);
+          }}
+        />
       ),
     },
     {
@@ -319,6 +318,7 @@ export default function UsersPage() {
         </CardContent>
       </GlassCard>
 
+      <ChangeRoleDialog user={changingRole} open={changeRoleOpen} onOpenChange={setChangeRoleOpen} />
       <EditUserDialog user={editing} open={editOpen} onOpenChange={setEditOpen} onSuccess={() => refetch()} />
       <DeleteUserDialog
         user={deleting}

@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 5000 });
 
 const services = vi.hoisted(() => ({
-  users: { getUsersPageService: vi.fn() },
+  users: { getUsersPageService: vi.fn(), updateStaffUserService: vi.fn() },
   plans: { getPlansService: vi.fn() },
   subscriptions: { getUsersSubscriptionsService: vi.fn(), assignPlanService: vi.fn() },
   establishments: { getEstablishmentsService: vi.fn() },
@@ -24,9 +24,11 @@ vi.mock("@/modules/admin/services/establishmentService", () => services.establis
 vi.mock("@/modules/admin/services/roleService", () => services.roles);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from "sonner";
 import UsersPage from "@/app/(dashboard)/dashboard/users/page";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
-import { roleNamed } from "../../../helpers/auth";
+import { useAuthStore } from "@/modules/auth/store/auth";
+import { makeUser, roleNamed } from "../../../helpers/auth";
 import { makeAdminUser } from "../../../helpers/users";
 
 const ana = makeAdminUser({ id: "u-ana", firstName: "Ana", lastName: "García", email: "ana@example.com" });
@@ -54,8 +56,11 @@ const renderPage = () => {
 
 const lastCall = () => services.users.getUsersPageService.mock.calls.at(-1)?.[0];
 
+const LOGGED_IN_ID = "u-root";
+
 beforeEach(() => {
   vi.clearAllMocks();
+  useAuthStore.setState({ user: makeUser({ id: LOGGED_IN_ID }) });
   useEstablishmentsStore.setState({ establishments: [] });
   services.users.getUsersPageService.mockResolvedValue(pageOf());
   services.plans.getPlansService.mockResolvedValue([]);
@@ -249,5 +254,139 @@ describe("UsersPage: editar y eliminar", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Beto Pérez");
     expect(within(dialog).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
+  });
+});
+
+describe("UsersPage: cambiar el rol desde la tabla", () => {
+  const staffPill = (name: string) => screen.getByRole("button", { name: `Cambiar rol de ${name}` });
+  const pillOf = (roleName: string) => screen.getByText(roleName).closest("[title]") as HTMLElement;
+  const WHY_NOT_EDITABLE = "El rol de dueños y clientes no se puede cambiar desde el panel";
+
+  it("el rol de una cuenta del personal es un botón que abre el diálogo de esa persona", async () => {
+    const ui = renderPage();
+    await screen.findByText("beto@example.com");
+
+    const pill = staffPill("Beto Pérez");
+    expect(pill).toHaveTextContent("ROLE_WAITER");
+    expect(pill.tagName).toBe("BUTTON");
+    await ui.click(pill);
+
+    const dialog = await screen.findByRole("dialog", { name: "Cambiar rol" });
+    expect(within(dialog).getByText("Beto Pérez")).toBeInTheDocument();
+    expect(within(dialog).getByText(/beto@example\.com/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Mozo" })).toBeChecked();
+  });
+
+  it("se llega con el teclado: el botón entra en el orden de tabulación y Enter lo abre", async () => {
+    const ui = renderPage();
+    await screen.findByText("beto@example.com");
+
+    staffPill("Beto Pérez").focus();
+    expect(staffPill("Beto Pérez")).toHaveFocus();
+    await ui.keyboard("{Enter}");
+
+    expect(await screen.findByRole("dialog", { name: "Cambiar rol" })).toBeInTheDocument();
+  });
+
+  it("guardar manda el rol nuevo de ese usuario, refresca la lista y la fila muestra el rol nuevo", async () => {
+    services.users.updateStaffUserService.mockResolvedValue({});
+    const ui = renderPage();
+    await screen.findByText("beto@example.com");
+    const callsBefore = services.users.getUsersPageService.mock.calls.length;
+
+    const cashier = { ...beto, roles: [{ ...roleNamed("ROLE_CASHIER"), id: "role-cashier" }] };
+    services.users.getUsersPageService.mockResolvedValue(pageOf([ana, cashier]));
+    await ui.click(staffPill("Beto Pérez"));
+    const dialog = await screen.findByRole("dialog", { name: "Cambiar rol" });
+    await ui.click(within(dialog).getByRole("radio", { name: "Cajero" }));
+    await ui.click(within(dialog).getByRole("button", { name: "Guardar rol" }));
+
+    await waitFor(() => expect(services.users.updateStaffUserService).toHaveBeenCalledWith("u-beto", { role: "ROLE_CASHIER" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(services.users.getUsersPageService.mock.calls.length).toBeGreaterThan(callsBefore));
+    expect(await screen.findByText("ROLE_CASHIER")).toBeInTheDocument();
+    expect(screen.queryByText("ROLE_WAITER")).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Rol actualizado");
+  });
+
+  it("un dueño o un cliente no tiene botón: el rol es un texto con el motivo en el tooltip", async () => {
+    const customer = makeAdminUser({
+      id: "u-cli",
+      firstName: "Carla",
+      lastName: "Gómez",
+      email: "carla@example.com",
+      roles: [{ ...roleNamed("ROLE_USER"), id: "role-user" }],
+    });
+    services.users.getUsersPageService.mockResolvedValue(pageOf([ana, customer]));
+    renderPage();
+    await screen.findByText("carla@example.com");
+
+    expect(screen.queryByRole("button", { name: /Cambiar rol de/ })).not.toBeInTheDocument();
+    for (const roleName of ["ROLE_ADMIN", "ROLE_USER"]) {
+      expect(screen.getByText(roleName).closest("button")).toBeNull();
+      expect(pillOf(roleName)).toHaveAttribute("title", WHY_NOT_EDITABLE);
+    }
+  });
+
+  it("otro superadministrador tampoco: el rol no se cambia desde el panel y el tooltip lo dice", async () => {
+    const other = makeAdminUser({
+      id: "u-other-root",
+      firstName: "Rosa",
+      lastName: "Admin",
+      email: "rosa@example.com",
+      roles: [{ ...roleNamed("ROLE_SUPER_ADMIN"), id: "role-super" }],
+    });
+    services.users.getUsersPageService.mockResolvedValue(pageOf([other]));
+    renderPage();
+    await screen.findByText("rosa@example.com");
+
+    expect(screen.queryByRole("button", { name: /Cambiar rol de/ })).not.toBeInTheDocument();
+    expect(pillOf("ROLE_SUPER_ADMIN")).toHaveAttribute("title", "El rol de un superadministrador no se puede cambiar desde el panel");
+  });
+
+  it("la cuenta con la que se inició sesión no tiene botón ni siquiera con un rol del personal", async () => {
+    const self = makeAdminUser({
+      id: LOGGED_IN_ID,
+      firstName: "Sergio",
+      lastName: "Root",
+      email: "root@ordernow.com",
+      roles: [{ ...roleNamed("ROLE_WAITER"), id: "role-waiter" }],
+    });
+    services.users.getUsersPageService.mockResolvedValue(pageOf([self, beto]));
+    renderPage();
+    await screen.findByText("root@ordernow.com");
+
+    // Beto sí; Sergio (yo) no
+    expect(screen.getAllByRole("button", { name: /Cambiar rol de/ })).toHaveLength(1);
+    expect(staffPill("Beto Pérez")).toBeInTheDocument();
+    const mine = screen.getAllByText("ROLE_WAITER").map((node) => node.closest("[title]") as HTMLElement).find((node) => node.tagName !== "BUTTON");
+    expect(mine).toHaveAttribute("title", "No puedes cambiar tu propio rol");
+  });
+
+  it("una cuenta con un rol del personal y otro que no lo es tampoco se puede cambiar", async () => {
+    const mixed = makeAdminUser({
+      id: "u-mix",
+      firstName: "Mara",
+      lastName: "Mixta",
+      email: "mara@example.com",
+      roles: [
+        { ...roleNamed("ROLE_WAITER"), id: "r1" },
+        { ...roleNamed("ROLE_ADMIN"), id: "r2" },
+      ],
+    });
+    services.users.getUsersPageService.mockResolvedValue(pageOf([mixed]));
+    renderPage();
+    await screen.findByText("mara@example.com");
+
+    expect(screen.queryByRole("button", { name: /Cambiar rol de/ })).not.toBeInTheDocument();
+  });
+
+  it("el resto de la fila sigue igual: Editar y Eliminar se mantienen junto al rol", async () => {
+    renderPage();
+    await screen.findByText("beto@example.com");
+
+    expect(staffPill("Beto Pérez")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar a Beto Pérez" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Eliminar a Beto Pérez" })).toBeInTheDocument();
   });
 });

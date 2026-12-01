@@ -7,6 +7,15 @@ export type CreateUserData = ApiBody<"/api/v1/auth/register", "post">;
 // /users/{id}/staff), so the panel does not send it.
 export type UpdateUserData = Omit<ApiBody<"/api/v1/users/{id}", "put">, "roles"> & { id: string };
 
+/** The staff roles PUT /users/{id}/staff accepts (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`). */
+export type StaffRole = NonNullable<ApiBody<"/api/v1/users/{id}/staff", "put">["role"]>;
+
+/**
+ * The one field of PUT /users/{id}/staff this panel sends. The backend rejects keys it does not know
+ * (400), and `role` replaces the roles of the account: it ends up holding that role alone.
+ */
+export type UpdateStaffRoleData = { role: StaffRole };
+
 /**
  * POST /auth/register hashes the password and may send the verification email before it answers, so
  * it can take longer than the 10 s of the shared client. A timeout here is dangerous (the user may
@@ -29,7 +38,21 @@ export const updateUserService = async (updateUserData: UpdateUserData) => {
   return response.data.data;
 };
 
-export const getUserByIdService = async (id: string) => {
+/**
+ * Changes the role of a staff account (waiter, cashier, ticket handler, delivery). The employee record
+ * moves to the position and department of the new role. Only `{ role }` goes out, whatever the caller
+ * passes. The caller shows its own message for a failure, so the shared client does not toast it.
+ */
+export const updateStaffUserService = async (id: string, { role }: UpdateStaffRoleData) => {
+  const response = await api.put<{ data: ApiData<"/api/v1/users/{id}/staff", "put"> }>(
+    `/users/${id}/staff`,
+    { role },
+    { skipErrorToast: true }
+  );
+  return response.data.data;
+};
+
+export const getUserByIdService =async (id: string) => {
   const response = await api.get<{ data: ApiData<"/api/v1/users/{id}", "get"> }>(`/users/${id}`);
   return response.data.data;
 };
