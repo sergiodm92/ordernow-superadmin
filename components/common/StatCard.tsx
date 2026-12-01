@@ -1,6 +1,10 @@
+'use client';
+
+import { useId } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { ErrorState } from './ErrorState';
 import { GlassCard } from './GlassCard';
@@ -33,6 +37,8 @@ interface StatCardProps {
   value: string | number;
   subtitle?: string;
   subtitleTone?: StatCardSubtitleTone;
+  /** What the figure counts: a tooltip on the label (hover and keyboard focus), also read by screen readers. */
+  hint?: string;
   /** Shows a skeleton in place of the value and the subtitle. */
   isLoading?: boolean;
   /** The figure could not be read: shows "—" (never a made-up 0) and, with `onRetry`, a "Reintentar" button. */
@@ -40,6 +46,36 @@ interface StatCardProps {
   onRetry?: () => void;
   className?: string;
 }
+
+const LABEL_CLASS = 'text-sm font-medium text-zinc-500 dark:text-zinc-400';
+
+/** The label of a card that explains its figure: a focusable trigger for the tooltip, the definition always in the page for screen readers. */
+const HintedLabel = ({ label, hint }: { label: string; hint: string }) => {
+  const descriptionId = useId();
+
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-describedby={descriptionId}
+            className={cn(
+              LABEL_CLASS,
+              'cursor-help rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-background'
+            )}
+          >
+            {label}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-[260px] text-center">{hint}</TooltipContent>
+      </Tooltip>
+      <span id={descriptionId} className="sr-only">
+        {hint}
+      </span>
+    </TooltipProvider>
+  );
+};
 
 /** A figure card: title and icon chip on top, big value, optional line under it. Grid: `grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`. */
 export const StatCard = ({
@@ -49,6 +85,7 @@ export const StatCard = ({
   value,
   subtitle,
   subtitleTone = 'neutral',
+  hint,
   isLoading = false,
   isError = false,
   onRetry,
@@ -57,7 +94,7 @@ export const StatCard = ({
   <GlassCard className={cn('transition-shadow duration-200 hover:shadow-md', className)}>
     <CardContent className="p-6">
       <div className="mb-4 flex items-center justify-between">
-        <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">{label}</span>
+        {hint ? <HintedLabel label={label} hint={hint} /> : <span className={LABEL_CLASS}>{label}</span>}
         <div className={cn('rounded-xl p-2', TONE_CLASSES[tone].chip)}>
           <Icon className={cn('h-5 w-5', TONE_CLASSES[tone].icon)} aria-hidden="true" />
         </div>

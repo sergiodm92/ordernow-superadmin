@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Building2, ChevronRight, Pencil, Trash2, UserX } from "lucide-react";
+import Link from "next/link";
+import { Building2, ChevronRight, Eye, Pencil, Trash2, UserX } from "lucide-react";
 import { BrandChip } from "@/components/common/BrandChip";
 import { RowActionButton } from "@/components/common/DataTable";
 import {
@@ -38,6 +39,7 @@ import {
   type MemberEntry,
   type MemberGroup,
 } from "../../utils/establishmentMembers";
+import { establishmentDetailPath } from "../../utils/establishmentDetail";
 import { EstablishmentMark } from "../establishments/EstablishmentMark";
 import { ChangePlanDialog } from "./ChangePlanDialog";
 import { AccountStatusPill, NoValue, PlanCell, UserIdentity, type UserRowHandlers } from "./userCells";
@@ -264,6 +266,8 @@ function GroupToggle({ open, controls, label, onToggle }: GroupToggleProps) {
 }
 
 interface GroupRowProps {
+  /** Where the group's own page is (an establishment's detail): a small "Ver detalle" link that does not toggle the group. */
+  detail?: { href: string; label: string };
   open: boolean;
   onToggle: () => void;
   controls: string;
@@ -277,7 +281,7 @@ interface GroupRowProps {
 }
 
 /** The band of a group: chevron, mark, name, a line of detail and its count. No actions. */
-function GroupRow({ open, onToggle, controls, toggleLabel, mark, title, subtitle, pill, sticky }: GroupRowProps) {
+function GroupRow({ detail, open, onToggle, controls, toggleLabel, mark, title, subtitle, pill, sticky }: GroupRowProps) {
   return (
     <TableRow className={GROUP_ROW_CLASS} data-state={open ? "open" : "closed"} onClick={onToggle}>
       <TableCell colSpan={GROUP_SPAN} className="relative px-3 py-3">
@@ -299,6 +303,21 @@ function GroupRow({ open, onToggle, controls, toggleLabel, mark, title, subtitle
               </p>
             )}
           </div>
+          {detail && (
+            <Link
+              href={detail.href}
+              aria-label={detail.label}
+              title="Ver detalle"
+              // The row toggles on click; the link goes to the page and must not toggle the group.
+              onClick={(event) => event.stopPropagation()}
+              className={cn(
+                "flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-zinc-600 transition-colors hover:bg-zinc-200 hover:text-brand-dark dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-brand-lighter",
+                FOCUS_RING_CLASS
+              )}
+            >
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          )}
         </div>
       </TableCell>
       <TableCell className={cn(ACTIONS_CELL_CLASS, stickyCellClass(sticky, GROUP_STICKY_FILL))} />
@@ -329,6 +348,7 @@ function EstablishmentGroupRows({ group, open, onToggle, ...context }: Establish
   return (
     <>
       <GroupRow
+        detail={{ href: establishmentDetailPath(establishment.id), label: `Ver detalle de ${establishment.name}` }}
         open={open}
         onToggle={onToggle}
         controls={controls}

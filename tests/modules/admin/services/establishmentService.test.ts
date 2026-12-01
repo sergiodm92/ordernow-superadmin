@@ -12,12 +12,13 @@ vi.mock("@/config/api.axios", () => ({ default: api }));
 
 import {
   createEstablishmentService,
+  getEstablishmentPlatformDetailService,
   getEstablishmentService,
   getEstablishmentsOverviewService,
   getEstablishmentsOverviewWithMembersService,
   getEstablishmentsService,
 } from "@/modules/admin/services/establishmentService";
-import { makeMember, makeOverview, makeOverviewWithMembers } from "../../../helpers/establishments";
+import { makeDetailEstablishment, makeMember, makeOverview, makeOverviewWithMembers, makePlatformDetail } from "../../../helpers/establishments";
 import { makeAxiosError, makeCodedAxiosError } from "../../../helpers/rbac";
 import type { CreateEstablishmentDto } from "@/modules/admin/types/establishment";
 
@@ -141,5 +142,61 @@ describe("createEstablishmentService", () => {
     api.post.mockRejectedValue(refusal);
 
     await expect(createEstablishmentService(dto)).rejects.toBe(refusal);
+  });
+});
+
+describe("getEstablishmentPlatformDetailService", () => {
+  it("pide GET /establishments/{id}/platform-detail sin el aviso automático de error (la página explica el 404)", async () => {
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: makePlatformDetail() } });
+
+    await getEstablishmentPlatformDetailService(12);
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledWith("/establishments/12/platform-detail", { skipErrorToast: true });
+  });
+
+  it("devuelve el detalle del sobre `data` con todos sus bloques", async () => {
+    const detail = makePlatformDetail({ warnings: [] });
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: detail } });
+
+    expect(await getEstablishmentPlatformDetailService(12)).toEqual(detail);
+  });
+
+  it("deja en null los bloques que el backend no pudo leer, sin inventar ceros", async () => {
+    const detail = makePlatformDetail({ counts: null, plan: null, settings: null, payments: null, activity: null, warnings: ["plan: unavailable"] });
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: detail } });
+
+    const result = await getEstablishmentPlatformDetailService(12);
+
+    expect(result.counts).toBeNull();
+    expect(result.plan).toBeNull();
+    expect(result.settings).toBeNull();
+    expect(result.payments).toBeNull();
+    expect(result.activity).toBeNull();
+    expect(result.warnings).toEqual(["plan: unavailable"]);
+  });
+
+  it("el id del establecimiento llega como número aunque el backend lo mande como texto", async () => {
+    const detail = makePlatformDetail({ establishment: makeDetailEstablishment({ id: "12" as unknown as number }) });
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: detail } });
+
+    expect((await getEstablishmentPlatformDetailService(12)).establishment.id).toBe(12);
+  });
+
+  it("lee como vacíos los miembros y los avisos que falten (un backend viejo)", async () => {
+    const { members: _members, warnings: _warnings, ...rest } = makePlatformDetail();
+    api.get.mockResolvedValue({ data: { success: true, message: "OK", data: rest } });
+
+    const result = await getEstablishmentPlatformDetailService(12);
+
+    expect(result.members).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("deja pasar el error de la petición (un 404 es la respuesta de «no existe»)", async () => {
+    const error = makeAxiosError(404, "Establishment not found");
+    api.get.mockRejectedValue(error);
+
+    await expect(getEstablishmentPlatformDetailService(999)).rejects.toBe(error);
   });
 });

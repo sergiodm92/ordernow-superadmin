@@ -28,6 +28,10 @@ vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
+// The rows open the detail page: they need the app router, which does not exist in jsdom.
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 import EstablishmentsPage from "@/app/(dashboard)/dashboard/establishments/page";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
 import type { EstablishmentOverview, IEstablishment } from "@/modules/admin/types/establishment";

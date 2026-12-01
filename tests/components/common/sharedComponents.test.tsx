@@ -161,3 +161,28 @@ describe('FormDialog', () => {
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
   });
 });
+
+describe('StatCard: hint', () => {
+  it('sin hint el título es texto simple, no un botón', () => {
+    render(<StatCard icon={Users} label="Usuarios" value={42} />);
+
+    expect(screen.queryByRole('button', { name: 'Usuarios' })).not.toBeInTheDocument();
+    expect(screen.getByText('Usuarios')).toBeInTheDocument();
+  });
+
+  it('con hint el título es enfocable y su definición queda disponible para los lectores de pantalla', () => {
+    render(<StatCard icon={Users} label="Usuarios" value={42} hint="Empleados con cuenta." />);
+
+    expect(screen.getByRole('button', { name: 'Usuarios' })).toHaveAccessibleDescription('Empleados con cuenta.');
+  });
+
+  it('con hint, el foco del teclado muestra la definición en un tooltip', async () => {
+    const user = userEvent.setup();
+    render(<StatCard icon={Users} label="Usuarios" value={42} hint="Empleados con cuenta." />);
+
+    await user.tab();
+
+    expect(screen.getByRole('button', { name: 'Usuarios' })).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Empleados con cuenta.');
+  });
+});

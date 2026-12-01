@@ -21,6 +21,22 @@ export type EstablishmentOverviewWithMembers = Omit<EstablishmentOverview, "memb
   members: EstablishmentMember[];
 };
 
+// GET /establishments/{id}/platform-detail (PlatformEstablishmentDetailDto, super admin only): everything the
+// detail page shows in one call. `establishment`, `owner` and `members` always come; every other block is
+// null when its source failed, and `warnings` names it ("plan: unavailable").
+export type EstablishmentPlatformDetail = Schemas["PlatformEstablishmentDetailDto"];
+export type PlatformDetailEstablishment = Schemas["PlatformEstablishmentDetailEstablishmentDto"];
+export type PlatformDetailOwner = Schemas["PlatformEstablishmentDetailOwnerDto"];
+export type PlatformDetailOwnerRole = Schemas["PlatformEstablishmentDetailOwnerRoleDto"];
+export type PlatformDetailCounts = Schemas["PlatformEstablishmentDetailCountsDto"];
+export type PlatformDetailPlan = Schemas["PlatformEstablishmentDetailPlanDto"];
+export type PlatformDetailPlanUsage = Schemas["PlatformEstablishmentDetailPlanUsageDto"];
+export type PlatformDetailPlanLimits = Schemas["PlatformEstablishmentDetailPlanLimitsDto"];
+export type PlatformDetailSettings = Schemas["PlatformEstablishmentDetailSettingsDto"];
+export type PlatformDetailGateway = Schemas["PlatformEstablishmentDetailGatewayDto"];
+export type PlatformDetailPayments = Schemas["PlatformEstablishmentDetailPaymentsDto"];
+export type PlatformDetailActivity = Schemas["PlatformEstablishmentDetailActivityDto"];
+
 export interface IEstablishmentSettings {
   id: number;
   establishmentId: number;

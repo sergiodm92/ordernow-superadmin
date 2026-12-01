@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignPlanService, getUsersSubscriptionsService } from "../services/subscriptionService";
 import type { UserSubscription } from "../types/subscription";
+import { ESTABLISHMENT_DETAIL_QUERY_KEY } from "./useEstablishmentPlatformDetail";
 import { ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY } from "./useEstablishmentsOverview";
 
 const KEY = "admin-user-subscriptions";
@@ -31,6 +32,8 @@ export const useAssignPlan = () => {
       queryClient.invalidateQueries({ queryKey: [KEY] });
       // The owner rows of the users page grouped by establishment show the plan that came with the members.
       queryClient.invalidateQueries({ queryKey: [...ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY] });
+      // The detail page of an establishment shows the owner's plan, its limits and its usage.
+      queryClient.invalidateQueries({ queryKey: [...ESTABLISHMENT_DETAIL_QUERY_KEY] });
     },
   });
 };

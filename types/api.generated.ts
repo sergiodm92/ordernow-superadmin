@@ -6942,6 +6942,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/establishments/{id}/platform-detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform detail of one establishment
+         * @description Everything the super admin panel shows on the page of ONE establishment, in one round trip: the establishment (the fields of `GET /establishments/{id}` plus `createdAt`), its `owner`, the `counts` of what it holds, its `members` (the same shape and order as `GET /establishments/overview?includeMembers=true`), the `plan` of the owner, the operating `settings`, the online `payments` gateways and the recent `activity`. Unlike `GET /establishments/{id}` it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`.
+         *
+         *     `establishment`, `owner` and `members` are always present. Every other block is read on its own and is `null` when its source fails or takes more than 6 seconds, and `warnings` then names it (e.g. `payments: unavailable`): the answer is still a 200, so one broken source never takes the page down.
+         *
+         *     `counts` are live rows: `users` is the ACTIVE employees linked to a user account (the owner is not counted), `tables`, `products` (every `items` row, available or not), `menus` and `categories` as in the overview, `optionGroups` the library groups, `promotions`, and `diners` the distinct accounts with an order here (only the number).
+         *
+         *     `plan` belongs to the OWNER account, so `plan.usage` is summed over ALL the establishments of the owner, not over this one, and `plan.limits` are the maxima of the plan in effect (`-1` is unlimited). `plan.planType` is what the owner holds and `plan.effectivePlanType` the tier whose limits apply now.
+         *
+         *     `activity` uses ROLLING windows counted back from the request (last 24 hours, last 30 days), not calendar days: orders exclude the canceled ones and sales are the dashboard ones (approved payments minus approved refunds).
+         *
+         *     It never answers secrets or personal data: no bank transfer data (only `settings.hasTransferData`), no security or password settings, no Mercado Pago account id or MODO codes, no table QR tokens, no diner or employee personal data.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["PlatformEstablishmentDetailController_findPlatformDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/init": {
         parameters: {
             query?: never;
@@ -19377,6 +19409,429 @@ export interface components {
              * @example REJECTED
              */
             modoStatus: string | null;
+        };
+        PlatformEstablishmentDetailEstablishmentDto: {
+            /**
+             * @description Establishment id
+             * @example 12
+             */
+            id: number;
+            /**
+             * @description Unique across all establishments
+             * @example La Parrilla de Juan
+             */
+            name: string;
+            /** @example Argentina */
+            country: string;
+            /**
+             * @description State or province
+             * @example Buenos Aires
+             */
+            state: string;
+            /** @example La Plata */
+            city: string;
+            /**
+             * @description Street address
+             * @example Calle 7 1234
+             */
+            address: string;
+            /** @example +54-221-4567890 */
+            phone: string;
+            /**
+             * @description Contact email
+             * @example contacto@laparrilla.com
+             */
+            email: string;
+            /**
+             * Format: uuid
+             * @description UUID of the user who owns the establishment
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            userOwnerId: string;
+            /**
+             * @description `PRE_PAID`: customers pay when they order. `POST_PAID`: orders run on a tab paid at the end
+             * @example PRE_PAID
+             */
+            checkoutMode: components["schemas"]["CheckoutMode"];
+            /** @example Traditional Argentine grill in the city centre */
+            description: string | null;
+            /** @example https://laparrilla.com */
+            website: string | null;
+            /** @example Argentine grill */
+            cuisineType: string | null;
+            /**
+             * @description Seating capacity
+             * @example 80
+             */
+            capacity: number | null;
+            /**
+             * @description Free-form opening hours text
+             * @example Tue-Sun 12:00-16:00, 20:00-00:30
+             */
+            openingHours: string | null;
+            /**
+             * @description Delivery radius; `null` when not set
+             * @example 5
+             */
+            deliveryRadius: number | null;
+            /** @example true */
+            acceptsReservations: boolean;
+            /** @example true */
+            hasWifi: boolean;
+            /** @example false */
+            hasParking: boolean;
+            /** @example true */
+            acceptsCards: boolean;
+            /**
+             * @description Public URL of the profile image
+             * @example https://cdn.ordernow.app/establishments/12/profile/8d0f5b2a.webp
+             */
+            profileImageUrl: string | null;
+            /**
+             * @description Public URL of the banner at the top of the online menu; null when the owner has not uploaded one (the menu then draws none)
+             * @example https://cdn.ordernow.app/establishments/12/menu-banner/3f9c1b7e.webp
+             */
+            menuBannerUrl: string | null;
+            /**
+             * @description Free-form theme value stored as-is (a plain name or a JSON string)
+             * @example dark
+             */
+            theme: string | null;
+            /**
+             * @description Notify staff about new orders
+             * @example true
+             */
+            notifyNewOrders: boolean;
+            /**
+             * @description Notify staff about cancelled orders
+             * @example true
+             */
+            notifyCancelledOrders: boolean;
+            /**
+             * @description Notify staff about reservations
+             * @example true
+             */
+            notifyReservations: boolean;
+            /**
+             * @description Notify staff about low stock
+             * @example true
+             */
+            notifyLowStock: boolean;
+            /**
+             * @description Send a daily report
+             * @example false
+             */
+            notifyDailyReports: boolean;
+            /** @description Floor plans sorted by floor; empty when none were uploaded */
+            floorPlans: components["schemas"]["FloorPlanDto"][];
+            /**
+             * Format: date-time
+             * @description When the establishment was created (ISO 8601)
+             * @example 2026-09-14T15:20:31.000Z
+             */
+            createdAt: string;
+        };
+        PlatformEstablishmentDetailOwnerRoleDto: {
+            /**
+             * @description Live role name, e.g. `ROLE_ADMIN` or `ROLE_MULTI_ADMIN`
+             * @example ROLE_MULTI_ADMIN
+             */
+            name: string;
+            /**
+             * @description Privilege rank as stored: 1 is the most privileged (`ROLE_SUPER_ADMIN`), 8 the least (`ROLE_USER`)
+             * @example 2
+             */
+            level: number;
+        };
+        PlatformEstablishmentDetailOwnerDto: {
+            /**
+             * Format: uuid
+             * @description UUID of the owner account (the id every `/users/:id` route takes)
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            id: string;
+            /** @example Juan */
+            firstName: string | null;
+            /** @example Pérez */
+            lastName: string | null;
+            /** @example juan@laparrilla.com */
+            email: string;
+            /** @example +54 11 5555-1234 */
+            phoneNumber: string | null;
+            /** @description The live roles of the owner, most privileged first (`level` ascending, then name) */
+            roles: components["schemas"]["PlatformEstablishmentDetailOwnerRoleDto"][];
+        };
+        PlatformEstablishmentDetailCountsDto: {
+            /**
+             * @description Staff with an account: the ACTIVE employees linked to a user. The owner is not counted, nor are employee records without a user or deactivated ones. Same definition as the overview
+             * @example 4
+             */
+            users: number;
+            /**
+             * @description Dining tables of the establishment, on every floor
+             * @example 12
+             */
+            tables: number;
+            /**
+             * @description Every `items` row of the catalog (simple products and combos), available or not
+             * @example 38
+             */
+            products: number;
+            /**
+             * @description Menus of the establishment, the default one included
+             * @example 3
+             */
+            menus: number;
+            /**
+             * @description Categories of the establishment, the default one included
+             * @example 6
+             */
+            categories: number;
+            /**
+             * @description Library option groups (the ones the admin app lists and the plan limits). The groups private to a single item are not counted
+             * @example 5
+             */
+            optionGroups: number;
+            /**
+             * @description Promotions of the establishment
+             * @example 2
+             */
+            promotions: number;
+            /**
+             * @description Diners: the distinct OrderNow accounts with at least one order at the establishment. Only the number is answered, never who they are
+             * @example 57
+             */
+            diners: number;
+        };
+        PlatformEstablishmentDetailPlanUsageDto: {
+            /**
+             * @description Items of the catalog
+             * @example 42
+             */
+            menuItems: number;
+            /** @example 12 */
+            tables: number;
+            /**
+             * @description Active employees
+             * @example 4
+             */
+            employees: number;
+            /** @example 8 */
+            categories: number;
+            /**
+             * @description Library option groups
+             * @example 6
+             */
+            optionGroups: number;
+            /** @example 2 */
+            promotions: number;
+        };
+        PlatformEstablishmentDetailPlanLimitsDto: {
+            /**
+             * @description Items of the catalog; -1 is unlimited
+             * @example 100
+             */
+            menuItems: number;
+            /**
+             * @description -1 is unlimited
+             * @example 20
+             */
+            tables: number;
+            /**
+             * @description -1 is unlimited
+             * @example 10
+             */
+            employees: number;
+            /**
+             * @description -1 is unlimited
+             * @example 20
+             */
+            categories: number;
+            /**
+             * @description -1 is unlimited
+             * @example 30
+             */
+            optionGroups: number;
+            /**
+             * @description -1 is unlimited
+             * @example 30
+             */
+            promotions: number;
+        };
+        PlatformEstablishmentDetailPlanDto: {
+            /**
+             * @description Plan tier
+             * @example PRO
+             */
+            planType: components["schemas"]["PlanType"];
+            /**
+             * @description Name shown to customers
+             * @example Pro
+             */
+            displayName: string;
+            /**
+             * @description Lifecycle state of the owner's subscription, `ACTIVE` for the implicit FREE plan. Anything but `ACTIVE` means the plan is not in good standing (`PAST_DUE`, `SUSPENDED`, `CANCELED`)
+             * @example ACTIVE
+             */
+            status: components["schemas"]["SubscriptionStatus"];
+            /**
+             * @description Provider that bills the subscription; `null` when nobody bills it (FREE, or a plan granted by hand). While it is set and `status` is not `CANCELED`, the plan cannot be assigned by hand
+             * @example MERCADO_PAGO
+             * @enum {string|null}
+             */
+            paymentProvider: "STRIPE" | "MERCADO_PAGO" | null;
+            /**
+             * @description The tier whose limits apply now. It differs from `planType` when the stored paid plan is no longer entitled (a `PAST_DUE` one past its grace, `SUSPENDED`, `EXPIRED`): the owner then gets the FREE limits
+             * @example FREE
+             */
+            effectivePlanType: components["schemas"]["PlanType"];
+            /**
+             * @description Whether the plan in effect allows delivery orders
+             * @example true
+             */
+            deliveryEnabled: boolean;
+            /** @description What the owner uses, summed over ALL the establishments of the owner, not over this one: it is the figure the plan limits compare with */
+            usage: components["schemas"]["PlatformEstablishmentDetailPlanUsageDto"];
+            /** @description The maxima of the plan in effect; `-1` is unlimited */
+            limits: components["schemas"]["PlatformEstablishmentDetailPlanLimitsDto"];
+        };
+        PlatformEstablishmentDetailSettingsDto: {
+            /**
+             * @description IANA time zone the establishment reads its schedules in
+             * @example America/Argentina/Buenos_Aires
+             */
+            timezone: string;
+            /**
+             * @description Currency code of the establishment
+             * @example ARS
+             */
+            currency: string;
+            /**
+             * @description Language code of the admin app
+             * @example es
+             */
+            language: string;
+            /**
+             * @description How items record ingredients: `NONE` — allergens are set directly on the item and recipes are ignored; `BASIC` — items take a recipe, quantities optional; `FULL` — items take a recipe with a quantity for every ingredient
+             * @example NONE
+             */
+            ingredientMode: components["schemas"]["IngredientMode"];
+            /**
+             * @description Whether collecting cash needs an open shift of the till
+             * @example false
+             */
+            requireOpenRegister: boolean;
+            /**
+             * @description Whether an order line may be marked to serve separately
+             * @example true
+             */
+            allowSeparateServing: boolean;
+            /**
+             * @description Whether the establishment takes orders for delivery
+             * @example false
+             */
+            deliveryOrdersEnabled: boolean;
+            /**
+             * @description The fixed fee added to every delivery order; 0 is free delivery
+             * @example 1500
+             */
+            deliveryFee: number;
+            /**
+             * Format: date-time
+             * @description Until when delivery orders are paused (ISO 8601); `null` when they are not paused now
+             * @example 2026-11-06T01:30:00.000Z
+             */
+            deliveryPausedUntil: string | null;
+            /** @example La Parrilla */
+            brandName: string | null;
+            /**
+             * @description Whether the establishment loaded any bank transfer data (holder, alias, CBU or bank). Only the fact: the data itself is never answered
+             * @example true
+             */
+            hasTransferData: boolean;
+        };
+        PlatformEstablishmentDetailGatewayDto: {
+            /**
+             * @description Whether the establishment has the gateway connected
+             * @example true
+             */
+            connected: boolean;
+            /**
+             * @description `false` when the account works with test credentials; `null` while nothing is stored
+             * @example true
+             */
+            liveMode: boolean | null;
+            /**
+             * Format: date-time
+             * @description When it was connected (ISO 8601); `null` while nothing is stored
+             * @example 2026-10-23T15:00:00.000Z
+             */
+            connectedAt: string | null;
+            /**
+             * @description The stored credentials cannot be read any more: diners are not offered the gateway until an admin connects it again
+             * @example false
+             */
+            needsReconnect: boolean;
+        };
+        PlatformEstablishmentDetailPaymentsDto: {
+            mercadoPago: components["schemas"]["PlatformEstablishmentDetailGatewayDto"];
+            modo: components["schemas"]["PlatformEstablishmentDetailGatewayDto"];
+        };
+        PlatformEstablishmentDetailActivityDto: {
+            /**
+             * Format: date-time
+             * @description When the newest order that was not canceled was placed (ISO 8601), whenever that was; `null` while there is none
+             * @example 2026-11-05T21:40:00.000Z
+             */
+            lastOrderAt: string | null;
+            /**
+             * @description Orders placed in the last 24 hours, canceled ones left out
+             * @example 14
+             */
+            orders24h: number;
+            /**
+             * @description Orders placed in the last 30 days (30 x 24 hours), canceled ones left out
+             * @example 380
+             */
+            orders30d: number;
+            /**
+             * @description Net sales of the last 24 hours: approved payments minus the refunds the cashier approved, the dashboard rule
+             * @example 184500.5
+             */
+            sales24h: number;
+            /**
+             * @description Net sales of the last 30 days, by the same rule
+             * @example 4210300
+             */
+            sales30d: number;
+            /**
+             * @description Currency of the sales: the one of the establishment settings; `null` when the settings block is unavailable
+             * @example ARS
+             */
+            currency: string | null;
+        };
+        PlatformEstablishmentDetailDto: {
+            establishment: components["schemas"]["PlatformEstablishmentDetailEstablishmentDto"];
+            owner: components["schemas"]["PlatformEstablishmentDetailOwnerDto"];
+            /** @description `null` when the counts could not be read (see `warnings`) */
+            counts: components["schemas"]["PlatformEstablishmentDetailCountsDto"] | null;
+            /** @description The accounts of the establishment, the same ones and in the same shape as `GET /establishments/overview?includeMembers=true`: the owner first (the only one with `plan`), then the active staff ordered by first name, last name and email */
+            members: components["schemas"]["PlatformEstablishmentMemberDto"][];
+            /** @description `null` when the plan or its usage could not be read (see `warnings`) */
+            plan: components["schemas"]["PlatformEstablishmentDetailPlanDto"] | null;
+            /** @description `null` when the establishment has no settings or they could not be read (see `warnings`) */
+            settings: components["schemas"]["PlatformEstablishmentDetailSettingsDto"] | null;
+            /** @description `null` when either gateway status could not be read (see `warnings`) */
+            payments: components["schemas"]["PlatformEstablishmentDetailPaymentsDto"] | null;
+            /** @description `null` when the activity could not be read (see `warnings`) */
+            activity: components["schemas"]["PlatformEstablishmentDetailActivityDto"] | null;
+            /**
+             * @description One entry per block that came back `null` because its source failed, naming the block, e.g. `payments: unavailable`. Empty when everything was read
+             * @example [
+             *       "payments: unavailable"
+             *     ]
+             */
+            warnings: string[];
         };
         InitResultDto: {
             /**
@@ -42999,6 +43454,69 @@ export interface operations {
             };
             /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`) */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PlatformEstablishmentDetailController_findPlatformDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fetched establishment platform detail successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PlatformEstablishmentDetailDto"];
+                    };
+                };
+            };
+            /** @description `id` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No valid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found, or its owner account cannot be read */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

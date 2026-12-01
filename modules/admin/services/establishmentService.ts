@@ -3,6 +3,7 @@ import { ApiData } from "@/types/api";
 import {
   CreateEstablishmentDto,
   EstablishmentOverview,
+  EstablishmentPlatformDetail,
   EstablishmentOverviewWithMembers,
   IEstablishment,
   UpdateEstablishmentDto,
@@ -11,6 +12,11 @@ import { isEstablishmentLimitError } from "../utils/establishmentOwnerLimit";
 
 // Establishment.id is a Postgres bigint, which the backend serializes as a string.
 const toEstablishment = (raw: IEstablishment): IEstablishment => ({
+  ...raw,
+  id: Number(raw.id),
+});
+
+const toEstablishmentDetail = (raw: EstablishmentPlatformDetail["establishment"]): EstablishmentPlatformDetail["establishment"] => ({
   ...raw,
   id: Number(raw.id),
 });
@@ -49,6 +55,26 @@ export const getEstablishmentsOverviewWithMembersService = async (): Promise<Est
     { params: { includeMembers: true } }
   );
   return response.data.data.map((establishment) => ({ ...establishment, members: establishment.members ?? [] }));
+};
+
+/**
+ * Everything the detail page of ONE establishment shows (GET /establishments/{id}/platform-detail, super
+ * admin only): the establishment, its owner, members, counts, plan, settings, payments and activity. A
+ * block other than `establishment`, `owner` and `members` comes `null` when its source failed. The page
+ * words a 404 (the establishment is gone) and every other failure itself, so the interceptor does not toast.
+ */
+export const getEstablishmentPlatformDetailService = async (id: number): Promise<EstablishmentPlatformDetail> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/establishments/{id}/platform-detail", "get"> }>(
+    `/establishments/${id}/platform-detail`,
+    { skipErrorToast: true }
+  );
+  const detail = response.data.data;
+  return {
+    ...detail,
+    establishment: toEstablishmentDetail(detail.establishment),
+    members: detail.members ?? [],
+    warnings: detail.warnings ?? [],
+  };
 };
 
 // The 409 ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN (the owner is a ROLE_ADMIN that already has one) is

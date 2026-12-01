@@ -1,21 +1,13 @@
 "use client";
 
 import * as React from "react";
-import {
-  Armchair,
-  BookOpen,
-  ChevronRight,
-  Package,
-  Pencil,
-  Tags,
-  Trash2,
-  UserX,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronRight, Pencil, Trash2, UserX } from "lucide-react";
 import { BrandChip } from "@/components/common/BrandChip";
 import { RowActionButton } from "@/components/common/DataTable";
 import {
+  CLICKABLE_ROW_CLASS,
   FOCUS_RING_CLASS,
   GROUP_ROW_CLASS,
   GROUP_STICKY_FILL,
@@ -38,49 +30,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { EstablishmentCounts, EstablishmentOverview } from "../../types/establishment";
-import { COUNT_KEYS, type CountKey, type OwnerGroup } from "../../utils/establishmentGroups";
+import { establishmentDetailPath } from "../../utils/establishmentDetail";
+import { COUNT_KEYS, type OwnerGroup } from "../../utils/establishmentGroups";
+import { COUNT_COLUMNS, type CountColumn } from "./countColumns";
 import { EstablishmentMark } from "./EstablishmentMark";
-
-interface CountColumn {
-  key: CountKey;
-  label: string;
-  icon: LucideIcon;
-  /** What the figure counts: the tooltip of the header (the backend's definition, in plain words). */
-  definition: string;
-}
-
-const COUNT_COLUMNS: Record<CountKey, CountColumn> = {
-  users: {
-    key: "users",
-    label: "Usuarios",
-    icon: Users,
-    definition: "Empleados activos con cuenta de usuario. No se cuenta al propietario.",
-  },
-  tables: {
-    key: "tables",
-    label: "Mesas",
-    icon: Armchair,
-    definition: "Mesas del salón, de todos los pisos.",
-  },
-  products: {
-    key: "products",
-    label: "Productos",
-    icon: Package,
-    definition: "Productos del catálogo (simples y combos), estén disponibles o no.",
-  },
-  menus: {
-    key: "menus",
-    label: "Menús",
-    icon: BookOpen,
-    definition: "Menús del establecimiento, incluido el menú por defecto.",
-  },
-  categories: {
-    key: "categories",
-    label: "Categorías",
-    icon: Tags,
-    definition: "Categorías del establecimiento, incluida la categoría por defecto.",
-  },
-};
 
 // The first column takes whatever the others leave (max-w-0 lets its text truncate instead of widening the table).
 const NAME_CELL_CLASS = "w-full max-w-0";
@@ -371,8 +324,14 @@ interface EstablishmentRowProps {
   editingId: number | null;
 }
 
-/** One establishment: name, address, contact, its own counts and the edit and delete actions. */
+/**
+ * One establishment: name, address, contact, its own counts and the edit and delete actions. The row opens the
+ * detail page (a click anywhere on it, or Enter/Space while the row itself has the focus); the name is also a
+ * real link, so "open in a new tab" works. The actions cell does not open it.
+ */
 function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, onDelete, editingId }: EstablishmentRowProps) {
+  const router = useRouter();
+  const detailHref = establishmentDetailPath(establishment.id);
   const location = joinParts(establishment.address, establishment.city);
   const contact = joinParts(establishment.phone, establishment.email);
   // The email is not repeated when it already is the name (an owner with no first name is shown by email).
@@ -382,7 +341,20 @@ function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, on
       : "";
 
   return (
-    <TableRow id={rowDomId(establishment.id)} className={ROW_CLASS}>
+    <TableRow
+      id={rowDomId(establishment.id)}
+      className={cn(ROW_CLASS, CLICKABLE_ROW_CLASS)}
+      tabIndex={0}
+      aria-label={`Ver detalle de ${establishment.name}`}
+      onClick={() => router.push(detailHref)}
+      // Only when the focus is on the row itself, not on the link or a button inside it.
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          router.push(detailHref);
+        }
+      }}
+    >
       <TableCell className={cn(NAME_CELL_CLASS, "py-3 pr-3", nested ? "relative pl-12" : "pl-3")}>
         {nested && (
           <>
@@ -400,7 +372,14 @@ function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, on
           <EstablishmentMark />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-zinc-900 dark:text-white" title={establishment.name}>
-              {establishment.name}
+              <Link
+                href={detailHref}
+                // The row opens the page on click: the link must not make it open twice.
+                onClick={(event) => event.stopPropagation()}
+                className={cn("rounded-sm hover:text-brand-dark hover:underline dark:hover:text-brand-lighter", FOCUS_RING_CLASS)}
+              >
+                {establishment.name}
+              </Link>
             </p>
             {location && (
               <p className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={location}>
@@ -421,7 +400,11 @@ function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, on
         </div>
       </TableCell>
       <CountCells counts={establishment.counts} />
-      <TableCell className={cn(ACTIONS_CELL_CLASS, stickyCellClass(sticky, STICKY_CELL_FILL))}>
+      <TableCell
+        className={cn(ACTIONS_CELL_CLASS, stickyCellClass(sticky, STICKY_CELL_FILL))}
+        // The buttons are not the row: neither edit nor delete opens the detail page.
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="flex items-center gap-1">
           <RowActionButton
             label={`Editar ${establishment.name}`}

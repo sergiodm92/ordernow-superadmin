@@ -5,7 +5,7 @@ export function EstablishmentMark() {
   return (
     <div
       aria-hidden="true"
-      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand-subtle text-brand-dark dark:bg-brand/15 dark:text-brand-lighter"
+      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand-subtle text-brand-dark dark:bg-brand/20 dark:text-brand-lighter"
     >
       <Building2 className="h-4 w-4" />
     </div>
