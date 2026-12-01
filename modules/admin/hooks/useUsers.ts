@@ -2,10 +2,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import {
   getUserByIdService,
   getUsersPageService,
+  updateOwnerRoleService,
   updateStaffUserService,
+  type UpdateOwnerRoleData,
   type UpdateStaffRoleData,
   type UsersPageParams,
 } from "../services/userService";
+import { ESTABLISHMENTS_OVERVIEW_QUERY_KEY } from "./useEstablishmentsOverview";
 
 /** Prefix of every users query: invalidate it after a create, edit or delete. */
 export const USERS_QUERY_KEY = "admin-users";
@@ -43,5 +46,24 @@ export const useUpdateStaffRole = () => {
   return useMutation({
     mutationFn: ({ id, ...data }: UpdateStaffRoleData & { id: string }) => updateStaffUserService(id, data),
     onSettled: () => queryClient.invalidateQueries({ queryKey: [USERS_QUERY_KEY] }),
+  });
+};
+
+/**
+ * Moves an owner between ROLE_ADMIN and ROLE_MULTI_ADMIN (PUT /users/{id}/admin-role). The users list
+ * and the establishments overview (which gives the owner's establishment count) are refreshed whether
+ * it worked or not: a 404 or a 400 means the row on screen is out of date, and a 409 means the count
+ * the dialog had was. The caller shows its own message for a failure.
+ */
+export const useUpdateOwnerRole = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, ...data }: UpdateOwnerRoleData & { id: string }) => updateOwnerRoleService(id, data),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [USERS_QUERY_KEY] }),
+        queryClient.invalidateQueries({ queryKey: ESTABLISHMENTS_OVERVIEW_QUERY_KEY }),
+      ]),
   });
 };

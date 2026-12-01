@@ -546,6 +546,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/admin-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the role of an owner
+         * @description Moves an owner account between `ROLE_ADMIN` (runs its establishment) and `ROLE_MULTI_ADMIN` (owns and runs several, and gets the multi-establishment dashboard, `/dashboard/multi-admin/*`). `role` REPLACES the roles of the account in one transaction: it ends up with that role alone. Rules, in the order they are checked: (1) only `ROLE_SUPER_ADMIN` may call it: an owner, a `ROLE_MULTI_ADMIN` or staff is refused with 403 before the body is read, and an anonymous call is 401. (2) `role` is `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` and nothing else, and it is the only property of the body: `ROLE_SUPER_ADMIN` can never be granted here, nor any other role (400). (3) The user must exist (404). (4) Nobody changes their own role (403). (5) Only an owner account can be changed: one whose roles are exactly `ROLE_ADMIN` or exactly `ROLE_MULTI_ADMIN`. A super admin, a staff account (use PUT /users/{id}/staff), a plain `ROLE_USER`, an account with a custom role and an account with several roles are refused with 400. (6) Asking for the role the account already has is a no-op: 200, nothing is written. (7) A `ROLE_MULTI_ADMIN` that owns more than one establishment cannot become `ROLE_ADMIN` (409 `OWNER_HAS_SEVERAL_ESTABLISHMENTS`, with the number in `context.ownedEstablishments`): ownership cannot be transferred, so the extra establishments have to be deleted first. Becoming `ROLE_MULTI_ADMIN` is always allowed. The account's sessions and tokens are left alone: tokens carry no role, and permissions are read from the database on every request, so the new role applies to the account's next request. A client that cached the role at login shows the old one until the account signs in again or refreshes its token. The answer is the account with its new roles and the number of establishments it owns (`ownedEstablishments`).
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["OwnerRoleController_changeOwnerRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -7642,6 +7664,90 @@ export interface components {
              * @example Barra
              */
             department?: string;
+        };
+        UpdateOwnerRoleDto: {
+            /**
+             * @description The role of the owner account. It REPLACES the roles of the account: it ends up with this role alone. `ROLE_ADMIN` runs its establishment; `ROLE_MULTI_ADMIN` owns and runs several and gets the multi-establishment dashboard. Any other value, `ROLE_SUPER_ADMIN` included, is a 400
+             * @example ROLE_MULTI_ADMIN
+             * @enum {string}
+             */
+            role: "ROLE_ADMIN" | "ROLE_MULTI_ADMIN";
+        };
+        OwnerRoleResponseDto: {
+            /**
+             * Format: uuid
+             * @example 3f1c9b2e-8a4d-4c1e-9f2a-6b7d8e9f0a1b
+             */
+            id: string;
+            /**
+             * Format: email
+             * @example ana.garcia@example.com
+             */
+            email: string;
+            /** @example Ana */
+            firstName: string;
+            /** @example García */
+            lastName: string;
+            /**
+             * @description Profile image URL. Spelled `imageUrl` here, unlike the `imageURL` of the `/users/me` profile
+             * @example https://cdn.ordernow.app/users/3f1c9b2e.webp
+             */
+            imageUrl: string | null;
+            /** @example +54 11 5555-1234 */
+            phoneNumber: string | null;
+            /**
+             * @description Whether the email address is verified (POST /auth/email-verification/verify). `false` right after registration; only verified users can log in
+             * @example true
+             */
+            isEmailVerified: boolean | null;
+            /**
+             * Format: date-time
+             * @description Time of the last successful login; `null` for a user who never logged in
+             * @example 2026-03-14T12:30:00.000Z
+             */
+            lastLogin: string | null;
+            /**
+             * @description A locked account cannot log in
+             * @example false
+             */
+            accountLocked: boolean | null;
+            /**
+             * @description Whether two-factor authentication is enabled
+             * @example false
+             */
+            is2faEnabled: boolean;
+            /**
+             * @description `false` once the account is deactivated. A disabled account cannot log in; `null` counts as enabled
+             * @example true
+             */
+            accountEnabled: boolean | null;
+            /**
+             * @description Inactivity timeout preference, in minutes
+             * @example 30
+             */
+            sessionTimeoutMinutes: number | null;
+            /**
+             * Format: date-time
+             * @example 2026-03-14T12:30:00.000Z
+             */
+            lastPasswordChangeAt: string | null;
+            /** @description The user's roles, each with its permissions */
+            roles: components["schemas"]["RoleResponseDto"][];
+            /**
+             * Format: date-time
+             * @example 2026-03-14T12:30:00.000Z
+             */
+            createdAt: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-03-14T12:30:00.000Z
+             */
+            updatedAt: string | null;
+            /**
+             * @description How many establishments the account owns (`establishments.owner_id`), counted while the request was answered. A refused downgrade (409) carries the same number as `context.ownedEstablishments`. Always present
+             * @example 3
+             */
+            ownedEstablishments: number;
         };
         LoginDto: {
             /**
@@ -21371,6 +21477,82 @@ export interface operations {
             };
             /** @description User not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerRoleController_changeOwnerRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the owner account */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOwnerRoleDto"];
+            };
+        };
+        responses: {
+            /** @description Role changed, or already the requested one and left as it was (the envelope `message` is empty): the account with its roles and `ownedEstablishments` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OwnerRoleResponseDto"];
+                    };
+                };
+            };
+            /** @description Invalid `id` (not a UUID); validation failed (`details` lists every rejected field): `role` is missing or is not `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (`ROLE_SUPER_ADMIN` included), or the body has another property; or the user is not an owner account: a super admin, a staff account (`PUT /users/{id}/staff` changes it), a plain user, an account with a custom role or with several roles; or the requested role row is missing from the database */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No valid access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (`Insufficient permissions`); or the caller changes its own role (`You cannot change your own role`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `OWNER_HAS_SEVERAL_ESTABLISHMENTS`: the account is a `ROLE_MULTI_ADMIN` that owns more than one establishment and `role` is `ROLE_ADMIN`. `context.ownedEstablishments` is how many it owns. Nothing was changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

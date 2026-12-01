@@ -46,12 +46,19 @@ describe("staffRoles", () => {
     it("la cuenta propia va primero: nadie cambia su propio rol", () => {
       expect(roleChangeBlockedReason(withRoles("ROLE_WAITER"), "u1")).toBe("No puedes cambiar tu propio rol");
       expect(roleChangeBlockedReason(withRoles("ROLE_SUPER_ADMIN"), "u1")).toBe("No puedes cambiar tu propio rol");
+      expect(roleChangeBlockedReason(withRoles("ROLE_MULTI_ADMIN"), "u1")).toBe("No puedes cambiar tu propio rol");
     });
 
-    it("dueños, clientes y roles propios: el mismo motivo", () => {
-      const why = "El rol de dueños y clientes no se puede cambiar desde el panel";
-      for (const role of ["ROLE_ADMIN", "ROLE_MULTI_ADMIN", "ROLE_USER", "ROLE_HOST"]) {
-        expect(roleChangeBlockedReason(withRoles(role), "other")).toBe(why);
+    it("null para un dueño (ROLE_ADMIN o ROLE_MULTI_ADMIN solo) que no es la cuenta propia", () => {
+      expect(roleChangeBlockedReason(withRoles("ROLE_ADMIN"), "other")).toBeNull();
+      expect(roleChangeBlockedReason(withRoles("ROLE_MULTI_ADMIN"), "other")).toBeNull();
+      expect(roleChangeBlockedReason(withRoles("ROLE_MULTI_ADMIN"), undefined)).toBeNull();
+    });
+
+    it("clientes, roles propios y roles mezclados: el mismo motivo, sin hablar de dueños", () => {
+      const why = "El rol de esta cuenta no se puede cambiar desde el panel";
+      for (const roles of [["ROLE_USER"], ["ROLE_HOST"], ["ROLE_ADMIN", "ROLE_MULTI_ADMIN"], ["ROLE_ADMIN", "ROLE_WAITER"], []]) {
+        expect(roleChangeBlockedReason(withRoles(...roles), "other")).toBe(why);
       }
     });
 

@@ -34,3 +34,13 @@ export const makeAxiosError = (status: number, message: string): AxiosError =>
     config: {} as never,
     data: { code: String(status), message },
   });
+
+/** Like `makeAxiosError`, for the coded errors that also carry a machine `code` and a `context` (e.g. the 409 of the owner role change). */
+export const makeCodedAxiosError = (status: number, code: string, message: string, context?: Record<string, unknown>): AxiosError =>
+  new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+    status,
+    statusText: "Error",
+    headers: {},
+    config: {} as never,
+    data: { code, message, ...(context ? { context } : {}) },
+  });

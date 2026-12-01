@@ -21,8 +21,8 @@ const levelChip = (level: number | null | undefined) =>
   );
 
 /**
- * The roles of a user as pills. The pills of a staff account (not the logged-in one) are buttons that
- * open the role dialog; every other account keeps plain pills with a tooltip that says why they do not.
+ * The roles of a user as pills. The pills of a staff or owner account (not the logged-in one) are buttons
+ * that open the role dialog; every other account keeps plain pills with a tooltip that says why they do not.
  */
 export function UserRoles({ user, currentUserId, onChangeRole }: UserRolesProps) {
   const blockedReason = roleChangeBlockedReason(user, currentUserId);

@@ -1,5 +1,6 @@
 import type { StaffRole } from "../services/userService";
 import type { AdminUser } from "../types/user";
+import { isOwnerOnly } from "./ownerRoles";
 
 export interface StaffRoleOption {
   value: StaffRole;
@@ -28,22 +29,24 @@ export const staffRoleLabel = (roleName: string): string =>
 type WithRoles = Pick<AdminUser, "roles">;
 
 /**
- * Only an account whose roles are all staff roles can change role (the backend answers 400 to any
- * other). Owners, customers, custom roles and super admins cannot, through any endpoint.
+ * An account whose roles are all staff roles changes role through PUT /users/{id}/staff (the backend
+ * answers 400 to any other). Owners have their own endpoint (see `isOwnerOnly`).
  */
 export const isStaffOnly = ({ roles }: WithRoles): boolean => roles.length > 0 && roles.every((role) => isStaffRole(role.name));
 
 const SELF_REASON = "No puedes cambiar tu propio rol";
 const SUPER_ADMIN_REASON = "El rol de un superadministrador no se puede cambiar desde el panel";
-const NOT_STAFF_REASON = "El rol de dueños y clientes no se puede cambiar desde el panel";
+const NOT_EDITABLE_REASON = "El rol de esta cuenta no se puede cambiar desde el panel";
 
 /**
- * Why the role of `user` cannot be changed from the panel, in words for the admin, or null when it can.
- * The own account is checked first: the backend refuses it for everyone ("You cannot change your own role").
+ * Why the role of `user` cannot be changed from the panel, in words for the admin, or null when it can:
+ * staff accounts and owner accounts (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` alone) can. Customers, super
+ * admins, custom roles and mixed roles cannot, through any endpoint. The own account is checked first:
+ * the backend refuses it for everyone ("You cannot change your own role").
  */
 export const roleChangeBlockedReason = (user: Pick<AdminUser, "id" | "roles">, currentUserId?: string | null): string | null => {
   if (currentUserId && user.id === currentUserId) return SELF_REASON;
-  if (isStaffOnly(user)) return null;
+  if (isStaffOnly(user) || isOwnerOnly(user)) return null;
   if (user.roles.some((role) => role.name === "ROLE_SUPER_ADMIN")) return SUPER_ADMIN_REASON;
-  return NOT_STAFF_REASON;
+  return NOT_EDITABLE_REASON;
 };

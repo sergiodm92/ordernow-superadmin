@@ -19,3 +19,10 @@ export const getApiErrorStatus = (error: unknown): number | undefined => {
   if (!isAxiosError(error)) return undefined;
   return error.response?.status;
 };
+
+/** The `context` object the backend adds to some coded errors (e.g. `{ ownedEstablishments: 3 }`), when it sent one. */
+export const getApiErrorContext = (error: unknown): Record<string, unknown> | undefined => {
+  if (!isAxiosError(error)) return undefined;
+  const context = error.response?.data?.context;
+  return context && typeof context === "object" && !Array.isArray(context) ? (context as Record<string, unknown>) : undefined;
+};

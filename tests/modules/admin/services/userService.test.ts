@@ -14,6 +14,7 @@ import {
   createUserService,
   escapeSearchText,
   getUsersPageService,
+  updateOwnerRoleService,
   updateStaffUserService,
   updateUserService,
 } from "@/modules/admin/services/userService";
@@ -151,5 +152,39 @@ describe("updateStaffUserService", () => {
     api.put.mockRejectedValue(failure);
 
     await expect(updateStaffUserService("u1", { role: "ROLE_WAITER" })).rejects.toBe(failure);
+  });
+});
+
+describe("updateOwnerRoleService", () => {
+  const OWNER_ID = "3f1c9b2e-8a4d-4c1e-9f2a-6b7d8e9f0a1b";
+
+  it("PUT /users/{id}/admin-role manda solo { role } y el cliente no toastea el error (lo muestra el diálogo)", async () => {
+    api.put.mockResolvedValue({ data: { data: { id: OWNER_ID, ownedEstablishments: 3 } } });
+
+    const result = await updateOwnerRoleService(OWNER_ID, { role: "ROLE_MULTI_ADMIN" });
+
+    expect(api.put).toHaveBeenCalledTimes(1);
+    const [url, body, config] = api.put.mock.calls[0];
+    expect(url).toBe(`/users/${OWNER_ID}/admin-role`);
+    expect(body).toStrictEqual({ role: "ROLE_MULTI_ADMIN" });
+    expect(config).toStrictEqual({ skipErrorToast: true });
+    // Devuelve el usuario con la cantidad de establecimientos, ya sin el sobre { data }
+    expect(result).toEqual({ id: OWNER_ID, ownedEstablishments: 3 });
+  });
+
+  it("aunque le pasen de más, el backend (forbidNonWhitelisted) solo recibe la clave role", async () => {
+    api.put.mockResolvedValue({ data: { data: {} } });
+    const sloppy = { role: "ROLE_ADMIN", firstName: "Ana", roles: ["ROLE_SUPER_ADMIN"] } as never;
+
+    await updateOwnerRoleService("u1", sloppy);
+
+    expect(api.put.mock.calls[0][1]).toStrictEqual({ role: "ROLE_ADMIN" });
+  });
+
+  it("deja pasar el error para que quien llama lo traduzca", async () => {
+    const failure = new Error("409");
+    api.put.mockRejectedValue(failure);
+
+    await expect(updateOwnerRoleService("u1", { role: "ROLE_ADMIN" })).rejects.toBe(failure);
   });
 });

@@ -249,3 +249,36 @@ describe("ChangeRoleDialog: cuando el backend rechaza el cambio", () => {
     expect(toast.error).toHaveBeenCalledWith("No se pudo cambiar el rol. Intenta nuevamente.");
   });
 });
+
+describe("ChangeRoleDialog: elige el diálogo según la cuenta", () => {
+  const owner = makeAdminUser({
+    id: "u-dueno",
+    firstName: "Dora",
+    lastName: "Núñez",
+    email: "dora@example.com",
+    roles: [{ ...roleNamed("ROLE_ADMIN"), id: "role-admin" }],
+  });
+
+  it("un dueño (ROLE_ADMIN solo) abre el diálogo de dueños y guarda por el endpoint de dueños", async () => {
+    api.get.mockResolvedValue({ data: { success: true, message: "", data: [] } });
+    const { ui } = renderDialog(owner);
+
+    expect(within(screen.getByRole("radiogroup", { name: "Nuevo rol" })).getAllByRole("radio")).toHaveLength(2);
+    expect(radio("Administrador")).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Mozo" })).not.toBeInTheDocument();
+
+    await ui.click(radio("Multiadministrador"));
+    await save(ui);
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0][0]).toBe("/users/u-dueno/admin-role");
+    expect(api.put.mock.calls[0][1]).toStrictEqual({ role: "ROLE_MULTI_ADMIN" });
+  });
+
+  it("una cuenta del personal sigue en el diálogo del personal y no toca el overview de establecimientos", () => {
+    renderDialog(mozo);
+
+    expect(within(screen.getByRole("radiogroup", { name: "Nuevo rol" })).getAllByRole("radio")).toHaveLength(4);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+});

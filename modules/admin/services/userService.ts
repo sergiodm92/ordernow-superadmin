@@ -16,6 +16,15 @@ export type StaffRole = NonNullable<ApiBody<"/api/v1/users/{id}/staff", "put">["
  */
 export type UpdateStaffRoleData = { role: StaffRole };
 
+/** The roles PUT /users/{id}/admin-role accepts for an owner account: `ROLE_ADMIN` and `ROLE_MULTI_ADMIN`. */
+export type OwnerRole = ApiBody<"/api/v1/users/{id}/admin-role", "put">["role"];
+
+/**
+ * The one field of PUT /users/{id}/admin-role this panel sends. The backend rejects keys it does not
+ * know (400), and `role` replaces the roles of the account: it ends up holding that role alone.
+ */
+export type UpdateOwnerRoleData = { role: OwnerRole };
+
 /**
  * POST /auth/register hashes the password and may send the verification email before it answers, so
  * it can take longer than the 10 s of the shared client. A timeout here is dangerous (the user may
@@ -46,6 +55,21 @@ export const updateUserService = async (updateUserData: UpdateUserData) => {
 export const updateStaffUserService = async (id: string, { role }: UpdateStaffRoleData) => {
   const response = await api.put<{ data: ApiData<"/api/v1/users/{id}/staff", "put"> }>(
     `/users/${id}/staff`,
+    { role },
+    { skipErrorToast: true }
+  );
+  return response.data.data;
+};
+
+/**
+ * Moves an owner account between `ROLE_ADMIN` and `ROLE_MULTI_ADMIN`. Only `{ role }` goes out,
+ * whatever the caller passes. The answer is the user plus `ownedEstablishments`. The caller shows its
+ * own message for a failure (the 409 carries the number of establishments), so the shared client does
+ * not toast it.
+ */
+export const updateOwnerRoleService = async (id: string, { role }: UpdateOwnerRoleData) => {
+  const response = await api.put<{ data: ApiData<"/api/v1/users/{id}/admin-role", "put"> }>(
+    `/users/${id}/admin-role`,
     { role },
     { skipErrorToast: true }
   );
