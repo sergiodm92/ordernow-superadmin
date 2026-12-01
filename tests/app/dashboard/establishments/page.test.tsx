@@ -10,6 +10,8 @@ configure({ asyncUtilTimeout: 5000 });
 
 const service = vi.hoisted(() => ({
   getEstablishmentsService: vi.fn(),
+  getEstablishmentService: vi.fn(),
+  getEstablishmentsOverviewService: vi.fn(),
   createEstablishmentService: vi.fn(),
   updateEstablishmentService: vi.fn(),
   deleteEstablishmentService: vi.fn(),
@@ -21,24 +23,73 @@ vi.mock("sonner", () => ({ toast }));
 
 import EstablishmentsPage from "@/app/(dashboard)/dashboard/establishments/page";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
-import type { IEstablishment } from "@/modules/admin/types/establishment";
+import type { EstablishmentOverview, IEstablishment } from "@/modules/admin/types/establishment";
+import { makeOverview, makeOverviewOwner } from "../../../helpers/establishments";
 
-const makeEstablishment = (overrides: Partial<IEstablishment> = {}) =>
+const juan = makeOverviewOwner({ id: "owner-juan", firstName: "Juan", lastName: "Pérez", email: "juan@laparrilla.com" });
+const maria = makeOverviewOwner({ id: "owner-maria", firstName: "María", lastName: "Gómez", email: "maria@cafecentral.com" });
+const lucas = makeOverviewOwner({ id: "owner-lucas", firstName: "Lucas", lastName: "Ruiz", email: "lucas@elrincon.com" });
+
+const palermo = makeOverview({
+  id: 1,
+  name: "Parrilla Palermo",
+  address: "Calle 7 1234",
+  city: "La Plata",
+  owner: juan,
+  counts: { users: 2, tables: 10, products: 100, menus: 1, categories: 5 },
+});
+const recoleta = makeOverview({
+  id: 2,
+  name: "Parrilla Recoleta",
+  owner: juan,
+  counts: { users: 3, tables: 0, products: 250, menus: 2, categories: 7 },
+});
+const belgrano = makeOverview({
+  id: 3,
+  name: "Parrilla Belgrano",
+  owner: juan,
+  counts: { users: 0, tables: 4, products: 0, menus: 1, categories: 1 },
+});
+const cafeCentral = makeOverview({
+  id: 4,
+  name: "Café Central",
+  city: "Rosario",
+  owner: maria,
+  counts: { users: 1, tables: 8, products: 40, menus: 1, categories: 3 },
+});
+const cafeNorte = makeOverview({
+  id: 5,
+  name: "Café Norte",
+  city: "Rosario",
+  owner: maria,
+  counts: { users: 2, tables: 6, products: 20, menus: 1, categories: 2 },
+});
+const rincon = makeOverview({
+  id: 6,
+  name: "El Rincón",
+  city: "Tandil",
+  address: "Belgrano 450",
+  phone: "+54-249-4444444",
+  email: "hola@elrincon.com",
+  owner: lucas,
+  counts: { users: 0, tables: 5, products: 12, menus: 1, categories: 2 },
+});
+
+let overviewRows: EstablishmentOverview[];
+
+/** The full record the edit form is opened with (GET /establishments/{id}). */
+const fullRecord = (overview: EstablishmentOverview) =>
   ({
-    id: 12,
-    name: "La Parrilla de Juan",
+    id: overview.id,
+    name: overview.name,
     country: "Argentina",
     state: "Buenos Aires",
-    city: "La Plata",
-    address: "Calle 7 1234",
-    phone: "+54-221-4567890",
-    email: "contacto@laparrilla.com",
-    userOwnerId: "3f1c9b2e-8a4d-4c1e-9f2a-6b7d8e9f0a1b",
-    ...overrides,
+    city: overview.city,
+    address: overview.address,
+    phone: overview.phone,
+    email: overview.email,
+    userOwnerId: overview.owner?.id ?? "",
   }) as IEstablishment;
-
-const parrilla = makeEstablishment();
-const rincon = makeEstablishment({ id: 13, name: "El Rincón", city: "Tandil" });
 
 const renderPage = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -49,6 +100,18 @@ const renderPage = () => {
   );
   return userEvent.setup();
 };
+
+/** The toggle button of an owner group. */
+const toggleOf = (ownerName: string) => screen.getByRole("button", { name: `Establecimientos de ${ownerName}` });
+
+const rowOf = (element: HTMLElement) => element.closest("tr") as HTMLElement;
+
+/** The text of the figures of a row, in column order (users, tables, products, menus, categories). */
+const figuresOf = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("cell")
+    .slice(1, 6)
+    .map((cell) => cell.textContent);
 
 const confirmDelete = async (ui: ReturnType<typeof userEvent.setup>, name: string) => {
   await ui.click(screen.getByRole("button", { name: `Eliminar ${name}` }));
@@ -70,59 +133,393 @@ const historyError = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   useEstablishmentsStore.setState({ establishments: [] });
-  service.getEstablishmentsService.mockResolvedValue([parrilla, rincon]);
+  overviewRows = [palermo, recoleta, belgrano, cafeCentral, cafeNorte, rincon];
+  service.getEstablishmentsOverviewService.mockImplementation(async () => overviewRows);
+  service.getEstablishmentService.mockImplementation(async (id: number) =>
+    fullRecord(overviewRows.find((row) => row.id === id) as EstablishmentOverview)
+  );
   service.deleteEstablishmentService.mockResolvedValue(undefined);
 });
 
-describe("EstablishmentsPage: listado", () => {
-  it("dibuja el encabezado, la acción de crear y las filas con acciones de ícono con nombre accesible", async () => {
+describe("EstablishmentsPage: agrupado por propietario", () => {
+  it("dibuja el encabezado, la acción de crear y los grupos colapsados por defecto", async () => {
     renderPage();
 
     expect(screen.getByRole("heading", { level: 1, name: "Establecimientos" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nuevo establecimiento" })).toBeInTheDocument();
-    expect(await screen.findByText("La Parrilla de Juan")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Editar La Parrilla de Juan" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Eliminar El Rincón" })).toBeInTheDocument();
+    expect(await screen.findByText("Juan Pérez")).toBeInTheDocument();
+
+    expect(toggleOf("Juan Pérez")).toHaveAttribute("aria-expanded", "false");
+    expect(toggleOf("María Gómez")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("3 establecimientos")).toBeInTheDocument();
+    expect(screen.getByText("2 establecimientos")).toBeInTheDocument();
+    expect(screen.getByText("juan@laparrilla.com")).toBeInTheDocument();
+    // Los establecimientos de un grupo no se dibujan hasta abrirlo
+    expect(screen.queryByText("Parrilla Palermo")).not.toBeInTheDocument();
+    expect(screen.queryByText("Café Central")).not.toBeInTheDocument();
   });
 
+  it("la tabla tiene el encabezado de propietario/establecimiento, los cinco conteos y las acciones", async () => {
+    renderPage();
+    await screen.findByText("Juan Pérez");
+
+    const names = screen.getAllByRole("columnheader").map((header) => header.textContent);
+
+    expect(names).toEqual([
+      "Propietario / Establecimiento",
+      expect.stringContaining("Usuarios"),
+      expect.stringContaining("Mesas"),
+      expect.stringContaining("Productos"),
+      expect.stringContaining("Menús"),
+      expect.stringContaining("Categorías"),
+      "Acciones",
+    ]);
+  });
+
+  it("la fila del grupo muestra la suma de sus establecimientos y no tiene acciones de editar ni eliminar", async () => {
+    renderPage();
+    await screen.findByText("Juan Pérez");
+
+    const groupRow = rowOf(toggleOf("Juan Pérez"));
+
+    // Juan: 2+3+0 usuarios, 10+0+4 mesas, 100+250+0 productos, 1+2+1 menús, 5+7+1 categorías
+    expect(figuresOf(groupRow)).toEqual(["5", "14", "350", "4", "13"]);
+    expect(within(groupRow).queryByRole("button", { name: /^(Editar|Eliminar)/ })).not.toBeInTheDocument();
+  });
+
+  it("abrir un grupo muestra sus establecimientos con sus conteos, y la suma coincide con ellos", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.click(toggleOf("Juan Pérez"));
+
+    expect(toggleOf("Juan Pérez")).toHaveAttribute("aria-expanded", "true");
+    const nested = [palermo, recoleta, belgrano].map((establishment) => rowOf(screen.getByText(establishment.name)));
+    expect(nested.map(figuresOf)).toEqual([
+      ["2", "10", "100", "1", "5"],
+      ["3", "0", "250", "2", "7"],
+      ["0", "4", "0", "1", "1"],
+    ]);
+    const summed = [0, 1, 2, 3, 4].map((column) =>
+      nested.reduce((total, row) => total + Number(figuresOf(row)[column]), 0)
+    );
+    expect(figuresOf(rowOf(toggleOf("Juan Pérez")))).toEqual(summed.map(String));
+    // los de otro propietario siguen cerrados
+    expect(screen.queryByText("Café Central")).not.toBeInTheDocument();
+  });
+
+  it("cada establecimiento anidado muestra dirección y ciudad, teléfono y email, y sus acciones", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.click(toggleOf("Juan Pérez"));
+
+    const row = rowOf(screen.getByText("Parrilla Palermo"));
+    expect(within(row).getByText("Calle 7 1234 · La Plata")).toBeInTheDocument();
+    expect(within(row).getByText("+54-221-4567890 · contacto@laparrilla.com")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Editar Parrilla Palermo" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Eliminar Parrilla Palermo" })).toBeInTheDocument();
+  });
+
+  it("el botón del grupo apunta con aria-controls a las filas anidadas y vuelve a cerrarlas", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+    const toggle = toggleOf("Juan Pérez");
+
+    await ui.click(toggle);
+    const controlled = (toggle.getAttribute("aria-controls") ?? "").split(" ");
+    expect(controlled).toEqual(["establishment-row-1", "establishment-row-2", "establishment-row-3"]);
+    controlled.forEach((id) => expect(document.getElementById(id)).toBeInTheDocument());
+
+    await ui.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Parrilla Palermo")).not.toBeInTheDocument();
+  });
+
+  it("se abre y se cierra con el teclado (Enter y Espacio)", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+    const toggle = toggleOf("Juan Pérez");
+
+    toggle.focus();
+    await ui.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await ui.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("un clic en la fila también abre el grupo, y el clic en el botón no lo cambia dos veces", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+    const toggle = toggleOf("Juan Pérez");
+
+    await ui.click(screen.getByText("juan@laparrilla.com"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await ui.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("un propietario con un solo establecimiento es una fila plana: sin botón de abrir, con el dueño en una línea tenue", async () => {
+    renderPage();
+    await screen.findByText("El Rincón");
+
+    expect(screen.queryByRole("button", { name: "Establecimientos de Lucas Ruiz" })).not.toBeInTheDocument();
+    const row = rowOf(screen.getByText("El Rincón"));
+    expect(within(row).queryByRole("button", { expanded: false })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { expanded: true })).not.toBeInTheDocument();
+    expect(within(row).getByText("Belgrano 450 · Tandil")).toBeInTheDocument();
+    expect(within(row).getByText("+54-249-4444444 · hola@elrincon.com")).toBeInTheDocument();
+    expect(within(row).getByText("Dueño: Lucas Ruiz · lucas@elrincon.com")).toBeInTheDocument();
+    expect(figuresOf(row)).toEqual(["0", "5", "12", "1", "2"]);
+    expect(within(row).getByRole("button", { name: "Editar El Rincón" })).toBeInTheDocument();
+  });
+
+  it("un cero se muestra como 0, atenuado, y no como un guion", async () => {
+    renderPage();
+    await screen.findByText("El Rincón");
+
+    const zero = within(rowOf(screen.getByText("El Rincón"))).getAllByRole("cell")[1];
+
+    expect(zero).toHaveTextContent("0");
+    expect(zero).toHaveClass("text-zinc-500");
+  });
+
+  it("un propietario sin nombre se muestra por su email, sin repetirlo", async () => {
+    overviewRows = [
+      makeOverview({
+        id: 9,
+        name: "Local solo email",
+        owner: makeOverviewOwner({ id: "owner-x", firstName: null, lastName: null, email: "solo@email.com" }),
+      }),
+    ];
+    renderPage();
+
+    const row = rowOf(await screen.findByText("Local solo email"));
+
+    expect(within(row).getByText("Dueño: solo@email.com")).toBeInTheDocument();
+  });
+
+  it("los establecimientos sin propietario forman el grupo 'Sin propietario', que se abre como cualquier otro", async () => {
+    overviewRows = [
+      cafeCentral,
+      makeOverview({ id: 20, name: "Local huérfano", owner: null, counts: { users: 0, tables: 2, products: 3, menus: 1, categories: 1 } }),
+    ];
+    const ui = renderPage();
+
+    expect(await screen.findByText("Sin propietario")).toBeInTheDocument();
+    expect(screen.getByText("1 establecimiento")).toBeInTheDocument();
+    expect(screen.queryByText("Local huérfano")).not.toBeInTheDocument();
+
+    await ui.click(toggleOf("Sin propietario"));
+
+    expect(screen.getByText("Local huérfano")).toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentsPage: abrir y cerrar todo", () => {
+  it("Expandir todo abre cada grupo y Contraer todo los cierra", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.click(screen.getByRole("button", { name: "Expandir todo" }));
+
+    expect(toggleOf("Juan Pérez")).toHaveAttribute("aria-expanded", "true");
+    expect(toggleOf("María Gómez")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Parrilla Belgrano")).toBeInTheDocument();
+    expect(screen.getByText("Café Norte")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expandir todo" })).toBeDisabled();
+
+    await ui.click(screen.getByRole("button", { name: "Contraer todo" }));
+
+    expect(toggleOf("Juan Pérez")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Parrilla Belgrano")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Contraer todo" })).toBeDisabled();
+  });
+
+  it("sin ningún grupo expandible no aparecen los botones", async () => {
+    overviewRows = [cafeCentral, rincon];
+    renderPage();
+    await screen.findByText("Café Central");
+
+    expect(screen.queryByRole("button", { name: "Expandir todo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Contraer todo" })).not.toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentsPage: búsqueda", () => {
+  it("filtra por propietario y la fila del grupo suma todos sus establecimientos", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.type(screen.getByRole("textbox", { name: /Buscar/ }), "maría");
+
+    expect(screen.queryByText("Juan Pérez")).not.toBeInTheDocument();
+    expect(screen.queryByText("El Rincón")).not.toBeInTheDocument();
+    expect(figuresOf(rowOf(toggleOf("María Gómez")))).toEqual(["3", "14", "60", "2", "5"]);
+  });
+
+  it("filtra por un dato del establecimiento: si queda uno solo de ese propietario, sale como fila plana con su propia cuenta", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.type(screen.getByRole("textbox", { name: /Buscar/ }), "recoleta");
+
+    expect(screen.queryByRole("button", { name: "Establecimientos de Juan Pérez" })).not.toBeInTheDocument();
+    const row = rowOf(screen.getByText("Parrilla Recoleta"));
+    expect(figuresOf(row)).toEqual(["3", "0", "250", "2", "7"]);
+    expect(within(row).getByText(/Dueño: Juan Pérez/)).toBeInTheDocument();
+    expect(screen.queryByText("Café Central")).not.toBeInTheDocument();
+  });
+
+  it("no distingue mayúsculas ni tildes", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.type(screen.getByRole("textbox", { name: /Buscar/ }), "TANDIL");
+
+    expect(screen.getByText("El Rincón")).toBeInTheDocument();
+    expect(screen.queryByText("Juan Pérez")).not.toBeInTheDocument();
+  });
+
+  it("sin coincidencias muestra 'Sin resultados' y Limpiar devuelve la lista", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.type(screen.getByRole("textbox", { name: /Buscar/ }), "zzz");
+
+    expect(await screen.findByText("Ningún propietario ni establecimiento coincide con la búsqueda.")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "Limpiar" }));
+
+    expect(await screen.findByText("Juan Pérez")).toBeInTheDocument();
+    expect(screen.getByText("El Rincón")).toBeInTheDocument();
+  });
+
+  it("buscar no cierra los grupos que ya estaban abiertos", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+    await ui.click(toggleOf("Juan Pérez"));
+
+    await ui.type(screen.getByRole("textbox", { name: /Buscar/ }), "parrilla");
+
+    expect(toggleOf("Juan Pérez")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Parrilla Palermo")).toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentsPage: encabezados de los conteos", () => {
+  it("el tooltip de un conteo explica qué cuenta, con el mouse", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    await ui.hover(screen.getByRole("button", { name: "Usuarios" }));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Empleados activos con cuenta de usuario. No se cuenta al propietario."
+    );
+    // Escape closes it, as for any tooltip
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+
+  it("el encabezado es un botón que se alcanza con Tab y su tooltip se abre con el foco del teclado", async () => {
+    const ui = renderPage();
+    await screen.findByText("Juan Pérez");
+
+    const menus = screen.getByRole("button", { name: "Menús" });
+    for (let step = 0; step < 20 && document.activeElement !== menus; step++) await ui.tab();
+
+    expect(menus).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Menús del establecimiento, incluido el menú por defecto.");
+  });
+
+  it("la definición de cada conteo está también como descripción accesible del encabezado", async () => {
+    renderPage();
+    await screen.findByText("Juan Pérez");
+
+    expect(screen.getByRole("button", { name: "Productos" })).toHaveAccessibleDescription(
+      "Productos del catálogo (simples y combos), estén disponibles o no."
+    );
+    expect(screen.getByRole("button", { name: "Categorías" })).toHaveAccessibleDescription(
+      "Categorías del establecimiento, incluida la categoría por defecto."
+    );
+  });
+});
+
+describe("EstablishmentsPage: estados", () => {
   it("sin establecimientos muestra un estado vacío con la acción de crear", async () => {
-    service.getEstablishmentsService.mockResolvedValue([]);
+    overviewRows = [];
     renderPage();
 
     expect(await screen.findByText("Todavía no hay establecimientos creados.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Nuevo establecimiento" })).toHaveLength(2);
+    expect(screen.queryByRole("textbox", { name: /Buscar/ })).not.toBeInTheDocument();
   });
 
   it("si la carga falla muestra el error con Reintentar, sin un toast propio (ya lo muestra el interceptor)", async () => {
-    service.getEstablishmentsService.mockRejectedValueOnce(new Error("Request failed"));
+    service.getEstablishmentsOverviewService.mockRejectedValueOnce(new Error("Request failed"));
     const ui = renderPage();
 
     expect(await screen.findByText("No se pudieron cargar los establecimientos.")).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
     await ui.click(screen.getByRole("button", { name: "Reintentar" }));
 
-    expect(await screen.findByText("La Parrilla de Juan")).toBeInTheDocument();
+    expect(await screen.findByText("Juan Pérez")).toBeInTheDocument();
   });
 
-  it("Editar abre el diálogo con los datos de la fila", async () => {
+  it("mientras carga muestra filas de carga y no el estado vacío", async () => {
+    service.getEstablishmentsOverviewService.mockImplementation(() => new Promise(() => {}));
+    renderPage();
+
+    expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Todavía no hay establecimientos creados.")).not.toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentsPage: editar", () => {
+  it("Editar pide el registro completo y abre el diálogo con sus datos (país y estado incluidos)", async () => {
     const ui = renderPage();
-    await screen.findByText("La Parrilla de Juan");
+    await screen.findByText("El Rincón");
 
     await ui.click(screen.getByRole("button", { name: "Editar El Rincón" }));
 
     const dialog = await screen.findByRole("dialog");
+    expect(service.getEstablishmentService).toHaveBeenCalledWith(6);
     expect(within(dialog).getByRole("heading", { name: "Editar establecimiento" })).toBeInTheDocument();
     expect(within(dialog).getByPlaceholderText("Nombre del establecimiento")).toHaveValue("El Rincón");
     expect(within(dialog).getByPlaceholderText("Ciudad")).toHaveValue("Tandil");
   });
 
-  it("al guardar una edición no manda userOwnerId (el backend lo rechaza con un 400), ni siquiera en uno sin propietario", async () => {
-    service.getEstablishmentsService.mockResolvedValue([makeEstablishment({ userOwnerId: "" })]);
-    service.updateEstablishmentService.mockResolvedValue(makeEstablishment({ userOwnerId: "", name: "La Parrilla 2" }));
+  it("un establecimiento anidado también se edita", async () => {
     const ui = renderPage();
-    await screen.findByText("La Parrilla de Juan");
+    await screen.findByText("Juan Pérez");
+    await ui.click(toggleOf("Juan Pérez"));
 
-    await ui.click(screen.getByRole("button", { name: "Editar La Parrilla de Juan" }));
+    await ui.click(screen.getByRole("button", { name: "Editar Parrilla Recoleta" }));
+
+    expect(service.getEstablishmentService).toHaveBeenCalledWith(2);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("si el registro no se puede cargar no abre el diálogo y la fila puede volver a editarse", async () => {
+    service.getEstablishmentService.mockRejectedValueOnce(new Error("Request failed"));
+    const ui = renderPage();
+    await screen.findByText("El Rincón");
+
+    await ui.click(screen.getByRole("button", { name: "Editar El Rincón" }));
+
+    await waitFor(() => expect(service.getEstablishmentService).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Editar El Rincón" })).toBeEnabled());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("al guardar una edición no manda userOwnerId (el backend lo rechaza con un 400), ni siquiera en uno sin propietario", async () => {
+    overviewRows = [makeOverview({ id: 12, name: "La Parrilla de Juan", owner: null })];
+    service.updateEstablishmentService.mockResolvedValue({ ...fullRecord(overviewRows[0]), name: "La Parrilla 2" });
+    const ui = renderPage();
+    await ui.click(await screen.findByRole("button", { name: "Establecimientos de Sin propietario" }));
+
+    await ui.click(await screen.findByRole("button", { name: "Editar La Parrilla de Juan" }));
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "Actualizar" }));
 
@@ -131,45 +528,83 @@ describe("EstablishmentsPage: listado", () => {
     expect(id).toBe(12);
     expect(payload).not.toHaveProperty("userOwnerId");
   });
+
+  it("al guardar la edición vuelve a pedir el resumen, para que la tabla muestre el cambio", async () => {
+    service.updateEstablishmentService.mockImplementation(async (id: number) => {
+      overviewRows = overviewRows.map((row) => (row.id === id ? { ...row, name: "El Rincón Nuevo" } : row));
+      return fullRecord(overviewRows.find((row) => row.id === id) as EstablishmentOverview);
+    });
+    const ui = renderPage();
+    await screen.findByText("El Rincón");
+
+    await ui.click(screen.getByRole("button", { name: "Editar El Rincón" }));
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Actualizar" }));
+
+    expect(await screen.findByText("El Rincón Nuevo")).toBeInTheDocument();
+    expect(service.getEstablishmentsOverviewService).toHaveBeenCalledTimes(2);
+    expect(toast.success).toHaveBeenCalledWith("Establecimiento actualizado");
+  });
 });
 
 describe("EstablishmentsPage: eliminar", () => {
   it("pide confirmación en un diálogo y no borra hasta confirmar", async () => {
     const ui = renderPage();
-    await screen.findByText("La Parrilla de Juan");
+    await screen.findByText("El Rincón");
 
-    await ui.click(screen.getByRole("button", { name: "Eliminar La Parrilla de Juan" }));
+    await ui.click(screen.getByRole("button", { name: "Eliminar El Rincón" }));
 
-    expect(await screen.findByRole("alertdialog")).toHaveTextContent("La Parrilla de Juan");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("El Rincón");
     expect(service.deleteEstablishmentService).not.toHaveBeenCalled();
   });
 
-  it("al confirmar lo borra, lo saca de la lista, avisa una sola vez y cierra", async () => {
+  it("al confirmar lo borra, vuelve a pedir el resumen, lo saca de la lista, avisa una sola vez y cierra", async () => {
+    service.deleteEstablishmentService.mockImplementation(async (id: number) => {
+      overviewRows = overviewRows.filter((row) => row.id !== id);
+    });
     const ui = renderPage();
-    await screen.findByText("La Parrilla de Juan");
+    await screen.findByText("El Rincón");
 
-    await confirmDelete(ui, "La Parrilla de Juan");
+    await confirmDelete(ui, "El Rincón");
 
-    await waitFor(() => expect(service.deleteEstablishmentService).toHaveBeenCalledWith(12));
-    await waitFor(() => expect(screen.queryByText("La Parrilla de Juan")).not.toBeInTheDocument());
+    await waitFor(() => expect(service.deleteEstablishmentService).toHaveBeenCalledWith(6));
+    await waitFor(() => expect(screen.queryByText("El Rincón")).not.toBeInTheDocument());
+    expect(service.getEstablishmentsOverviewService).toHaveBeenCalledTimes(2);
     expect(toast.success).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith("Establecimiento eliminado");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 
+  it("borrar un establecimiento anidado deja al propietario con uno solo: pasa a fila plana", async () => {
+    service.deleteEstablishmentService.mockImplementation(async (id: number) => {
+      overviewRows = overviewRows.filter((row) => row.id !== id);
+    });
+    const ui = renderPage();
+    await screen.findByText("María Gómez");
+    await ui.click(toggleOf("María Gómez"));
+
+    await confirmDelete(ui, "Café Norte");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Establecimientos de María Gómez" })).not.toBeInTheDocument()
+    );
+    expect(screen.getByText("Café Central")).toBeInTheDocument();
+    expect(screen.queryByText("Café Norte")).not.toBeInTheDocument();
+  });
+
   it("si tiene historial (409 ESTABLISHMENT_HAS_HISTORY) explica por qué en español, una sola vez, y no lo quita de la lista", async () => {
     service.deleteEstablishmentService.mockRejectedValue(historyError());
     const ui = renderPage();
-    await screen.findByText("La Parrilla de Juan");
+    await screen.findByText("El Rincón");
 
-    await confirmDelete(ui, "La Parrilla de Juan");
+    await confirmDelete(ui, "El Rincón");
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("No se puede eliminar: el establecimiento tiene pedidos, pagos u otro historial.")
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
-    expect(screen.getByText("La Parrilla de Juan")).toBeInTheDocument();
+    expect(screen.getByText("El Rincón")).toBeInTheDocument();
+    expect(service.getEstablishmentsOverviewService).toHaveBeenCalledTimes(1);
   });
 
   it("otro error del backend se muestra con su mensaje, una sola vez", async () => {
@@ -183,9 +618,9 @@ describe("EstablishmentsPage: eliminar", () => {
       })
     );
     const ui = renderPage();
-    await screen.findByText("La Parrilla de Juan");
+    await screen.findByText("El Rincón");
 
-    await confirmDelete(ui, "La Parrilla de Juan");
+    await confirmDelete(ui, "El Rincón");
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No tiene permiso para eliminar este establecimiento"));
     expect(toast.error).toHaveBeenCalledTimes(1);

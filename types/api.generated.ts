@@ -998,6 +998,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/establishments/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform-wide establishments overview
+         * @description One entry per establishment of the whole platform, with its owner and usage counts, ordered by owner (first name, last name, email) and then by establishment name; the panel groups them by `owner.id`. Unlike `GET /establishments`, it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`. Not paged; capped at 1000 establishments.
+         *
+         *     Counts, all of live rows: `users` is the ACTIVE employees linked to a user account (the owner is not counted); `tables` the dining tables; `products` the catalog items, simple or combo, available or not; `menus` the menus, the default one included; `categories` the categories of the establishment, the default one included.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["PlatformEstablishmentOverviewController_findOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/establishments": {
         parameters: {
             query?: never;
@@ -8308,6 +8332,76 @@ export interface components {
              * @example 480000
              */
             salary?: number | null;
+        };
+        PlatformEstablishmentOverviewOwnerDto: {
+            /**
+             * Format: uuid
+             * @description UUID of the owner. The panel groups establishments by it
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            id: string;
+            /** @example Juan */
+            firstName: string | null;
+            /** @example Pérez */
+            lastName: string | null;
+            /** @example juan@laparrilla.com */
+            email: string;
+        };
+        PlatformEstablishmentOverviewCountsDto: {
+            /**
+             * @description Staff with an account: the ACTIVE employees linked to a user. The owner is not counted, nor are employee records without a user or deactivated ones
+             * @example 4
+             */
+            users: number;
+            /**
+             * @description Dining tables of the establishment, on every floor (joined tables count one each)
+             * @example 12
+             */
+            tables: number;
+            /**
+             * @description Products of the catalog (`items`: simple products and combos), available or not. It is the same count the subscription plan limits
+             * @example 38
+             */
+            products: number;
+            /**
+             * @description Menus of the establishment (the `menu` entity the admin app lists), the default menu included
+             * @example 3
+             */
+            menus: number;
+            /**
+             * @description Categories of the establishment (they belong to it directly, not through a menu), the default category included
+             * @example 6
+             */
+            categories: number;
+        };
+        PlatformEstablishmentOverviewDto: {
+            /**
+             * @description Establishment id
+             * @example 12
+             */
+            id: number;
+            /**
+             * @description Unique across all establishments
+             * @example La Parrilla de Juan
+             */
+            name: string;
+            /**
+             * @description Street address
+             * @example Calle 7 1234
+             */
+            address: string;
+            /** @example La Plata */
+            city: string;
+            /** @example +54-221-4567890 */
+            phone: string;
+            /**
+             * @description Contact email of the establishment
+             * @example contacto@laparrilla.com
+             */
+            email: string;
+            /** @description The owner of the establishment. `null` when the owner cannot be resolved; the schema requires an owner on every establishment, so today it is always present */
+            owner: components["schemas"]["PlatformEstablishmentOverviewOwnerDto"] | null;
+            counts: components["schemas"]["PlatformEstablishmentOverviewCountsDto"];
         };
         MenuAppearanceDto: {
             /**
@@ -22923,6 +23017,48 @@ export interface operations {
             };
             /** @description A ticket or delivery still references the employee (`Data integrity violation`) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PlatformEstablishmentOverviewController_findOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fetched establishments overview successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PlatformEstablishmentOverviewDto"][];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

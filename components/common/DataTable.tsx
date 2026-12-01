@@ -7,6 +7,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { EmptyState } from './EmptyState';
+import {
+  CLICKABLE_ROW_CLASS,
+  HEADER_ROW_CLASS,
+  HEAD_CLASS,
+  ROW_CLASS,
+  STICKY_ACTIONS_CLASS,
+  STICKY_ACTIONS_SHADOW,
+  STICKY_CELL_FILL,
+  STICKY_HEAD_FILL,
+  TABLE_WRAPPER_CLASS,
+} from './dataTableStyles';
+import { useStickyActions } from './useStickyActions';
 
 export interface DataTableColumn<T> {
   /** Stable id of the column; also the property read when there is no `render`. */
@@ -43,26 +55,6 @@ interface DataTableProps<T> {
 
 const SKELETON_ROWS = 5;
 
-/** Header row and cell colors of the table: the same gradient as the admin panel. */
-const HEADER_ROW_CLASS =
-  'bg-gradient-to-r from-brand-subtle/50 to-brand-secondary-subtle/50 dark:from-brand-dark/10 dark:to-brand-secondary-hover/10 border-b border-zinc-200/50 dark:border-zinc-700/50';
-// px-3 (not the 16px of `ui/table`): 8px less on each side of every column keeps a 6-7 column table
-// inside the 904px the content area has next to the expanded sidebar at 1280px.
-const HEAD_CLASS = 'px-3 font-semibold text-zinc-700 dark:text-zinc-300';
-const ROW_CLASS =
-  'group/row border-b border-zinc-100/50 dark:border-zinc-700/50 hover:bg-gradient-to-r hover:from-brand-subtle/30 hover:to-brand-secondary-subtle/30 dark:hover:from-brand-dark/10 dark:hover:to-brand-secondary-hover/10 transition-colors duration-200';
-const CLICKABLE_ROW_CLASS =
-  'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand';
-
-// When the table is wider than its box the actions column stays pinned to the right edge, so the
-// buttons are reachable without scrolling sideways. It needs a solid fill (the rows scroll under it)
-// and, while there is still content hidden to its right, a soft shadow on its left edge.
-const STICKY_ACTIONS_CLASS = 'sticky right-0 z-[1] transition-shadow duration-200';
-const STICKY_ACTIONS_SHADOW = 'shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] dark:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.5)]';
-const STICKY_HEAD_FILL =
-  'bg-white bg-gradient-to-r from-brand-secondary-subtle/50 to-brand-secondary-subtle/50 dark:bg-zinc-800 dark:from-brand-secondary-hover/10 dark:to-brand-secondary-hover/10';
-const STICKY_CELL_FILL = 'bg-white group-hover/row:bg-brand-subtle dark:bg-zinc-800 dark:group-hover/row:bg-zinc-700';
-
 const cellValue = (item: unknown, key: string): React.ReactNode => {
   const value = (item as Record<string, unknown> | null)?.[key];
   if (value === null || value === undefined || value === '') return '-';
@@ -84,41 +76,10 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const columnCount = columns.length + (actions ? 1 : 0);
 
-  // Is the table wider than its box (so the actions column must stick), and is there still content
-  // hidden on the right (so its left edge gets a shadow)? Measured on the scroller `Table` renders.
-  const tableRef = React.useRef<HTMLTableElement>(null);
-  const [overflow, setOverflow] = React.useState({ overflowing: false, hiddenOnRight: false });
-  React.useEffect(() => {
-    const scroller = tableRef.current?.parentElement;
-    if (!actions || !scroller) return;
-    const measure = () => {
-      const overflowing = scroller.scrollWidth > scroller.clientWidth + 1;
-      const hiddenOnRight = overflowing && scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
-      setOverflow((previous) =>
-        previous.overflowing === overflowing && previous.hiddenOnRight === hiddenOnRight
-          ? previous
-          : { overflowing, hiddenOnRight }
-      );
-    };
-    measure();
-    scroller.addEventListener('scroll', measure, { passive: true });
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    if (tableRef.current) observer.observe(tableRef.current);
-    return () => {
-      scroller.removeEventListener('scroll', measure);
-      observer.disconnect();
-    };
-  }, [actions, isLoading, data]);
-  const stickyActions = overflow.overflowing;
+  const { tableRef, stickyActions, shadowOnLeft } = useStickyActions(Boolean(actions), isLoading ? null : data);
 
   return (
-    <div
-      className={cn(
-        'overflow-hidden rounded-lg border border-zinc-200/50 bg-white/80 shadow-sm backdrop-blur-sm dark:border-zinc-700/50 dark:bg-zinc-800/80',
-        className
-      )}
-    >
+    <div className={cn(TABLE_WRAPPER_CLASS, className)}>
       <Table ref={tableRef} aria-busy={isLoading || undefined}>
         <TableHeader>
           <TableRow className={HEADER_ROW_CLASS}>
@@ -132,7 +93,7 @@ export function DataTable<T>({
                 className={cn(
                   HEAD_CLASS,
                   'w-[100px] whitespace-nowrap',
-                  stickyActions && [STICKY_ACTIONS_CLASS, STICKY_HEAD_FILL, overflow.hiddenOnRight && STICKY_ACTIONS_SHADOW]
+                  stickyActions && [STICKY_ACTIONS_CLASS, STICKY_HEAD_FILL, shadowOnLeft && STICKY_ACTIONS_SHADOW]
                 )}
               >
                 {actionsLabel}
@@ -188,7 +149,7 @@ export function DataTable<T>({
                     <TableCell
                       className={cn(
                         'px-3',
-                        stickyActions && [STICKY_ACTIONS_CLASS, STICKY_CELL_FILL, overflow.hiddenOnRight && STICKY_ACTIONS_SHADOW]
+                        stickyActions && [STICKY_ACTIONS_CLASS, STICKY_CELL_FILL, shadowOnLeft && STICKY_ACTIONS_SHADOW]
                       )}
                       onClick={onRowClick ? (event) => event.stopPropagation() : undefined}
                     >

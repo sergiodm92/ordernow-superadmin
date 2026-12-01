@@ -1,49 +1,59 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Building2, Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Building2, ChevronsDownUp, ChevronsUpDown, Plus, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
-import { BreakableEmail } from "@/components/common/BreakableEmail";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { DataTable, RowActionButton, type DataTableColumn } from "@/components/common/DataTable";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
+import { FilterBar } from "@/components/common/FilterBar";
 import { GlassCard } from "@/components/common/GlassCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EstablishmentDialog } from "@/modules/admin/components/establishments/EstablishmentDialog";
+import { GroupedEstablishmentsTable } from "@/modules/admin/components/establishments/GroupedEstablishmentsTable";
 import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
-import type { IEstablishment } from "@/modules/admin/types/establishment";
-
-/**
- * An address: at most two lines, then an ellipsis (the whole value is in the tooltip), so a long one
- * cannot stretch the row. The minimum width keeps a short one from wrapping into three narrow lines.
- */
-function Address({ text }: { text: string | null | undefined }) {
-  if (!text) return <>-</>;
-  return (
-    <span className="line-clamp-2 block min-w-[140px] max-w-[220px]" title={text}>
-      {text}
-    </span>
-  );
-}
+import { useEstablishmentsOverview } from "@/modules/admin/hooks/useEstablishmentsOverview";
+import type { EstablishmentOverview, IEstablishment } from "@/modules/admin/types/establishment";
+import { filterEstablishmentsOverview, groupEstablishmentsByOwner } from "@/modules/admin/utils/establishmentGroups";
 
 export default function EstablishmentsPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedEstablishment, setSelectedEstablishment] = useState<IEstablishment | undefined>();
   const [mode, setMode] = useState<"create" | "edit">("create");
+  // The establishment whose full record is being fetched for the edit form (its edit button waits).
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   // The last row picked is kept while the confirmation fades out, so its text does not blank mid-animation.
-  const [toDelete, setToDelete] = useState<IEstablishment | null>(null);
+  const [toDelete, setToDelete] = useState<EstablishmentOverview | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const { establishments, isLoading, isError, fetchEstablishments, createEstablishment, updateEstablishment, deleteEstablishment } =
-    useEstablishments();
+  const [search, setSearch] = useState("");
+  // Keys of the owners whose establishments are shown. Everything starts collapsed.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
 
-  useEffect(() => {
-    fetchEstablishments();
-  }, [fetchEstablishments]);
+  const overview = useEstablishmentsOverview();
+  const { loadEstablishment, createEstablishment, updateEstablishment, deleteEstablishment } = useEstablishments();
+
+  const total = overview.data?.length ?? 0;
+  const groups = useMemo(
+    () => groupEstablishmentsByOwner(filterEstablishmentsOverview(overview.data ?? [], search)),
+    [overview.data, search]
+  );
+  const expandableKeys = useMemo(() => groups.filter((group) => group.expandable).map((group) => group.key), [groups]);
+  const allExpanded = expandableKeys.every((key) => expanded.has(key));
+  const noneExpanded = expandableKeys.every((key) => !expanded.has(key));
+
+  const toggleGroup = useCallback((key: string) => {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }, []);
+  const expandAll = () => setExpanded(new Set(expandableKeys));
+  const collapseAll = () => setExpanded(new Set());
 
   const handleCreate = () => {
     setMode("create");
@@ -51,10 +61,19 @@ export default function EstablishmentsPage() {
     setIsOpen(true);
   };
 
-  const handleEdit = (establishment: IEstablishment) => {
-    setMode("edit");
-    setSelectedEstablishment(establishment);
-    setIsOpen(true);
+  // The overview rows lack country, state and the owner id, so the form is opened with the full record.
+  const handleEdit = async (row: EstablishmentOverview) => {
+    setEditingId(row.id);
+    try {
+      const establishment = await loadEstablishment(row.id);
+      setMode("edit");
+      setSelectedEstablishment(establishment);
+      setIsOpen(true);
+    } catch {
+      // The axios interceptor already toasted the backend's reason; the table stays as it is.
+    } finally {
+      setEditingId(null);
+    }
   };
 
   const handleSubmit = async (data: Parameters<typeof createEstablishment>[0]) => {
@@ -81,40 +100,6 @@ export default function EstablishmentsPage() {
     if (deleted) setDeleteOpen(false);
   };
 
-  const columns: DataTableColumn<IEstablishment>[] = [
-    {
-      key: "name",
-      label: "Nombre",
-      render: (establishment) => (
-        <span className="font-medium text-zinc-900 dark:text-white">{establishment.name}</span>
-      ),
-    },
-    {
-      key: "address",
-      label: "Dirección",
-      render: (establishment) => <Address text={establishment.address} />,
-    },
-    { key: "city", label: "Ciudad", className: "whitespace-nowrap" },
-    { key: "phone", label: "Teléfono", className: "whitespace-nowrap" },
-    {
-      key: "email",
-      label: "Email",
-      render: (establishment) => (establishment.email ? <BreakableEmail email={establishment.email} /> : "-"),
-    },
-    {
-      key: "userOwnerId",
-      label: "Propietario",
-      render: (establishment) =>
-        establishment.userOwnerId ? (
-          <span title={establishment.userOwnerId} className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-            {establishment.userOwnerId.slice(0, 8)}
-          </span>
-        ) : (
-          <span className="text-zinc-500 dark:text-zinc-400">N/A</span>
-        ),
-    },
-  ];
-
   const createButton = (
     <Button variant="brand" onClick={handleCreate}>
       <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -122,53 +107,73 @@ export default function EstablishmentsPage() {
     </Button>
   );
 
+  const emptyState =
+    total === 0 ? (
+      <EmptyState
+        icon={Building2}
+        title="Sin establecimientos"
+        message="Todavía no hay establecimientos creados."
+        action={createButton}
+      />
+    ) : (
+      <EmptyState
+        icon={SearchX}
+        title="Sin resultados"
+        message="Ningún propietario ni establecimiento coincide con la búsqueda."
+      />
+    );
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Establecimientos"
-        subtitle="Todos los establecimientos de la plataforma."
+        subtitle="Todos los establecimientos de la plataforma, agrupados por propietario."
         icon={Building2}
         actions={createButton}
       />
 
       <GlassCard>
-        <CardContent className="p-6">
-          {isError ? (
-            <ErrorState message="No se pudieron cargar los establecimientos." onRetry={fetchEstablishments} />
+        <CardContent className="space-y-4 p-6">
+          {overview.isError ? (
+            <ErrorState message="No se pudieron cargar los establecimientos." onRetry={() => overview.refetch()} />
           ) : (
-            <DataTable
-              data={establishments}
-              columns={columns}
-              rowKey={(establishment) => establishment.id}
-              isLoading={isLoading && establishments.length === 0}
-              emptyState={
-                <EmptyState
-                  icon={Building2}
-                  title="Sin establecimientos"
-                  message="Todavía no hay establecimientos creados."
-                  action={createButton}
-                />
-              }
-              actions={(establishment) => (
-                <>
-                  <RowActionButton
-                    label={`Editar ${establishment.name}`}
-                    icon={Pencil}
-                    tone="edit"
-                    onClick={() => handleEdit(establishment)}
-                  />
-                  <RowActionButton
-                    label={`Eliminar ${establishment.name}`}
-                    icon={Trash2}
-                    tone="danger"
-                    onClick={() => {
-                      setToDelete(establishment);
-                      setDeleteOpen(true);
-                    }}
-                  />
-                </>
+            <>
+              {(overview.isPending || total > 0) && (
+                <FilterBar
+                  searchValue={search}
+                  onSearchChange={setSearch}
+                  searchPlaceholder="Buscar por propietario o establecimiento..."
+                  onClear={() => setSearch("")}
+                >
+                  {expandableKeys.length > 0 && (
+                    <>
+                      <Button type="button" variant="outline" size="sm" disabled={allExpanded} onClick={expandAll}>
+                        <ChevronsUpDown className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                        Expandir todo
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" disabled={noneExpanded} onClick={collapseAll}>
+                        <ChevronsDownUp className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                        Contraer todo
+                      </Button>
+                    </>
+                  )}
+                </FilterBar>
               )}
-            />
+
+              <GroupedEstablishmentsTable
+                groups={groups}
+                expanded={expanded}
+                onToggleGroup={toggleGroup}
+                onEdit={handleEdit}
+                onDelete={(establishment) => {
+                  setToDelete(establishment);
+                  setDeleteOpen(true);
+                }}
+                editingId={editingId}
+                isLoading={overview.isPending}
+                emptyState={emptyState}
+              />
+            </>
           )}
         </CardContent>
       </GlassCard>

@@ -1,6 +1,11 @@
 import api from "@/config/api.axios";
 import { ApiData } from "@/types/api";
-import { CreateEstablishmentDto, IEstablishment, UpdateEstablishmentDto } from "../types/establishment";
+import {
+  CreateEstablishmentDto,
+  EstablishmentOverview,
+  IEstablishment,
+  UpdateEstablishmentDto,
+} from "../types/establishment";
 
 // Establishment.id is a Postgres bigint, which the backend serializes as a string.
 const toEstablishment = (raw: IEstablishment): IEstablishment => ({
@@ -11,6 +16,23 @@ const toEstablishment = (raw: IEstablishment): IEstablishment => ({
 export const getEstablishmentsService = async (): Promise<IEstablishment[]> => {
   const response = await api.get<{ data: ApiData<"/api/v1/establishments", "get"> }>("/establishments");
   return response.data.data.map(toEstablishment);
+};
+
+export const getEstablishmentService = async (id: number): Promise<IEstablishment> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/establishments/{id}", "get"> }>(`/establishments/${id}`);
+  return toEstablishment(response.data.data);
+};
+
+/**
+ * Every establishment of the platform with its owner and usage counts (super admin only). Not paged:
+ * the backend caps it at 1000 and the panel groups it by owner client-side. The ids and counts already
+ * arrive as numbers (the backend coerces its bigints), so nothing is converted here.
+ */
+export const getEstablishmentsOverviewService = async (): Promise<EstablishmentOverview[]> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/establishments/overview", "get"> }>(
+    "/establishments/overview"
+  );
+  return response.data.data;
 };
 
 export const createEstablishmentService = async (data: CreateEstablishmentDto): Promise<IEstablishment> => {

@@ -6,6 +6,11 @@ export type IEstablishment = Schemas["EstablishmentResponseDto"];
 export type CreateEstablishmentDto = Schemas["CreateEstablishmentDto"];
 export type UpdateEstablishmentDto = Schemas["UpdateEstablishmentDto"];
 
+// GET /establishments/overview (PlatformEstablishmentOverviewDto): every establishment with its owner and usage counts.
+export type EstablishmentOverview = Schemas["PlatformEstablishmentOverviewDto"];
+export type EstablishmentOverviewOwner = Schemas["PlatformEstablishmentOverviewOwnerDto"];
+export type EstablishmentCounts = Schemas["PlatformEstablishmentOverviewCountsDto"];
+
 export interface IEstablishmentSettings {
   id: number;
   establishmentId: number;

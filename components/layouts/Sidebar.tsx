@@ -3,6 +3,7 @@
 import { Fragment } from "react";
 import { usePathname } from "next/navigation";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { InitialsAvatar } from "@/components/common/InitialsAvatar";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useAuthStore } from "@/modules/auth/store/auth";
@@ -25,17 +26,6 @@ interface SidebarProps {
 
 const ICON_BUTTON_CLASS =
   "text-muted-foreground hover:bg-brand/10 hover:text-brand dark:hover:bg-brand/10 dark:hover:text-brand-light";
-
-function UserAvatar({ initials }: { initials: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="w-8 h-8 rounded-full bg-gradient-to-br from-brand to-brand-secondary flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-    >
-      {initials}
-    </div>
-  );
-}
 
 /** Navigation, tools, the logged-in user and logout. The width is set by the wrapper (desktop) or the drawer. */
 export function Sidebar({ onClose, onNavigate, showNotificationBell = true }: SidebarProps) {
@@ -103,7 +93,7 @@ export function Sidebar({ onClose, onNavigate, showNotificationBell = true }: Si
                   aria-label={`${displayName}, ${USER_ROLE_LABEL}`}
                   className="flex items-center justify-center rounded-xl py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <UserAvatar initials={initials} />
+                  <InitialsAvatar initials={initials} />
                 </div>
               </TooltipTrigger>
               <TooltipContent
@@ -116,7 +106,7 @@ export function Sidebar({ onClose, onNavigate, showNotificationBell = true }: Si
             </Tooltip>
           ) : (
             <div className="flex items-center gap-3 px-3 py-2">
-              <UserAvatar initials={initials} />
+              <InitialsAvatar initials={initials} />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-sm font-medium text-zinc-900 dark:text-white">{displayName}</span>
                 <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{USER_ROLE_LABEL}</span>

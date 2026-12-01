@@ -1,6 +1,5 @@
-import type { IUser } from "@/modules/auth/types/user";
-
-type ProfileUser = Pick<IUser, "firstName" | "lastName" | "email"> | null | undefined;
+/** Anything with a name and an email: the logged-in user, or an owner whose names may be missing (null). */
+type ProfileUser = { firstName?: string | null; lastName?: string | null; email?: string | null } | null | undefined;
 
 export const getUserInitials = (user: ProfileUser): string => {
   if (user?.firstName) {
