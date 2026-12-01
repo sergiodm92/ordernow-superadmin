@@ -4,6 +4,7 @@ import {
   Crown,
   Home,
   Lock,
+  MessagesSquare,
   Settings,
   Store,
   UserCircle,
@@ -16,6 +17,8 @@ export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** The item carries a live counter (its component asks the backend); the sidebar draws it. */
+  badge?: "support-chat";
 }
 
 export interface NavSection {
@@ -32,6 +35,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Usuarios", href: "/dashboard/users", icon: Users },
       { label: "Establecimientos", href: "/dashboard/establishments", icon: Store },
       { label: "Empleados", href: "/dashboard/employees", icon: UserPlus },
+      { label: "Chat con restaurantes", href: "/dashboard/chat", icon: MessagesSquare, badge: "support-chat" },
     ],
   },
   {

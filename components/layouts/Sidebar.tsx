@@ -9,6 +9,7 @@ import { useSidebar } from "@/contexts/SidebarContext";
 import { useAuthStore } from "@/modules/auth/store/auth";
 import { useLogout } from "@/modules/auth/hooks/useLogout";
 import { NotificationBell } from "@/modules/notifications/components/NotificationBell";
+import { SupportChatNavButton } from "@/modules/support-chat/components/SupportChatNavButton";
 import { SidebarHeader } from "./SidebarHeader";
 import { SidebarLogoutButton } from "./SidebarLogoutButton";
 import { SidebarNavButton } from "./SidebarNavButton";
@@ -60,17 +61,20 @@ export function Sidebar({ onClose, onNavigate, showNotificationBell = true }: Si
                 </p>
               )}
               <ul className="space-y-0.5">
-                {section.items.map((item) => (
-                  <li key={item.href}>
-                    <SidebarNavButton
-                      label={item.label}
-                      href={item.href}
-                      icon={item.icon}
-                      isActive={isNavItemActive(pathname, item.href)}
-                      onNavigate={onNavigate}
-                    />
-                  </li>
-                ))}
+                {section.items.map((item) => {
+                  const NavButton = item.badge === "support-chat" ? SupportChatNavButton : SidebarNavButton;
+                  return (
+                    <li key={item.href}>
+                      <NavButton
+                        label={item.label}
+                        href={item.href}
+                        icon={item.icon}
+                        isActive={isNavItemActive(pathname, item.href)}
+                        onNavigate={onNavigate}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
             </Fragment>
           ))}

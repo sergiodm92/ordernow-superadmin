@@ -2,13 +2,15 @@
 
 import { useCallback, useState } from "react";
 import { useSidebar } from "@/contexts/SidebarContext";
+import { SupportChatWatcher } from "@/modules/support-chat/components/SupportChatWatcher";
 import { MobileDrawer } from "./MobileDrawer";
 import { MobileHeader } from "./MobileHeader";
 import { Sidebar } from "./Sidebar";
 
 /**
  * The dashboard chrome: a fixed glass sidebar from `md` (260px, 72px folded), a top bar plus a
- * drawer below it, and the page content with the same padding everywhere.
+ * drawer below it, and the page content with the same padding everywhere. It also mounts the support
+ * chat's toast watcher, once, so a message announces itself on whichever page the admin is.
  */
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { isCollapsed } = useSidebar();
@@ -19,6 +21,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative h-full min-h-screen bg-background">
+      <SupportChatWatcher />
       <MobileHeader onOpenMenu={openMobileMenu} isMenuOpen={isMobileMenuOpen} />
       <MobileDrawer open={isMobileMenuOpen} onOpenChange={handleMobileMenuChange} />
 

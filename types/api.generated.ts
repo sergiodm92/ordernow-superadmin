@@ -2274,7 +2274,7 @@ export interface paths {
         put?: never;
         /**
          * Preview copying a menu to other branches
-         * @description Takes the same body as `POST /menu/{menuId}/copy` and answers exactly what that request would do in each destination, writing nothing (except the default menu, category and production area a branch is missing, which every branch has once created): the menu and dishes that would be created or reused, what the plan allows (`fits`), the production areas the branch lacks (`missingAreas`, to choose per area with `areaChoices`) and warnings. The plan headroom is simulated destination after destination, in the order sent. The answer is 200 whenever the request itself is valid: each destination reports its own `status`, and one that cannot be served says why in `error` (`PLAN_LIMIT_EXCEEDED`, `NAME_CLASHES_WITH_DEFAULT_MENU`, `RECIPES_NOT_SUPPORTED`, `RETRY_LATER`, `COPY_FAILED`) without affecting the others
+         * @description Takes the same body as `POST /menu/{menuId}/copy` and answers exactly what that request would do in each destination, writing nothing (except the default menu, category and production area a branch is missing, which every branch has once created): the menu and dishes that would be created or reused, what the plan allows (`fits`), the production areas the branch lacks (`missingAreas`, to choose per area with `areaChoices`) and warnings. Each destination is measured against the plan headroom of that restaurant alone. The answer is 200 whenever the request itself is valid: each destination reports its own `status`, and one that cannot be served says why in `error` (`PLAN_LIMIT_EXCEEDED`, `NAME_CLASHES_WITH_DEFAULT_MENU`, `RECIPES_NOT_SUPPORTED`, `RETRY_LATER`, `COPY_FAILED`) without affecting the others
          *
          *     **Required permission** (any of): `menu:create`
          */
@@ -2296,7 +2296,7 @@ export interface paths {
         put?: never;
         /**
          * Copy a menu to other branches
-         * @description Gives each destination branch its own copy of the menu with the dishes, categories, option groups, combos, production areas and images it needs. Nothing a branch already has is changed or deleted: dishes are recognised by name, type and kind (case, accents and spaces ignored), and a repeated request only adds what is missing (`UNCHANGED` when nothing is). The main menu of the source merges into the main menu of the destination; any other menu is created there, or merged into the destination menu with the same name. A destination that already has dishes receives the new menu and dishes DISABLED, for the owner to review and enable. A dish the destination already had keeps its own price. Stock is not copied; promotions, cards, tables, employees and orders are not either. Branches with recipes (`ingredientMode` BASIC or FULL), or a source with them, are refused per branch. Each destination is written in one transaction after taking a lock on it and reserving the plan headroom (the limits are the owner's totals over all branches); a failure rolls back only that destination. The branches not reached within about 40 seconds answer `NOT_ATTEMPTED`: repeating the request finishes them. The answer is 200 whenever the request itself is valid: each destination reports its own `status`, and one that cannot be served says why in `error` (`PLAN_LIMIT_EXCEEDED`, `NAME_CLASHES_WITH_DEFAULT_MENU`, `RECIPES_NOT_SUPPORTED`, `RETRY_LATER`, `COPY_FAILED`) without affecting the others
+         * @description Gives each destination branch its own copy of the menu with the dishes, categories, option groups, combos, production areas and images it needs. Nothing a branch already has is changed or deleted: dishes are recognised by name, type and kind (case, accents and spaces ignored), and a repeated request only adds what is missing (`UNCHANGED` when nothing is). The main menu of the source merges into the main menu of the destination; any other menu is created there, or merged into the destination menu with the same name. A destination that already has dishes receives the new menu and dishes DISABLED, for the owner to review and enable. A dish the destination already had keeps its own price. Stock is not copied; promotions, cards, tables, employees and orders are not either. Branches with recipes (`ingredientMode` BASIC or FULL), or a source with them, are refused per branch. Each destination is written in one transaction after taking a lock on it and reserving the plan headroom (the limits are those of the destination branch alone); a failure rolls back only that destination. The branches not reached within about 40 seconds answer `NOT_ATTEMPTED`: repeating the request finishes them. The answer is 200 whenever the request itself is valid: each destination reports its own `status`, and one that cannot be served says why in `error` (`PLAN_LIMIT_EXCEEDED`, `NAME_CLASHES_WITH_DEFAULT_MENU`, `RECIPES_NOT_SUPPORTED`, `RETRY_LATER`, `COPY_FAILED`) without affecting the others
          *
          *     **Required permission** (any of): `menu:create`
          */
@@ -6974,6 +6974,188 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support-chat/establishments/{establishmentId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the chat of a restaurant with OrderNow (owner)
+         * @description A window of the conversation between the restaurant and the platform, `limit` messages (40 by default, at most 100) taken from the newest back, or from just before `before`, and returned OLDEST first. `hasMore` says there are older messages: ask again with `before` set to the `id` of the first one. A conversation nobody has written in yet answers an empty window (it is created by the first message, of either side). Every message of the platform has `author: null`: the restaurant talks to "OrderNow", not to a person. `otherReadUpTo` is the highest id the platform has seen: a message of yours is "seen" when its id is not above it. Nothing here marks anything as read (`POST .../read`).
+         */
+        get: operations["SupportChatController_list"];
+        put?: never;
+        /**
+         * Write to OrderNow (owner)
+         * @description Sends a message of 1 to 4000 characters (counted as a person counts them, so an emoji is one; trimmed, line breaks as `\n`, control characters dropped; plain text, never HTML) and answers it. The first message of either side creates the conversation. Sending does NOT mark anything as read: the client calls `POST .../read` for that. The platform is told with a `SUPPORT_MESSAGE` event on `/topic/support/{establishmentId}` and `/topic/support-admin`, which carries no text. Attachments will arrive on this same route as a multipart request.
+         */
+        post: operations["SupportChatController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/establishments/{establishmentId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the messages of OrderNow as read (owner)
+         * @description Moves the read pointer of the restaurant up to `upToMessageId`. The pointer never moves backwards (a smaller id is ignored) and never goes past the last message of the conversation (a larger one is cut to it). Idempotent. Answers the pointer and how many messages of the platform are still unread. The platform sees its messages as "seen" through it, announced with a `SUPPORT_READ` event. A conversation nobody has written in answers zeros.
+         */
+        post: operations["SupportChatController_markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/me/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unread messages of OrderNow, for the badge (owner)
+         * @description How many messages of the platform the caller has not read: `total`, and `byEstablishment` with one entry for EVERY establishment the caller owns (0 when nothing is unread). A caller who owns nothing gets `{ total: 0, byEstablishment: [] }`. The client polls this about every 30 seconds; for an owner each poll also records that they have the app open (written at most every 10 seconds), which is what the platform sees as "online" / "last seen". Deleted messages do not count.
+         */
+        get: operations["SupportChatController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/admin/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The inbox of the support chat (super admin)
+         * @description EVERY establishment, with its conversation when it has one, as a 0-based page of 30. Order: establishments with a conversation first, by the time of their last message (newest first), then by name, then by id. `tab`: `all`, `unread` (conversations with messages of the restaurant the platform has not read) or `withMessages` (conversations with at least one message). `search` finds the text, case-insensitive, in the name of the establishment and in the first name, last name, full name and email of its owner. Each row has the establishment, its owner, the last message (`preview` is its first 90 characters), `lastMessageAt`, `unread` (messages of the restaurant not read by the platform) and the `presence` of the owner.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SupportChatAdminController_findInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/admin/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversations with something unread, for the badge (super admin)
+         * @description How many CONVERSATIONS (not messages) have at least one message of a restaurant that the platform has not read. Deleted messages do not count. The pointer of the platform is shared by every super admin: one of them reading a thread clears it for all.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SupportChatAdminController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/admin/establishments/{establishmentId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the chat with a restaurant (super admin)
+         * @description A window of the conversation, `limit` messages (40 by default, at most 100) taken from the newest back, or from just before `before`, returned OLDEST first, with `hasMore` for older ones. Unlike the restaurant, the platform sees the real `author` of every message (which super admin wrote what, and `mine` for the caller). It also answers who the thread is with: the `establishment`, its `owner` and the `presence` of the owner (`online` when seen in the last 90 seconds). `otherReadUpTo` is the highest id the restaurant has seen. A conversation nobody has written in answers an empty window: the platform may write first. Nothing here marks anything as read.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SupportChatAdminController_list"];
+        put?: never;
+        /**
+         * Write to a restaurant (super admin)
+         * @description Sends a message of 1 to 4000 characters as the platform (the restaurant sees it as coming from "OrderNow", never the name of the super admin who wrote it) and answers it. The platform may write first: the message creates the conversation. Sending does NOT mark anything as read.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SupportChatAdminController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/admin/establishments/{establishmentId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the messages of a restaurant as read (super admin)
+         * @description Moves the read pointer of the PLATFORM up to `upToMessageId`: one pointer for all the super admins, so one of them reading clears it for the others. It never moves backwards and never goes past the last message of the conversation. Idempotent. Answers the pointer and how many messages of the restaurant are still unread. The restaurant sees its messages as "seen" through it, announced with a `SUPPORT_READ` event. A conversation nobody has written in answers zeros.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SupportChatAdminController_markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support-chat/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a message you wrote
+         * @description Deletes it for both sides, within the delete window (`SUPPORT_CHAT_DELETE_WINDOW_MINUTES`, 2 days by default, 0 is no limit) counted from when the message was written. The delete is soft: the message stays in the thread as a placeholder (`deletedAt` set, no `body`), and it stops counting as unread. Answers the message as it is now. Deleting a message that is deleted already changes nothing. Not rate limited. The other side is told with a `SUPPORT_MESSAGE_DELETED` event.
+         */
+        delete: operations["SupportMessagesController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a message you wrote
+         * @description Replaces the text, within the edit window (`SUPPORT_CHAT_EDIT_WINDOW_MINUTES`, 15 minutes by default, 0 is no limit) counted from when the message was written. The same text is a no-op: it is not marked as edited and nothing is announced. A message that is only text cannot become empty: delete it instead (400). A deleted message cannot be edited (409). No history is kept. Shares the rate limit of sending (20 per minute per user). The other side is told with a `SUPPORT_MESSAGE_EDITED` event, which carries no text.
+         */
+        patch: operations["SupportMessagesController_edit"];
+        trace?: never;
+    };
     "/api/v1/init": {
         parameters: {
             query?: never;
@@ -11015,7 +11197,7 @@ export interface components {
         };
         MenuCopyFitDto: {
             /**
-             * @description Rows the owner has today (in a preview, plus what the branches before this one add)
+             * @description Rows the destination branch has today (what the other branches have takes nothing from it)
              * @example 98
              */
             current: number;
@@ -19162,7 +19344,7 @@ export interface components {
          * @description COMPLETED for a successful charge, FAILED for a failed one (a failed Stripe invoice, or a charge that Mercado Pago rejected); PENDING and REFUNDED are never recorded today
          * @enum {string}
          */
-        SubscriptionPaymentStatus: "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED";
+        SubscriptionPaymentStatus: "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED" | "VOIDED";
         SubscriptionPaymentDto: {
             /**
              * Format: uuid
@@ -19832,6 +20014,247 @@ export interface components {
              *     ]
              */
             warnings: string[];
+        };
+        /**
+         * @description Which side wrote it: the restaurant, or the platform
+         * @enum {string}
+         */
+        SupportChatSide: "RESTAURANT" | "PLATFORM";
+        SupportAuthorDto: {
+            /**
+             * Format: uuid
+             * @description Id of the user account
+             */
+            id: string;
+            /** @example Juan Pérez */
+            name: string;
+        };
+        SupportMessageDto: {
+            /**
+             * @description Increases with every message of every conversation: the order of the ids is the order of the thread, and the read pointers compare against it
+             * @example 120
+             */
+            id: number;
+            /** @example 12 */
+            establishmentId: number;
+            /**
+             * @description Which side wrote it: the restaurant, or the platform
+             * @example PLATFORM
+             */
+            side: components["schemas"]["SupportChatSide"];
+            /** @description Who wrote it. The RESTAURANT never sees who of the platform wrote: for it a message of the platform has `author: null` and is shown as "OrderNow". The platform sees the real name of whoever wrote, on either side. Also null when that account was deleted */
+            author: components["schemas"]["SupportAuthorDto"] | null;
+            /**
+             * @description The caller wrote it. For the restaurant, a message of its own side; for the platform, the caller as a person (the other super admins are not "mine")
+             * @example false
+             */
+            mine: boolean;
+            /**
+             * @description Plain text. Never HTML: show it as text. Null when the message was deleted (or, once attachments exist, when it is only an attachment)
+             * @example Hola, ¿en qué podemos ayudarte?
+             */
+            body: string | null;
+            /** @description The attachment of the message. Always null for now: attachments are not available yet */
+            attachment: {
+                [key: string]: unknown;
+            } | null;
+            /** @description What a broadcast adds to the message. Always null for now: broadcasts are not available yet */
+            broadcast: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Format: date-time
+             * @description When the text was last edited; null while it was never edited, and again once the message is deleted
+             */
+            editedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When it was deleted. A deleted message stays in the thread as a placeholder: no body, no attachment, and it no longer counts as unread
+             */
+            deletedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * @description The caller can edit it now: they wrote it, it is not deleted and the edit window (15 minutes by default) has not passed. Computed by the server
+             * @example true
+             */
+            canEdit: boolean;
+            /**
+             * @description The caller can delete it now: they wrote it, it is not deleted and the delete window (2 days by default) has not passed. Computed by the server
+             * @example true
+             */
+            canDelete: boolean;
+        };
+        SupportThreadDto: {
+            /** @description The window, OLDEST first. Deleted messages are in it as placeholders */
+            messages: components["schemas"]["SupportMessageDto"][];
+            /**
+             * @description There are older messages: ask again with `before` set to the `id` of the first one of this window
+             * @example false
+             */
+            hasMore: boolean;
+            /**
+             * @description The highest message id the OTHER side has seen. A message of the caller is "seen" when its id is not above this
+             * @example 118
+             */
+            otherReadUpTo: number;
+            /**
+             * @description The highest message id the caller's own side has seen (0: nothing yet, or no conversation yet)
+             * @example 120
+             */
+            readUpTo: number;
+        };
+        SendSupportMessageDto: {
+            /**
+             * @description The text of the message: plain text (never read as HTML), 1 to 4000 characters once trimmed and stripped of control characters. Characters are counted as a person counts them (an emoji is one)
+             * @example Hola, ¿pueden ayudarme con la facturación?
+             */
+            body: string;
+        };
+        MarkSupportReadDto: {
+            /**
+             * @description The `id` of the newest message the reader has seen. The pointer of the side never moves backwards and never goes past the last message of the conversation: a smaller id is ignored and a larger one is cut to the last message
+             * @example 120
+             */
+            upToMessageId: number;
+        };
+        SupportReadResultDto: {
+            /**
+             * @description The pointer of the caller's side after it: the highest message id it has seen
+             * @example 120
+             */
+            readUpTo: number;
+            /**
+             * @description Messages of the other side the caller's side still has not read
+             * @example 0
+             */
+            unread: number;
+        };
+        SupportEstablishmentUnreadDto: {
+            /** @example 12 */
+            establishmentId: number;
+            /** @example 2 */
+            unread: number;
+        };
+        SupportUnreadDto: {
+            /**
+             * @description Messages of the platform the owner has not read, in all the establishments they own
+             * @example 3
+             */
+            total: number;
+            /** @description One entry for EVERY establishment the caller owns, with 0 when nothing is unread */
+            byEstablishment: components["schemas"]["SupportEstablishmentUnreadDto"][];
+        };
+        SupportEstablishmentDto: {
+            /** @example 12 */
+            id: number;
+            /** @example La Parrilla */
+            name: string;
+            /** @description Public URL of its logo */
+            logoUrl: string | null;
+            /** @example La Plata */
+            city: string | null;
+        };
+        SupportOwnerDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example Juan Pérez */
+            name: string;
+            /** @example juan@laparrilla.com */
+            email: string;
+            /** @example +54 221 456 7890 */
+            phone: string | null;
+        };
+        /**
+         * @description Null while attachments are not available
+         * @enum {string}
+         */
+        SupportAttachmentKind: "IMAGE" | "VIDEO" | "AUDIO";
+        SupportInboxLastMessageDto: {
+            /** @example 120 */
+            id: number;
+            /** @example RESTAURANT */
+            side: components["schemas"]["SupportChatSide"];
+            /**
+             * @description The first 90 characters of the text; null when it was deleted or has no text
+             * @example Hola, ¿pueden ayudarme con la facturación?
+             */
+            preview: string | null;
+            /** @example false */
+            hasAttachment: boolean;
+            /** @description Null while attachments are not available */
+            attachmentKind: (string & components["schemas"]["SupportAttachmentKind"]) | null;
+            /** @example false */
+            deleted: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SupportPresenceDto: {
+            /**
+             * @description Seen within the last 90 seconds
+             * @example true
+             */
+            online: boolean;
+            /**
+             * Format: date-time
+             * @description The last time the owner had the app open; null when never
+             */
+            lastSeenAt: string | null;
+        };
+        SupportInboxItemDto: {
+            establishment: components["schemas"]["SupportEstablishmentDto"];
+            owner: components["schemas"]["SupportOwnerDto"] | null;
+            /** @description Null when the establishment has no conversation yet */
+            lastMessage: components["schemas"]["SupportInboxLastMessageDto"] | null;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            /**
+             * @description Messages of the restaurant the platform has not read (deleted ones do not count)
+             * @example 2
+             */
+            unread: number;
+            /** @description Of the owner */
+            presence: components["schemas"]["SupportPresenceDto"];
+        };
+        /** @enum {string} */
+        SupportInboxTab: "all" | "unread" | "withMessages";
+        SupportAdminUnreadDto: {
+            /**
+             * @description Conversations with at least one message of a restaurant the platform has not read
+             * @example 4
+             */
+            conversations: number;
+        };
+        SupportAdminThreadDto: {
+            /** @description The window, OLDEST first. Deleted messages are in it as placeholders */
+            messages: components["schemas"]["SupportMessageDto"][];
+            /**
+             * @description There are older messages: ask again with `before` set to the `id` of the first one of this window
+             * @example false
+             */
+            hasMore: boolean;
+            /**
+             * @description The highest message id the OTHER side has seen. A message of the caller is "seen" when its id is not above this
+             * @example 118
+             */
+            otherReadUpTo: number;
+            /**
+             * @description The highest message id the caller's own side has seen (0: nothing yet, or no conversation yet)
+             * @example 120
+             */
+            readUpTo: number;
+            establishment: components["schemas"]["SupportEstablishmentDto"];
+            /** @description Null for an establishment with no owner account */
+            owner: components["schemas"]["SupportOwnerDto"] | null;
+            /** @description Of the owner */
+            presence: components["schemas"]["SupportPresenceDto"];
+        };
+        EditSupportMessageDto: {
+            /**
+             * @description The new text: plain text, at most 4000 characters once trimmed and stripped of control characters. The same text as the message has is a no-op (the message is not marked as edited)
+             * @example Hola, ¿pueden ayudarme con la facturación de noviembre?
+             */
+            body: string;
         };
         InitResultDto: {
             /**
@@ -43518,6 +43941,700 @@ export interface operations {
             /** @description Establishment not found, or its owner account cannot be read */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatController_list: {
+        parameters: {
+            query?: {
+                /** @description Cursor: only the messages older than this one (`id` of the oldest message the client has). Without it, the newest ones */
+                before?: number;
+                /** @description How many messages to read, the newest of them */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose chat with OrderNow it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Support chat retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportThreadDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, `before` is not an integer of 1 or more, `limit` is not an integer from 1 to 100, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not the OWNER of the establishment (its staff, a super admin and the owners of other establishments are all refused here: the platform uses `/support-chat/admin`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose chat with OrderNow it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendSupportMessageDto"];
+            };
+        };
+        responses: {
+            /** @description Message sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportMessageDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, or `body` is missing, empty once cleaned, longer than 4000 characters or not a string, or the body has another property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not the OWNER of the establishment (its staff, a super admin and the owners of other establishments are all refused here: the platform uses `/support-chat/admin`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 20 requests per minute to this endpoint by one signed-in user, in one count shared by every endpoint that names this limit. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-supportChat"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose chat with OrderNow it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkSupportReadDto"];
+            };
+        };
+        responses: {
+            /** @description Messages marked as read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportReadResultDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, or `upToMessageId` is not an integer of 1 or more */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not the OWNER of the establishment (its staff, a super admin and the owners of other establishments are all refused here: the platform uses `/support-chat/admin`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatController_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unread support messages retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportUnreadDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatAdminController_findInbox: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                /** @description `all`: every establishment. `unread`: conversations with messages of the restaurant the platform has not read. `withMessages`: conversations that have at least one message */
+                tab?: components["schemas"]["SupportInboxTab"];
+                /** @description Text to find, case-insensitive, in the name of the establishment and in the first name, last name, full name and email of its owner. `%` and `_` are searched as characters */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Support inbox retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["SupportInboxItemDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, `tab` is not one of the tabs, `search` is longer than 100 characters, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatAdminController_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unread support conversations retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportAdminUnreadDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatAdminController_list: {
+        parameters: {
+            query?: {
+                /** @description Cursor: only the messages older than this one (`id` of the oldest message the client has). Without it, the newest ones */
+                before?: number;
+                /** @description How many messages to read, the newest of them */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) the conversation is with */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Support chat retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportAdminThreadDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, `before` or `limit` are out of range, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatAdminController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) the conversation is with */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendSupportMessageDto"];
+            };
+        };
+        responses: {
+            /** @description Message sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportMessageDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, or `body` is missing, empty once cleaned, longer than 4000 characters or not a string, or the body has another property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 20 requests per minute to this endpoint by one signed-in user, in one count shared by every endpoint that names this limit. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-supportChat"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportChatAdminController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) the conversation is with */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkSupportReadDto"];
+            };
+        };
+        responses: {
+            /** @description Messages marked as read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportReadResultDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, or `upToMessageId` is not an integer of 1 or more */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportMessagesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the message */
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Message deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportMessageDto"];
+                    };
+                };
+            };
+            /** @description `messageId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description 403: the message is not yours (the one who wrote it is the only one who can change it, the other super admins included), or you are no longer who wrote it as (an owner who lost the restaurant, a super admin who lost the role) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description 404: the message does not exist, or it belongs to a conversation the caller cannot see (the answer is the same, so ids cannot be probed) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUPPORT_CHAT_DELETE_WINDOW_CLOSED`: the delete window has passed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportMessagesController_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the message */
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditSupportMessageDto"];
+            };
+        };
+        responses: {
+            /** @description Message edited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportMessageDto"];
+                    };
+                };
+            };
+            /** @description `messageId` is not a positive integer, `body` is missing, longer than 4000 characters or not a string, or it is empty and the message has nothing else (`El mensaje no puede quedar vacío. Para quitarlo, eliminalo.`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description 403: the message is not yours (the one who wrote it is the only one who can change it, the other super admins included), or you are no longer who wrote it as (an owner who lost the restaurant, a super admin who lost the role) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description 404: the message does not exist, or it belongs to a conversation the caller cannot see (the answer is the same, so ids cannot be probed) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUPPORT_CHAT_EDIT_WINDOW_CLOSED`: the edit window has passed. `SUPPORT_CHAT_MESSAGE_DELETED`: the message was deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 20 requests per minute to this endpoint by one signed-in user, in one count shared by every endpoint that names this limit. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-supportChat"?: number;
                     [name: string]: unknown;
                 };
                 content: {

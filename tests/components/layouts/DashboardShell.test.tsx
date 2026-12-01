@@ -19,6 +19,14 @@ vi.mock("@/modules/notifications/components/NotificationBell", () => ({
   NotificationBell: () => <button type="button">Notificaciones (campana)</button>,
 }));
 
+// The chat's unread counter and its toast watcher read the backend through react-query: they are covered
+// in tests/modules/support-chat. Here the counter is a variable and nothing is announced.
+const chat = vi.hoisted(() => ({ unread: 0 }));
+vi.mock("@/modules/support-chat/hooks/useSupportQueries", () => ({
+  useAdminUnread: () => ({ data: chat.unread }),
+  useAdminUnreadRows: () => ({ data: undefined }),
+}));
+
 // Like the real Link, it forwards its ref (Radix tooltips need it when the sidebar is folded).
 vi.mock("next/link", () => ({
   default: forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>(
@@ -63,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearSession();
   nav.pathname = "/dashboard/users/user-1";
+  chat.unread = 0;
   useAuthStore.getState().login("access-1", "refresh-1", 3600, makeUser());
 });
 
@@ -71,12 +80,26 @@ describe("Sidebar", () => {
     renderShell();
     const sidebar = desktopSidebar();
 
-    ["Inicio", "Usuarios", "Establecimientos", "Empleados", "Roles", "Permisos", "Planes", "Métodos de pago", "Notificaciones", "Configuración"].forEach(
+    ["Inicio", "Usuarios", "Establecimientos", "Empleados", "Chat con restaurantes", "Roles", "Permisos", "Planes", "Métodos de pago", "Notificaciones", "Configuración"].forEach(
       (label) => expect(sidebar.getByRole("link", { name: label })).toBeInTheDocument()
     );
     expect(sidebar.getByRole("link", { name: "Usuarios" })).toHaveAttribute("aria-current", "page");
     expect(sidebar.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
     expect(sidebar.getByRole("link", { name: "Roles" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("el chat muestra cuántas conversaciones tienen mensajes sin leer, y sin ninguna no dibuja el contador", () => {
+    chat.unread = 4;
+    const { unmount } = renderShell();
+    const link = desktopSidebar().getByRole("link", { name: /Chat con restaurantes/ });
+    expect(link).toHaveAttribute("href", "/dashboard/chat");
+    expect(link).toHaveTextContent("4");
+    expect(link).toHaveTextContent("4 conversaciones sin leer");
+    unmount();
+
+    chat.unread = 0;
+    renderShell();
+    expect(desktopSidebar().getByRole("link", { name: "Chat con restaurantes" })).not.toHaveTextContent(/\d/);
   });
 
   it("muestra al usuario con su rol y la campana de notificaciones en el pie", () => {

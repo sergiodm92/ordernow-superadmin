@@ -31,6 +31,7 @@ describe("NAV_SECTIONS", () => {
       "/dashboard/users",
       "/dashboard/establishments",
       "/dashboard/employees",
+      "/dashboard/chat",
       "/dashboard/roles",
       "/dashboard/permissions",
       "/dashboard/plans",
@@ -40,12 +41,19 @@ describe("NAV_SECTIONS", () => {
     ]);
   });
 
+  it("el chat va en 'Plataforma' y es el único item con contador en vivo", () => {
+    const platform = NAV_SECTIONS.find((section) => section.label === "Plataforma");
+    expect(platform?.items.map((item) => item.href)).toContain("/dashboard/chat");
+    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual(["/dashboard/chat"]);
+  });
+
   it("las etiquetas están en español", () => {
     expect(items.map((item) => item.label)).toEqual([
       "Inicio",
       "Usuarios",
       "Establecimientos",
       "Empleados",
+      "Chat con restaurantes",
       "Roles",
       "Permisos",
       "Planes",

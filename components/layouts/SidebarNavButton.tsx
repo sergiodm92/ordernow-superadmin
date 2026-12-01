@@ -6,7 +6,7 @@ import type { LucideIcon } from "lucide-react";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-interface SidebarNavButtonProps {
+export interface SidebarNavButtonProps {
   label: string;
   href: string;
   icon: LucideIcon;
@@ -15,10 +15,12 @@ interface SidebarNavButtonProps {
   onNavigate?: () => void;
   /** Counter badge (unread notifications...). Folded, it floats over the icon. */
   badge?: ReactNode;
+  /** What the badge says in words ("3 conversaciones sin leer"). Folded, the link's name is its aria-label, which hides the badge: this joins it. */
+  badgeLabel?: string;
 }
 
 /** One sidebar item. A real link (keyboard, middle click), and folded its name moves to a tooltip. */
-export function SidebarNavButton({ label, href, icon: Icon, isActive, onNavigate, badge }: SidebarNavButtonProps) {
+export function SidebarNavButton({ label, href, icon: Icon, isActive, onNavigate, badge, badgeLabel }: SidebarNavButtonProps) {
   const { isCollapsed } = useSidebar();
 
   const link = (
@@ -26,7 +28,7 @@ export function SidebarNavButton({ label, href, icon: Icon, isActive, onNavigate
       href={href}
       onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
-      aria-label={isCollapsed ? label : undefined}
+      aria-label={isCollapsed ? (badgeLabel ? `${label}, ${badgeLabel}` : label) : undefined}
       className={`group/nav relative flex items-center gap-3 rounded-xl text-[13px] font-medium
         transition-[color,background-color,box-shadow] duration-200 ease-out-custom
         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background
