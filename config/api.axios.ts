@@ -5,8 +5,12 @@ import { clearSession, redirectToLogin } from '@/modules/auth/utils/session';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
-    /** The caller shows its own error message: the interceptor must not toast this request's failures. */
-    skipErrorToast?: boolean;
+    /**
+     * The caller shows its own error message: the interceptor must not toast this request's failures.
+     * A function skips the toast only for the failures it returns true for (the caller words those and
+     * the interceptor still words the rest).
+     */
+    skipErrorToast?: boolean | ((error: AxiosError) => boolean);
   }
 }
 
@@ -111,8 +115,9 @@ const getResponseErrorMessage = (error: AxiosError): string =>
     ? SERVER_ERROR_MESSAGE
     : (getBackendErrorMessage(error) ?? 'Ocurrió un error inesperado. Intenta nuevamente.');
 
-const toastFailure = (error: AxiosError, skipErrorToast?: boolean) => {
-  if (skipErrorToast || axios.isCancel(error)) return;
+const toastFailure = (error: AxiosError, skipErrorToast?: boolean | ((error: AxiosError) => boolean)) => {
+  if (axios.isCancel(error)) return;
+  if (typeof skipErrorToast === 'function' ? skipErrorToast(error) : skipErrorToast) return;
   showErrorToast(error.response ? getResponseErrorMessage(error) : getNetworkErrorMessage(error));
 };
 

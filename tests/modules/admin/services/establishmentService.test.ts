@@ -11,12 +11,15 @@ const api = vi.hoisted(() => ({
 vi.mock("@/config/api.axios", () => ({ default: api }));
 
 import {
+  createEstablishmentService,
   getEstablishmentService,
   getEstablishmentsOverviewService,
   getEstablishmentsOverviewWithMembersService,
   getEstablishmentsService,
 } from "@/modules/admin/services/establishmentService";
 import { makeMember, makeOverview, makeOverviewWithMembers } from "../../../helpers/establishments";
+import { makeAxiosError, makeCodedAxiosError } from "../../../helpers/rbac";
+import type { CreateEstablishmentDto } from "@/modules/admin/types/establishment";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -104,5 +107,39 @@ describe("getEstablishmentsService", () => {
 
     expect(await getEstablishmentsService()).toEqual([{ id: 7, name: "A" }]);
     expect(api.get).toHaveBeenCalledWith("/establishments");
+  });
+});
+
+describe("createEstablishmentService", () => {
+  const dto = { name: "Sushi Kaze", userOwnerId: "owner-1" } as CreateEstablishmentDto;
+
+  it("pide POST /establishments con el cuerpo tal cual y convierte el id (bigint) a número", async () => {
+    api.post.mockResolvedValue({ data: { data: { id: "9", name: "Sushi Kaze" } } });
+
+    const result = await createEstablishmentService(dto);
+
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith("/establishments", dto, { skipErrorToast: expect.any(Function) });
+    expect(result).toMatchObject({ id: 9, name: "Sushi Kaze" });
+  });
+
+  // The 409 of the owner limit is worded inline by the dialog: only that failure skips the interceptor's toast.
+  it("le pide al interceptor que no avise solo del 409 ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN", async () => {
+    api.post.mockResolvedValue({ data: { data: { id: "9" } } });
+    await createEstablishmentService(dto);
+    const { skipErrorToast } = api.post.mock.calls[0][2];
+
+    expect(skipErrorToast(makeCodedAxiosError(409, "ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN", "limit", { ownedEstablishments: 1 }))).toBe(true);
+    expect(skipErrorToast(makeCodedAxiosError(409, "ESTABLISHMENT_HAS_HISTORY", "history"))).toBe(false);
+    expect(skipErrorToast(makeAxiosError(400, "Establishment with this name already exists"))).toBe(false);
+    expect(skipErrorToast(makeAxiosError(403, "Forbidden"))).toBe(false);
+    expect(skipErrorToast(new Error("Network Error"))).toBe(false);
+  });
+
+  it("deja pasar el error de la petición", async () => {
+    const refusal = makeCodedAxiosError(409, "ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN", "limit", { ownedEstablishments: 1 });
+    api.post.mockRejectedValue(refusal);
+
+    await expect(createEstablishmentService(dto)).rejects.toBe(refusal);
   });
 });

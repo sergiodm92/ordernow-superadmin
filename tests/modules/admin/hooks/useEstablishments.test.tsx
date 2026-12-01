@@ -22,6 +22,7 @@ import { useEstablishmentsOverview } from "@/modules/admin/hooks/useEstablishmen
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
 import type { CreateEstablishmentDto, IEstablishment } from "@/modules/admin/types/establishment";
 import { makeOverview } from "../../../helpers/establishments";
+import { makeCodedAxiosError } from "../../../helpers/rbac";
 
 const wrapper = ({ children }: { children: ReactNode }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -101,6 +102,38 @@ describe("useEstablishments: refresco de las listas", () => {
     });
 
     expect(deleted).toBe(false);
+    expect(services.getEstablishmentsOverviewService).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useEstablishments: crear", () => {
+  const data = { name: "Sushi Kaze", userOwnerId: "owner-1" } as CreateEstablishmentDto;
+
+  it("manda al servicio el cuerpo tal cual, lo guarda en el store y avisa una vez", async () => {
+    const { result } = renderAll();
+    await waitFor(() => expect(result.current.overview.isSuccess).toBe(true));
+
+    await act(() => result.current.mutations.createEstablishment(data));
+
+    expect(services.createEstablishmentService).toHaveBeenCalledWith(data);
+    expect(useEstablishmentsStore.getState().establishments).toEqual([saved]);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith("Establecimiento creado");
+  });
+
+  // The dialog words this failure inline under the owner (and the service keeps the interceptor quiet):
+  // the hook must neither toast it nor treat the establishment as created.
+  it("el 409 del límite por dueño rechaza con el mismo error, sin avisar, sin guardar y sin refrescar nada", async () => {
+    const refusal = makeCodedAxiosError(409, "ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN", "limit", { ownedEstablishments: 1 });
+    services.createEstablishmentService.mockRejectedValue(refusal);
+    const { result } = renderAll();
+    await waitFor(() => expect(result.current.overview.isSuccess).toBe(true));
+
+    await expect(act(() => result.current.mutations.createEstablishment(data))).rejects.toBe(refusal);
+
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(useEstablishmentsStore.getState().establishments).toEqual([]);
     expect(services.getEstablishmentsOverviewService).toHaveBeenCalledTimes(1);
   });
 });

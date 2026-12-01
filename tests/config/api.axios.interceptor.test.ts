@@ -278,6 +278,19 @@ describe("interceptor: toasts de error", () => {
 
     expect(toast.error).not.toHaveBeenCalled();
   });
+
+  // The create-establishment call words only its own 409 inline: it passes a predicate instead of `true`.
+  it("skipErrorToast como función calla solo los fallos para los que devuelve true y avisa de los demás", async () => {
+    const onlyConflicts = (error: AxiosError) => error.response?.status === 409;
+    api.defaults.adapter = vi.fn(async (config) => respond(config, 409, { message: "Conflict" }));
+    await expect(api.post("/establishments", {}, { skipErrorToast: onlyConflicts })).rejects.toMatchObject({ response: { status: 409 } });
+    expect(toast.error).not.toHaveBeenCalled();
+
+    api.defaults.adapter = vi.fn(async (config) => respond(config, 400, { message: "Establishment with this name already exists" }));
+    await expect(api.post("/establishments", {}, { skipErrorToast: onlyConflicts })).rejects.toMatchObject({ response: { status: 400 } });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith("Establishment with this name already exists", expect.anything());
+  });
 });
 
 describe("interceptor: varias pestañas comparten la sesión", () => {

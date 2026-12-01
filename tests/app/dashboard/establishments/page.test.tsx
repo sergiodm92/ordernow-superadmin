@@ -18,6 +18,13 @@ const service = vi.hoisted(() => ({
 }));
 vi.mock("@/modules/admin/services/establishmentService", () => service);
 
+// The owner picker of the create dialog searches users
+const users = vi.hoisted(() => ({ getUsersPageService: vi.fn() }));
+vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/services/userService")>()),
+  ...users,
+}));
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -25,6 +32,8 @@ import EstablishmentsPage from "@/app/(dashboard)/dashboard/establishments/page"
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
 import type { EstablishmentOverview, IEstablishment } from "@/modules/admin/types/establishment";
 import { makeOverview, makeOverviewOwner } from "../../../helpers/establishments";
+import { makeCodedAxiosError } from "../../../helpers/rbac";
+import { makeAdminUser } from "../../../helpers/users";
 
 const juan = makeOverviewOwner({ id: "owner-juan", firstName: "Juan", lastName: "Pérez", email: "juan@laparrilla.com" });
 const maria = makeOverviewOwner({ id: "owner-maria", firstName: "María", lastName: "Gómez", email: "maria@cafecentral.com" });
@@ -624,5 +633,105 @@ describe("EstablishmentsPage: eliminar", () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No tiene permiso para eliminar este establecimiento"));
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EstablishmentsPage: crear un establecimiento para un dueño", () => {
+  // Juan (ROLE_ADMIN) already owns three in the overview. makeAdminUser is a ROLE_ADMIN.
+  const juanUser = makeAdminUser({ id: "owner-juan", firstName: "Juan", lastName: "Pérez", email: "juan@laparrilla.com" });
+  const JUAN = "Juan Pérez (juan@laparrilla.com)";
+  const created = { id: 99, name: "Nuevo Local" } as IEstablishment;
+
+  const field = (placeholder: string) => screen.getByPlaceholderText(placeholder);
+
+  const openAndFill = async (ui: ReturnType<typeof userEvent.setup>) => {
+    await screen.findByText("Juan Pérez");
+    await ui.click(screen.getByRole("button", { name: "Nuevo establecimiento" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox"));
+    await ui.click(await screen.findByText(JUAN));
+    await ui.type(field("Nombre del establecimiento"), "Nuevo Local");
+    await ui.type(field("País"), "Argentina");
+    await ui.type(field("Estado"), "Buenos Aires");
+    await ui.type(field("Ciudad"), "La Plata");
+    await ui.type(field("Dirección"), "Calle 7 1234");
+    await ui.type(field("Teléfono"), "221 456 7890");
+    await ui.type(field("Email"), "nuevo@local.com");
+    return dialog;
+  };
+
+  beforeEach(() => {
+    users.getUsersPageService.mockResolvedValue({ data: [juanUser], total: 1, page: 1, size: 20 });
+  });
+
+  it("si el dueño ya tiene los establecimientos que su rol permite avisa debajo del propietario y deja el diálogo abierto", async () => {
+    service.createEstablishmentService.mockRejectedValue(
+      makeCodedAxiosError(409, "ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN", "limit", { ownedEstablishments: 3 })
+    );
+    const ui = renderPage();
+    const dialog = await openAndFill(ui);
+
+    // Before submitting, the overview already tells the admin that Juan owns three
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Este dueño ya tiene 3 establecimientos y su rol es Administrador");
+
+    const overviewCallsBeforeSubmit = service.getEstablishmentsOverviewService.mock.calls.length;
+    await ui.click(within(dialog).getByRole("button", { name: "Crear" }));
+
+    await waitFor(() => expect(service.createEstablishmentService).toHaveBeenCalledTimes(1));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Este dueño ya tiene 3 establecimientos y su rol es Administrador");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(field("Nombre del establecimiento")).toHaveValue("Nuevo Local");
+    // One message: the inline one. The hook did not toast and a refused create refreshed nothing.
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(service.getEstablishmentsOverviewService).toHaveBeenCalledTimes(overviewCallsBeforeSubmit);
+  });
+
+  it("crear con éxito manda el cuerpo con el propietario, avisa, vuelve a pedir el resumen y cierra el diálogo", async () => {
+    service.createEstablishmentService.mockResolvedValue(created);
+    overviewRows = [];
+    const ui = renderPage();
+    await screen.findByText("Sin establecimientos");
+    await ui.click(screen.getAllByRole("button", { name: "Nuevo establecimiento" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox"));
+    await ui.click(await screen.findByText(JUAN));
+    await ui.type(field("Nombre del establecimiento"), "Nuevo Local");
+    await ui.type(field("País"), "Argentina");
+    await ui.type(field("Estado"), "Buenos Aires");
+    await ui.type(field("Ciudad"), "La Plata");
+    await ui.type(field("Dirección"), "Calle 7 1234");
+    await ui.type(field("Teléfono"), "221 456 7890");
+    await ui.type(field("Email"), "nuevo@local.com");
+
+    const overviewCallsBeforeSubmit = service.getEstablishmentsOverviewService.mock.calls.length;
+    await ui.click(within(dialog).getByRole("button", { name: "Crear" }));
+
+    await waitFor(() => expect(service.createEstablishmentService).toHaveBeenCalledTimes(1));
+    expect(service.createEstablishmentService.mock.calls[0][0]).toMatchObject({
+      name: "Nuevo Local",
+      phone: "2214567890",
+      userOwnerId: "owner-juan",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith("Establecimiento creado");
+    expect(screen.queryByText(/Este dueño ya tiene/)).not.toBeInTheDocument();
+    await waitFor(() => expect(service.getEstablishmentsOverviewService).toHaveBeenCalledTimes(overviewCallsBeforeSubmit + 1));
+  });
+
+  it("otro error al crear no muestra el aviso del límite y deja el diálogo abierto para reintentar", async () => {
+    service.createEstablishmentService.mockRejectedValue(
+      makeCodedAxiosError(400, "VALIDATION_ERROR", "Establishment with this name already exists")
+    );
+    const ui = renderPage();
+    const dialog = await openAndFill(ui);
+
+    await ui.click(within(dialog).getByRole("button", { name: "Crear" }));
+
+    await waitFor(() => expect(service.createEstablishmentService).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Crear" })).toBeEnabled());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(field("Nombre del establecimiento")).toHaveValue("Nuevo Local");
   });
 });

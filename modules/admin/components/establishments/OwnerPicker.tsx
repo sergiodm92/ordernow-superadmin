@@ -21,7 +21,8 @@ const userLabel = (user: Pick<AdminUser, "firstName" | "lastName" | "email">) =>
 interface OwnerPickerProps extends Omit<React.ComponentPropsWithoutRef<typeof Button>, "value" | "onChange"> {
   /** Id of the chosen user, "" when none. */
   value: string;
-  onChange: (userId: string) => void;
+  /** `owner` is the user just picked, so the caller can look at its roles without fetching it again. */
+  onChange: (userId: string, owner: AdminUser) => void;
 }
 
 /**
@@ -113,7 +114,7 @@ export const OwnerPicker = ({ value, onChange, disabled, className, ...buttonPro
                       value={user.id}
                       onSelect={() => {
                         setPicked(user);
-                        onChange(user.id);
+                        onChange(user.id, user);
                         handleOpenChange(false);
                       }}
                     >

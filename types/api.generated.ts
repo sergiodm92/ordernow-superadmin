@@ -556,7 +556,7 @@ export interface paths {
         get?: never;
         /**
          * Change the role of an owner
-         * @description Moves an owner account between `ROLE_ADMIN` (runs its establishment) and `ROLE_MULTI_ADMIN` (owns and runs several, and gets the multi-establishment dashboard, `/dashboard/multi-admin/*`). `role` REPLACES the roles of the account in one transaction: it ends up with that role alone. Rules, in the order they are checked: (1) only `ROLE_SUPER_ADMIN` may call it: an owner, a `ROLE_MULTI_ADMIN` or staff is refused with 403 before the body is read, and an anonymous call is 401. (2) `role` is `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` and nothing else, and it is the only property of the body: `ROLE_SUPER_ADMIN` can never be granted here, nor any other role (400). (3) The user must exist (404). (4) Nobody changes their own role (403). (5) Only an owner account can be changed: one whose roles are exactly `ROLE_ADMIN` or exactly `ROLE_MULTI_ADMIN`. A super admin, a staff account (use PUT /users/{id}/staff), a plain `ROLE_USER`, an account with a custom role and an account with several roles are refused with 400. (6) Asking for the role the account already has is a no-op: 200, nothing is written. (7) A `ROLE_MULTI_ADMIN` that owns more than one establishment cannot become `ROLE_ADMIN` (409 `OWNER_HAS_SEVERAL_ESTABLISHMENTS`, with the number in `context.ownedEstablishments`): ownership cannot be transferred, so the extra establishments have to be deleted first. Becoming `ROLE_MULTI_ADMIN` is always allowed. The account's sessions and tokens are left alone: tokens carry no role, and permissions are read from the database on every request, so the new role applies to the account's next request. A client that cached the role at login shows the old one until the account signs in again or refreshes its token. The answer is the account with its new roles and the number of establishments it owns (`ownedEstablishments`).
+         * @description Moves an owner account between `ROLE_ADMIN` (runs ONE establishment: `POST /establishments` refuses a second one with 409 `ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN`) and `ROLE_MULTI_ADMIN` (owns and runs several, and gets the multi-establishment dashboard, `/dashboard/multi-admin/*`). `role` REPLACES the roles of the account in one transaction: it ends up with that role alone. Rules, in the order they are checked: (1) only `ROLE_SUPER_ADMIN` may call it: an owner, a `ROLE_MULTI_ADMIN` or staff is refused with 403 before the body is read, and an anonymous call is 401. (2) `role` is `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` and nothing else, and it is the only property of the body: `ROLE_SUPER_ADMIN` can never be granted here, nor any other role (400). (3) The user must exist (404). (4) Nobody changes their own role (403). (5) Only an owner account can be changed: one whose roles are exactly `ROLE_ADMIN` or exactly `ROLE_MULTI_ADMIN`. A super admin, a staff account (use PUT /users/{id}/staff), a plain `ROLE_USER`, an account with a custom role and an account with several roles are refused with 400. (6) Asking for the role the account already has is a no-op: 200, nothing is written. (7) A `ROLE_MULTI_ADMIN` that owns more than one establishment cannot become `ROLE_ADMIN` (409 `OWNER_HAS_SEVERAL_ESTABLISHMENTS`, with the number in `context.ownedEstablishments`): a `ROLE_ADMIN` owner may own only one establishment, and ownership cannot be transferred, so the extra establishments have to be deleted first. The count is checked again, under a lock, when the role is written, so an establishment created while the request runs is not missed. Becoming `ROLE_MULTI_ADMIN` is always allowed, and it is what lets the owner create a second establishment. The account's sessions and tokens are left alone: tokens carry no role, and permissions are read from the database on every request, so the new role applies to the account's next request. A client that cached the role at login shows the old one until the account signs in again or refreshes its token. The answer is the account with its new roles and the number of establishments it owns (`ownedEstablishments`).
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -1061,7 +1061,7 @@ export interface paths {
         put?: never;
         /**
          * Create establishment
-         * @description Creates an establishment owned by `userOwnerId`; omitted optional fields take the default stated on the property, or `null`. `userOwnerId` must be the caller's own id; only `ROLE_SUPER_ADMIN` may create an establishment for another user. There is no plan limit on the number of establishments.
+         * @description Creates an establishment owned by `userOwnerId`; omitted optional fields take the default stated on the property, or `null`. `userOwnerId` must be the caller's own id; only `ROLE_SUPER_ADMIN` may create an establishment for another user. There is no plan limit on the number of establishments, but the owner role limits it: an owner (the account `userOwnerId`, not the caller) may have more than one establishment only if it holds `ROLE_MULTI_ADMIN` or `ROLE_SUPER_ADMIN`. Any other owner (`ROLE_ADMIN`, `ROLE_USER`, a custom role) may own one, and the second is refused with 409 `ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN`. A super admin lifts the limit with `PUT /users/{id}/admin-role`. Establishments that already exist are never touched: an owner that is `ROLE_ADMIN` with several keeps them and cannot create another.
          *
          *     After the establishment is saved, its default settings, default ticket types and default category and menu are created in the background: the response doesn't wait for them, and a failure there doesn't undo the creation.
          *
@@ -23446,6 +23446,15 @@ export interface operations {
             };
             /** @description User `userOwnerId` not found (only `ROLE_SUPER_ADMIN` callers get here) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN`: the owner (`userOwnerId`) does not hold `ROLE_MULTI_ADMIN` or `ROLE_SUPER_ADMIN` and already owns an establishment. `context.ownedEstablishments` is how many it owns. Checked after the name and the owner are looked up, and before anything is saved; to proceed, a super admin makes the owner `ROLE_MULTI_ADMIN` with `PUT /users/{id}/admin-role` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

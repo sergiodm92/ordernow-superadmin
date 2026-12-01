@@ -7,6 +7,7 @@ import {
   IEstablishment,
   UpdateEstablishmentDto,
 } from "../types/establishment";
+import { isEstablishmentLimitError } from "../utils/establishmentOwnerLimit";
 
 // Establishment.id is a Postgres bigint, which the backend serializes as a string.
 const toEstablishment = (raw: IEstablishment): IEstablishment => ({
@@ -50,8 +51,13 @@ export const getEstablishmentsOverviewWithMembersService = async (): Promise<Est
   return response.data.data.map((establishment) => ({ ...establishment, members: establishment.members ?? [] }));
 };
 
+// The 409 ESTABLISHMENT_LIMIT_REQUIRES_MULTI_ADMIN (the owner is a ROLE_ADMIN that already has one) is
+// explained inline by the create dialog, so the interceptor does not toast it too. Every other failure
+// keeps the interceptor's toast.
 export const createEstablishmentService = async (data: CreateEstablishmentDto): Promise<IEstablishment> => {
-  const response = await api.post<{ data: ApiData<"/api/v1/establishments", "post"> }>("/establishments", data);
+  const response = await api.post<{ data: ApiData<"/api/v1/establishments", "post"> }>("/establishments", data, {
+    skipErrorToast: isEstablishmentLimitError,
+  });
   return toEstablishment(response.data.data);
 };
 

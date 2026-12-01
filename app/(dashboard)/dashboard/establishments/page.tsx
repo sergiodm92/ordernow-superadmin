@@ -76,20 +76,18 @@ export default function EstablishmentsPage() {
     }
   };
 
+  // A failure rejects: the dialog stays open for a retry. The axios interceptor already toasted the
+  // backend's reason, except for the owner-limit 409, which the dialog explains inline under the owner.
   const handleSubmit = async (data: Parameters<typeof createEstablishment>[0]) => {
-    try {
-      if (mode === "create") {
-        await createEstablishment(data);
-      } else if (selectedEstablishment) {
-        // UpdateEstablishmentDto doesn't accept userOwnerId — the backend's
-        // whitelist validation 400s if it's present, so strip it here.
-        const { userOwnerId: _userOwnerId, ...updateData } = data;
-        await updateEstablishment(selectedEstablishment.id, updateData);
-      }
-      setIsOpen(false);
-    } catch {
-      // The dialog stays open for a retry; the axios interceptor already toasted the backend's reason.
+    if (mode === "create") {
+      await createEstablishment(data);
+    } else if (selectedEstablishment) {
+      // UpdateEstablishmentDto doesn't accept userOwnerId — the backend's
+      // whitelist validation 400s if it's present, so strip it here.
+      const { userOwnerId: _userOwnerId, ...updateData } = data;
+      await updateEstablishment(selectedEstablishment.id, updateData);
     }
+    setIsOpen(false);
   };
 
   const handleConfirmDelete = async () => {
