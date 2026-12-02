@@ -33,6 +33,8 @@ interface FormDialogProps {
   /** The form fields. */
   children: ReactNode;
   className?: string;
+  /** Extra classes for the footer with the buttons (e.g. to pin it to the bottom of a long form on phones). */
+  footerClassName?: string;
 }
 
 /** A dialog around a form: header, the fields, and a footer with Cancelar / submit. Width `sm:max-w-lg`. */
@@ -50,6 +52,7 @@ export const FormDialog = ({
   trigger,
   children,
   className,
+  footerClassName,
 }: FormDialogProps) => (
   <Dialog open={open} onOpenChange={(next) => !isSubmitting && onOpenChange(next)}>
     {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
@@ -64,7 +67,7 @@ export const FormDialog = ({
       </DialogHeader>
       <form noValidate={noValidate} onSubmit={onSubmit} className="space-y-4">
         {children}
-        <DialogFooter>
+        <DialogFooter className={footerClassName}>
           <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => onOpenChange(false)}>
             {cancelLabel}
           </Button>

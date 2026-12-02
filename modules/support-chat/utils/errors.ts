@@ -39,3 +39,18 @@ export const supportChatErrorMessage = (error: unknown, fallback: string): strin
   if (status >= 500) return SERVER_ERROR;
   return getApiErrorMessage(error, fallback);
 };
+
+/**
+ * The message the API gave for one field of a 400 (`details: [{ field, message }]`), or null when the failure
+ * is not a 400 or does not name that field. The notice's own refusals (too long, too many lines, empty while
+ * turned on) arrive this way in Spanish, so they are shown as they come, next to the field.
+ */
+export const getFieldError = (error: unknown, field: string): string | null => {
+  if (!isAxiosError(error) || error.response?.status !== 400) return null;
+  const details: unknown = error.response.data?.details;
+  if (!Array.isArray(details)) return null;
+  for (const item of details) {
+    if (item && typeof item === "object" && item.field === field && typeof item.message === "string" && item.message) return item.message;
+  }
+  return null;
+};

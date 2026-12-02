@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { getApiErrorStatus } from "@/modules/admin/utils/apiError";
-import { getAdminInbox, getAdminThread, getAdminUnread } from "../services/supportChatService";
+import { getAdminInbox, getAdminThread, getAdminUnread, getSupportNotice } from "../services/supportChatService";
 import type { SupportAdminThread, SupportInboxItem, SupportInboxPage, SupportInboxTab, SupportMessage } from "../types/supportChat";
 import { POLL_MS, pollInterval, supportChatKeys } from "./queryKeys";
 import { useSupportRealtime } from "./useSupportRealtime";
@@ -143,3 +143,9 @@ export const useAdminThread = (establishmentId: number) => {
     loadOlder,
   };
 };
+
+/**
+ * The notice the restaurants see pinned over their chat. Nothing polls it: it changes only when a super admin
+ * saves it, and the dialog that edits it asks again each time it opens.
+ */
+export const useSupportNotice = () => useQuery({ queryKey: supportChatKeys.notice, queryFn: getSupportNotice });

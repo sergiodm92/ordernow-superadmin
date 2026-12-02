@@ -7,6 +7,11 @@ export type SupportInboxItem = Schemas["SupportInboxItemDto"];
 export type SupportInboxTab = Schemas["SupportInboxTab"];
 export type SupportReadResult = Schemas["SupportReadResultDto"];
 
+/** GET and PUT /support-chat/admin/notice: the card every restaurant sees pinned over its chat, as stored. */
+export type SupportNotice = Schemas["SupportNoticeDto"];
+/** PUT body: both keys are required and nothing else is accepted. */
+export type SupportNoticePayload = Schemas["UpdateSupportNoticeDto"];
+
 /** GET /support-chat/admin/inbox: a 0-based page of 30 (`number`, `totalPages`, `content`). */
 export type SupportInboxPage = ApiData<"/api/v1/support-chat/admin/inbox", "get">;
 

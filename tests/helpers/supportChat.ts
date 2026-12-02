@@ -3,6 +3,7 @@ import type {
   SupportInboxItem,
   SupportInboxPage,
   SupportMessage,
+  SupportNotice,
 } from "@/modules/support-chat/types/supportChat";
 
 /** A message as the platform's thread returns it (SupportMessageDto), written by hand. */
@@ -69,3 +70,12 @@ export const makeInboxPage = (
   content: SupportInboxItem[],
   { number = 0, totalPages = 1, totalElements = content.length, size = 30 } = {}
 ): SupportInboxPage => ({ content, number, totalPages, totalElements, size });
+
+/** The notice as GET /support-chat/admin/notice answers it. */
+export const makeNotice = (overrides: Partial<SupportNotice> = {}): SupportNotice => ({
+  text: "Atendemos de lunes a viernes de 9 a 18 h.",
+  enabled: true,
+  updatedAt: "2026-12-01T15:30:00.000Z",
+  updatedBy: { id: "admin-1", name: "Ana Root" },
+  ...overrides,
+});

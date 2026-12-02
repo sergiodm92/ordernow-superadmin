@@ -1,6 +1,14 @@
 import api from "@/config/api.axios";
 import type { ApiData } from "@/types/api";
-import type { SupportAdminThread, SupportInboxPage, SupportInboxTab, SupportMessage, SupportReadResult } from "../types/supportChat";
+import type {
+  SupportAdminThread,
+  SupportInboxPage,
+  SupportInboxTab,
+  SupportMessage,
+  SupportNotice,
+  SupportNoticePayload,
+  SupportReadResult,
+} from "../types/supportChat";
 
 // Every call words its own failures in Spanish (the screens show them where the admin is looking),
 // so the interceptor's toast is skipped: the polls would otherwise stack one toast per failed tick.
@@ -72,5 +80,17 @@ export const editSupportMessage = async (messageId: number, body: string): Promi
 /** DELETE: deletes a message the caller wrote (soft: it stays as a placeholder). Answers it as it is now. */
 export const deleteSupportMessage = async (messageId: number): Promise<SupportMessage> => {
   const response = await api.delete<{ data: SupportMessage }>(`/support-chat/messages/${messageId}`, { skipErrorToast: true });
+  return response.data.data;
+};
+
+/** GET /support-chat/admin/notice: the notice as stored. A turned-off one still answers its text. */
+export const getSupportNotice = async (): Promise<SupportNotice> => {
+  const response = await api.get<{ data: SupportNotice }>("/support-chat/admin/notice", { skipErrorToast: true });
+  return response.data.data;
+};
+
+/** PUT: replaces the notice whole (`{ text, enabled }`, nothing else) and answers it as saved. */
+export const updateSupportNotice = async (payload: SupportNoticePayload): Promise<SupportNotice> => {
+  const response = await api.put<{ data: SupportNotice }>("/support-chat/admin/notice", payload, { skipErrorToast: true });
   return response.data.data;
 };

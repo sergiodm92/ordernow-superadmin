@@ -6988,8 +6988,8 @@ export interface paths {
         get: operations["SupportChatController_list"];
         put?: never;
         /**
-         * Write to OrderNow (owner)
-         * @description Sends a message of 1 to 4000 characters (counted as a person counts them, so an emoji is one; trimmed, line breaks as `\n`, control characters dropped; plain text, never HTML) and answers it. The first message of either side creates the conversation. Sending does NOT mark anything as read: the client calls `POST .../read` for that. The platform is told with a `SUPPORT_MESSAGE` event on `/topic/support/{establishmentId}` and `/topic/support-admin`, which carries no text. Attachments will arrive on this same route as a multipart request.
+         * Write to OrderNow, with or without files (owner)
+         * @description Two ways, one route. **JSON** `{ body }`: sends a text message of 1 to 4000 characters (counted as a person counts them, so an emoji is one; trimmed, line breaks as `\n`, control characters dropped; plain text, never HTML) and answers it. **`multipart/form-data`** with the text field `body` and up to 6 files in the field `files`: every file becomes its OWN message, in order, and the text is the caption of the FIRST one only (a send of only files needs no text); answers `{ messages }`. A file is a photo (JPEG, PNG, WebP, GIF), a video (MP4, MOV, WebM) or an audio (MP3, M4A, AAC, Ogg, WebM, WAV, which includes the voice notes of a browser), decided from its CONTENT, never from its name or the type the client declares: PDFs, documents, SVG, HTML and anything else are refused (400, `«x» no se puede enviar: solo fotos (JPG, PNG, WebP, GIF), videos (MP4, MOV, WebM) y audios.`). They are stored as they are received, not re-encoded. ONE size limit for all of them, `maxUploadMb` of the thread (`SUPPORT_CHAT_MAX_UPLOAD_MB`, 5 MB by default): no file may weigh more, and the files of a send may not weigh more together (413). A send is all or nothing: if any file is refused or anything fails, nothing is saved and nothing is left in the bucket. It counts once against the 20 sends and edits per minute of the user. Without a private bucket (`attachmentsEnabled: false`), files are a 503 and text keeps working. The first message of either side creates the conversation. Sending does NOT mark anything as read: the client calls `POST .../read` for that. The platform is told with one `SUPPORT_MESSAGE` event per message on `/topic/support/{establishmentId}` and `/topic/support-admin`, which carries no text. To show a file, use the signed `attachment.url` of the message.
          */
         post: operations["SupportChatController_send"];
         delete?: never;
@@ -7098,8 +7098,8 @@ export interface paths {
         get: operations["SupportChatAdminController_list"];
         put?: never;
         /**
-         * Write to a restaurant (super admin)
-         * @description Sends a message of 1 to 4000 characters as the platform (the restaurant sees it as coming from "OrderNow", never the name of the super admin who wrote it) and answers it. The platform may write first: the message creates the conversation. Sending does NOT mark anything as read.
+         * Write to a restaurant, with or without files (super admin)
+         * @description The same two ways as the restaurant side, as the platform (the restaurant sees it as coming from "OrderNow", never the name of the super admin who wrote it). **JSON** `{ body }` sends a text message of 1 to 4000 characters and answers it. **`multipart/form-data`** with the text field `body` and up to 6 files in the field `files` sends one message per file, the text as the caption of the first, and answers `{ messages }`; files are photos, videos and audios, decided from their content, up to `maxUploadMb` MB each and together (`SUPPORT_CHAT_MAX_UPLOAD_MB`, 5 MB by default), all or nothing. The platform may write first: the message creates the conversation. Sending does NOT mark anything as read. See the restaurant route for the full contract.
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7132,6 +7132,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support-chat/admin/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the notice of the support chat (super admin)
+         * @description The notice every restaurant owner sees pinned at the top of their chat with OrderNow, as it is stored: `text`, whether it is `enabled`, when it was last saved (`updatedAt`) and who saved it (`updatedBy`, `null` for the default text nobody has edited and once that account is deleted). A turned-off notice still answers its text. Until a super admin writes their own, it is the default: "Respondemos en nuestro horario de atención. Contanos con el mayor detalle posible qué te pasa y lo resolvemos más rápido."
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SupportNoticeController_get"];
+        /**
+         * Edit the notice of the support chat (super admin)
+         * @description Replaces the notice whole: `{ text, enabled }`, both required. `text` is PLAIN text, never HTML or Markdown (shown as text): trimmed, line breaks as `\n`, control characters and the invisible Unicode bidirectional controls dropped, at most **1000 characters counted as a person counts them** (an emoji is one) and at most **12 line breaks**. While `enabled` is true the text cannot be empty once cleaned; a notice turned off may keep any text, empty included, and the restaurants do not get it. Answers the notice as saved, with `updatedBy` set to the caller and `updatedAt` to now. Restaurants see the change the next time they read their thread (`GET /support-chat/establishments/:establishmentId/messages`, field `notice`): no event is announced. The text is never logged, only who saved it.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["SupportNoticeController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support-chat/messages/{messageId}": {
         parameters: {
             query?: never;
@@ -7154,6 +7182,26 @@ export interface paths {
          * @description Replaces the text, within the edit window (`SUPPORT_CHAT_EDIT_WINDOW_MINUTES`, 15 minutes by default, 0 is no limit) counted from when the message was written. The same text is a no-op: it is not marked as edited and nothing is announced. A message that is only text cannot become empty: delete it instead (400). A deleted message cannot be edited (409). No history is kept. Shares the rate limit of sending (20 per minute per user). The other side is told with a `SUPPORT_MESSAGE_EDITED` event, which carries no text.
          */
         patch: operations["SupportMessagesController_edit"];
+        trace?: never;
+    };
+    "/api/v1/support-chat/attachments/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A file of the support chat
+         * @description Public: no `Authorization` header (an `<img>`, `<video>` or `<audio>` cannot send it). The `t` token of the URL the message came with (`attachment.url`) is the credential: it is made for ONE person and ONE message and stops working after 10 to 20 minutes. On every request the person it names is checked again: they must still exist and be enabled, and be the owner of that conversation's establishment or a super admin; a message of another tenant is a 404, the same as one that does not exist. A wrong, forged, expired or malformed token (or one of an account that is gone) is a 401 that says nothing more.\n\nThe answer is the file itself, not wrapped in the JSON envelope: `Content-Type` is what the content was detected to be, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Referrer-Policy: no-referrer`, `Cache-Control: private, max-age=300` and an `ETag` (`If-None-Match` gets a 304). It is shown inline unless `?download=1`, which makes it a download (`Content-Disposition: attachment` with the file name, in ASCII and in UTF-8). `Accept-Ranges: bytes`: a `Range` header (`bytes=0-1023`, `bytes=1024-`, `bytes=-500`) is answered with a 206 and just those bytes, read from the store as they are sent, so a video can be seeked; one past the end is a 416 with `Content-Range: bytes *\/size`; `If-Range` with another ETag gets the whole file. A deleted message or a file that is gone is a 404. `HEAD` answers the same headers with no body.
+         */
+        get: operations["SupportAttachmentsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/init": {
@@ -20029,6 +20077,38 @@ export interface components {
             /** @example Juan Pérez */
             name: string;
         };
+        /**
+         * @description What it is, decided from its content when it was sent (never from its name): a photo, a video or an audio. Render by this: `<img>`, `<video controls>` or `<audio controls>`
+         * @enum {string}
+         */
+        SupportAttachmentKind: "IMAGE" | "VIDEO" | "AUDIO";
+        SupportAttachmentDto: {
+            /**
+             * @description What it is, decided from its content when it was sent (never from its name): a photo, a video or an audio. Render by this: `<img>`, `<video controls>` or `<audio controls>`
+             * @example IMAGE
+             */
+            kind: components["schemas"]["SupportAttachmentKind"];
+            /**
+             * @description The name of the file as the sender called it, cleaned (no path, no control characters, at most 120 characters). Show it, and offer it when downloading
+             * @example Foto del local.jpg
+             */
+            name: string;
+            /**
+             * @description What the content is (`image/jpeg`, `video/mp4`, `audio/webm`...): the `Content-Type` the file is served with
+             * @example image/jpeg
+             */
+            mime: string;
+            /**
+             * @description Size in bytes
+             * @example 248113
+             */
+            size: number;
+            /**
+             * @description A SIGNED, SHORT-LIVED URL of the file, to use as the `src` of an `<img>`, `<video>` or `<audio>` or the `href` of a link (they cannot send the `Authorization` header): no header is needed to open it, the token in `?t=` is the credential. It is for the person who read the message (it names them) and for this message only, it stops working after 10 to 20 minutes, and it is the SAME string every time the thread is read within a 10-minute window, so refetching the thread does not reload the media. Complete (`https://...`) when the server knows its public address (`PUBLIC_API_URL`), otherwise a path on the API (`/api/v1/support-chat/attachments/120?t=...`): resolve it against the API origin. Read the thread again for a fresh URL once it expires. Add `&download=1` to get it as a download. Supports byte ranges, so a video can be seeked
+             * @example https://api.ordernow.com/api/v1/support-chat/attachments/120?t=3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b.1796084400.hQ3vV0aLr9...
+             */
+            url: string;
+        };
         SupportMessageDto: {
             /**
              * @description Increases with every message of every conversation: the order of the ids is the order of the thread, and the read pointers compare against it
@@ -20050,14 +20130,12 @@ export interface components {
              */
             mine: boolean;
             /**
-             * @description Plain text. Never HTML: show it as text. Null when the message was deleted (or, once attachments exist, when it is only an attachment)
+             * @description Plain text. Never HTML: show it as text. Null when the message was deleted, or when it is a file with no caption. For a file, it is the caption (only the first file of a send has one)
              * @example Hola, ¿en qué podemos ayudarte?
              */
             body: string | null;
-            /** @description The attachment of the message. Always null for now: attachments are not available yet */
-            attachment: {
-                [key: string]: unknown;
-            } | null;
+            /** @description The file of the message: a photo, a video or an audio. One file per message. Null for a text message and for a deleted one */
+            attachment: components["schemas"]["SupportAttachmentDto"] | null;
             /** @description What a broadcast adds to the message. Always null for now: broadcasts are not available yet */
             broadcast: {
                 [key: string]: unknown;
@@ -20085,6 +20163,19 @@ export interface components {
              */
             canDelete: boolean;
         };
+        SupportNoticeCardDto: {
+            /**
+             * @description The text of the notice: PLAIN text (render it as text, never as HTML or Markdown), at most 1000 characters and 12 line breaks, which are `
+             *     `
+             * @example Respondemos de lunes a viernes de 9 a 18 h. Contanos con el mayor detalle posible qué te pasa.
+             */
+            text: string;
+            /**
+             * Format: date-time
+             * @description When the super admin last saved the notice
+             */
+            updatedAt: string;
+        };
         SupportThreadDto: {
             /** @description The window, OLDEST first. Deleted messages are in it as placeholders */
             messages: components["schemas"]["SupportMessageDto"][];
@@ -20103,13 +20194,29 @@ export interface components {
              * @example 120
              */
             readUpTo: number;
+            /**
+             * @description Whether files can be sent: false when the server has no private bucket configured (`S3_PRIVATE_BUCKET`). The client hides the paperclip and the voice note button then; sending files anyway is a 503 `SUPPORT_CHAT_ATTACHMENTS_DISABLED`, and text keeps working. Files already in the thread are shown as long as the bucket is there
+             * @example true
+             */
+            attachmentsEnabled: boolean;
+            /**
+             * @description The size limit of the files, in megabytes (`SUPPORT_CHAT_MAX_UPLOAD_MB`, 5 by default): no file may weigh more, whatever it is, and all the files of one send together may not either. Check it on the client before sending (photos from a phone camera are often 3 to 8 MB and are stored as they come: compress them first)
+             * @example 5
+             */
+            maxUploadMb: number;
+            /** @description The card to pin at the top of the chat, edited by the super admin (`PUT /support-chat/admin/notice`). `null` when the notice is turned off or has no text: show no card. Read again with the thread, so a change shows on the next read; there is no event for it */
+            notice: components["schemas"]["SupportNoticeCardDto"] | null;
         };
         SendSupportMessageDto: {
             /**
-             * @description The text of the message: plain text (never read as HTML), 1 to 4000 characters once trimmed and stripped of control characters. Characters are counted as a person counts them (an emoji is one)
+             * @description The text of the message: plain text (never read as HTML), 1 to 4000 characters once trimmed and stripped of control characters. Characters are counted as a person counts them (an emoji is one). Required unless the request is multipart with files (then it is the caption of the first file)
              * @example Hola, ¿pueden ayudarme con la facturación?
              */
-            body: string;
+            body?: string;
+        };
+        SupportMessagesSentDto: {
+            /** @description The messages created, ONE PER FILE, in the order of the `files` parts. The text of the request is the caption of the first one only */
+            messages: components["schemas"]["SupportMessageDto"][];
         };
         MarkSupportReadDto: {
             /**
@@ -20165,11 +20272,6 @@ export interface components {
             /** @example +54 221 456 7890 */
             phone: string | null;
         };
-        /**
-         * @description Null while attachments are not available
-         * @enum {string}
-         */
-        SupportAttachmentKind: "IMAGE" | "VIDEO" | "AUDIO";
         SupportInboxLastMessageDto: {
             /** @example 120 */
             id: number;
@@ -20180,9 +20282,12 @@ export interface components {
              * @example Hola, ¿pueden ayudarme con la facturación?
              */
             preview: string | null;
-            /** @example false */
+            /**
+             * @description The last message carries a file (`attachmentKind` is not null)
+             * @example false
+             */
             hasAttachment: boolean;
-            /** @description Null while attachments are not available */
+            /** @description What the last message carries: `IMAGE`, `VIDEO` or `AUDIO`, null for text and for a deleted message. When `preview` is null and this is not, the last message is only a file: show "📷 Foto", "🎬 Video" or "🎤 Audio" */
             attachmentKind: (string & components["schemas"]["SupportAttachmentKind"]) | null;
             /** @example false */
             deleted: boolean;
@@ -20243,11 +20348,61 @@ export interface components {
              * @example 120
              */
             readUpTo: number;
+            /**
+             * @description Whether files can be sent: false when the server has no private bucket configured (`S3_PRIVATE_BUCKET`). The client hides the paperclip and the voice note button then; sending files anyway is a 503 `SUPPORT_CHAT_ATTACHMENTS_DISABLED`, and text keeps working. Files already in the thread are shown as long as the bucket is there
+             * @example true
+             */
+            attachmentsEnabled: boolean;
+            /**
+             * @description The size limit of the files, in megabytes (`SUPPORT_CHAT_MAX_UPLOAD_MB`, 5 by default): no file may weigh more, whatever it is, and all the files of one send together may not either. Check it on the client before sending (photos from a phone camera are often 3 to 8 MB and are stored as they come: compress them first)
+             * @example 5
+             */
+            maxUploadMb: number;
             establishment: components["schemas"]["SupportEstablishmentDto"];
             /** @description Null for an establishment with no owner account */
             owner: components["schemas"]["SupportOwnerDto"] | null;
             /** @description Of the owner */
             presence: components["schemas"]["SupportPresenceDto"];
+        };
+        SupportNoticeEditorDto: {
+            /**
+             * Format: uuid
+             * @description Id of the user account
+             */
+            id: string;
+            /** @example Ana Root */
+            name: string;
+        };
+        SupportNoticeDto: {
+            /**
+             * @description The text, PLAIN text (never HTML or Markdown), at most 1000 characters (an emoji is one) and 12 line breaks. Empty only while the notice is turned off or has never been written
+             * @example Respondemos de lunes a viernes de 9 a 18 h. Contanos con el mayor detalle posible qué te pasa.
+             */
+            text: string;
+            /**
+             * @description Whether the restaurants see it. A turned-off notice keeps its text, which they do not get
+             * @example true
+             */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description When it was last saved (when the row was created, for the default text nobody has edited)
+             */
+            updatedAt: string;
+            /** @description Who last saved it. Null for the default text nobody has edited, and once that account is deleted */
+            updatedBy: components["schemas"]["SupportNoticeEditorDto"] | null;
+        };
+        UpdateSupportNoticeDto: {
+            /**
+             * @description The text of the notice: plain text (never read as HTML or Markdown), at most 1000 characters once trimmed and stripped of control characters (counted as a person counts them: an emoji is one) and at most 12 line breaks. It may be empty only when `enabled` is false
+             * @example Respondemos de lunes a viernes de 9 a 18 h. Contanos con el mayor detalle posible qué te pasa.
+             */
+            text: string;
+            /**
+             * @description Whether the restaurants see the notice. Turning it off keeps the text, which can be turned on again later
+             * @example true
+             */
+            enabled: boolean;
         };
         EditSupportMessageDto: {
             /**
@@ -44018,13 +44173,25 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description EITHER JSON `{ "body": "..." }` (text only), OR `multipart/form-data` with the text field `body` (the caption of the first file, optional when there are files) and up to 6 files in the field `files` (photos, videos or audios, each at most `maxUploadMb` MB and all together at most `maxUploadMb` MB) */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SendSupportMessageDto"];
+                "application/json": components["schemas"]["SendSupportMessageDto"] | {
+                    /** @description The text: the caption of the FIRST file only. Optional when there are files; the same cleaning and limit as the JSON body */
+                    body?: string;
+                    /** @description Up to 6 files, each its own message. Their type is read from their content, never from the name or the declared type */
+                    files?: string[];
+                };
+                "multipart/form-data": components["schemas"]["SendSupportMessageDto"] | {
+                    /** @description The text: the caption of the FIRST file only. Optional when there are files; the same cleaning and limit as the JSON body */
+                    body?: string;
+                    /** @description Up to 6 files, each its own message. Their type is read from their content, never from the name or the declared type */
+                    files?: string[];
+                };
             };
         };
         responses: {
-            /** @description Message sent */
+            /** @description Message sent. A JSON request answers the message (`SupportMessageDto`); a multipart request answers `{ messages }`, one message per file in the order of the `files` parts (`SupportMessagesSentDto`) */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -44033,11 +44200,11 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["SupportMessageDto"];
+                        data: components["schemas"]["SupportMessageDto"] | components["schemas"]["SupportMessagesSentDto"];
                     };
                 };
             };
-            /** @description `establishmentId` is not a positive integer, or `body` is missing, empty once cleaned, longer than 4000 characters or not a string, or the body has another property */
+            /** @description `establishmentId` is not a positive integer, or `body` is not a string, is longer than 4000 characters or the body has another property, or there is no text and no file (`Escribí un mensaje.`, with `details` naming the field `body`, as a failed validation of it has), or more than 6 files (`Podés enviar hasta 6 archivos juntos.`), or a file is empty (`«x» está vacío.`) or is not a photo, a video or an audio, or the upload was cut off before it ended (`La subida se interrumpió antes de terminar. Probá de nuevo.`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -44055,8 +44222,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller is not the OWNER of the establishment (its staff, a super admin and the owners of other establishments are all refused here: the platform uses `/support-chat/admin`) */
+            /** @description The caller is not the OWNER of the establishment (its staff, a super admin and the owners of other establishments are all refused here: the platform uses `/support-chat/admin`). Checked BEFORE the body of the request is read: a caller who owns nothing there is refused at once and the upload is discarded, never buffered */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FILE_TOO_LARGE`: a file weighs more than `maxUploadMb` MB (`«foto.jpg» pesa demasiado: una foto puede ocupar hasta 5 MB.`), or the files of the send weigh more than that together (`Los archivos pesan demasiado: un envío puede ocupar hasta 5 MB en total.`). The limit is the same for photos, videos and audios */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -44069,6 +44245,15 @@ export interface operations {
                 headers: {
                     /** @description Seconds until the client may call this endpoint again */
                     "Retry-After-supportChat"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUPPORT_CHAT_ATTACHMENTS_DISABLED`: the request carries files and the server has no private bucket configured (`attachmentsEnabled` of the thread is false). `SUPPORT_CHAT_STORAGE_UNAVAILABLE` (`No se pudo guardar el archivo en este momento. Probá de nuevo más tarde.`): the bucket refused or failed the write (its quota is full, the disk is full, the network). Both roll the send back: nothing was saved and the objects already stored are deleted. Text-only sends keep working */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -44358,13 +44543,25 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description EITHER JSON `{ "body": "..." }` (text only), OR `multipart/form-data` with the text field `body` (the caption of the first file, optional when there are files) and up to 6 files in the field `files` (photos, videos or audios, each at most `maxUploadMb` MB and all together at most `maxUploadMb` MB) */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SendSupportMessageDto"];
+                "application/json": components["schemas"]["SendSupportMessageDto"] | {
+                    /** @description The text: the caption of the FIRST file only. Optional when there are files; the same cleaning and limit as the JSON body */
+                    body?: string;
+                    /** @description Up to 6 files, each its own message. Their type is read from their content, never from the name or the declared type */
+                    files?: string[];
+                };
+                "multipart/form-data": components["schemas"]["SendSupportMessageDto"] | {
+                    /** @description The text: the caption of the FIRST file only. Optional when there are files; the same cleaning and limit as the JSON body */
+                    body?: string;
+                    /** @description Up to 6 files, each its own message. Their type is read from their content, never from the name or the declared type */
+                    files?: string[];
+                };
             };
         };
         responses: {
-            /** @description Message sent */
+            /** @description Message sent. A JSON request answers the message (`SupportMessageDto`); a multipart request answers `{ messages }`, one message per file in the order of the `files` parts (`SupportMessagesSentDto`) */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -44373,11 +44570,11 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["SupportMessageDto"];
+                        data: components["schemas"]["SupportMessageDto"] | components["schemas"]["SupportMessagesSentDto"];
                     };
                 };
             };
-            /** @description `establishmentId` is not a positive integer, or `body` is missing, empty once cleaned, longer than 4000 characters or not a string, or the body has another property */
+            /** @description `establishmentId` is not a positive integer, or `body` is not a string, is longer than 4000 characters or the body has another property, or there is no text and no file (with `details` naming `body`), or more than 6 files, or a file is empty or is not a photo, a video or an audio */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -44413,11 +44610,29 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
+            /** @description `FILE_TOO_LARGE`: a file weighs more than `maxUploadMb` MB (`«foto.jpg» pesa demasiado: una foto puede ocupar hasta 5 MB.`), or the files of the send weigh more than that together (`Los archivos pesan demasiado: un envío puede ocupar hasta 5 MB en total.`). The limit is the same for photos, videos and audios */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
             /** @description Rate limit exceeded: more than 20 requests per minute to this endpoint by one signed-in user, in one count shared by every endpoint that names this limit. `code` is "429" */
             429: {
                 headers: {
                     /** @description Seconds until the client may call this endpoint again */
                     "Retry-After-supportChat"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUPPORT_CHAT_ATTACHMENTS_DISABLED`: the request carries files and the server has no private bucket configured (`attachmentsEnabled` of the thread is false). `SUPPORT_CHAT_STORAGE_UNAVAILABLE` (`No se pudo guardar el archivo en este momento. Probá de nuevo más tarde.`): the bucket refused or failed the write (its quota is full, the disk is full, the network). Both roll the send back: nothing was saved and the objects already stored are deleted. Text-only sends keep working */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -44456,6 +44671,103 @@ export interface operations {
                 };
             };
             /** @description `establishmentId` is not a positive integer, or `upToMessageId` is not an integer of 1 or more */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportNoticeController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Support notice retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportNoticeDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportNoticeController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSupportNoticeDto"];
+            };
+        };
+        responses: {
+            /** @description Support notice updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SupportNoticeDto"];
+                    };
+                };
+            };
+            /** @description `text` is missing, not a string, longer than 1000 characters or has more than 12 line breaks; `enabled` is missing or not a boolean; `enabled` is true and the cleaned text is empty (`Escribí el texto del aviso o desactivalo para que no se muestre.`); or another property was sent. `details` names the field */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -44635,6 +44947,95 @@ export interface operations {
                 headers: {
                     /** @description Seconds until the client may call this endpoint again */
                     "Retry-After-supportChat"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SupportAttachmentsController_download: {
+        parameters: {
+            query: {
+                /** @description `1` (or `true`) to get it as a download, not shown inline */
+                download?: string;
+                /** @description The token of the URL, as the message gave it */
+                t: string;
+            };
+            header?: never;
+            path: {
+                /** @description Id of the message the file belongs to */
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file, with the `Content-Type` of what it is. Streamed from the private bucket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                    "video/*": string;
+                    "audio/*": string;
+                };
+            };
+            /** @description The bytes of the `Range` asked for, with `Content-Range: bytes start-end/size` */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `If-None-Match` matches the `ETag`: the copy of the client is current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `messageId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The token is missing, wrong, forged, expired or made for another message, or its account is gone, disabled or locked. Nothing says which */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The message does not exist, is deleted, has no file, belongs to a conversation the person cannot read, or its file is gone from the bucket */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The `Range` starts past the end of the file. `Content-Range: bytes *\/size` */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PRIVATE_STORAGE_NOT_CONFIGURED` or `PRIVATE_STORAGE_UNAVAILABLE`: the private bucket is not there */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

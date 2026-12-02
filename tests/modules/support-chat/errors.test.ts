@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 import { describe, expect, it } from "vitest";
-import { supportChatErrorMessage } from "@/modules/support-chat/utils/errors";
+import { getFieldError, supportChatErrorMessage } from "@/modules/support-chat/utils/errors";
 import { makeAxiosError } from "../../helpers/rbac";
 
 const withHeaders = (status: number, headers: Record<string, string>, message = "x") =>
@@ -54,5 +54,36 @@ describe("supportChatErrorMessage", () => {
 
   it("algo que no es de axios usa el texto de respaldo", () => {
     expect(supportChatErrorMessage(new Error("boom"), "No se pudo enviar el mensaje.")).toBe("No se pudo enviar el mensaje.");
+  });
+});
+
+describe("getFieldError", () => {
+  const withBody = (status: number, data: unknown) =>
+    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+      status,
+      statusText: "Error",
+      headers: {},
+      config: {} as never,
+      data,
+    });
+
+  it("lee el mensaje del campo en los details de un 400", () => {
+    const error = withBody(400, { message: "x", details: [{ field: "enabled", message: "otro" }, { field: "text", message: "Escribí el texto del aviso." }] });
+    expect(getFieldError(error, "text")).toBe("Escribí el texto del aviso.");
+    expect(getFieldError(error, "enabled")).toBe("otro");
+  });
+
+  it("null si el 400 no nombra ese campo, no trae details o details no es una lista", () => {
+    expect(getFieldError(withBody(400, { details: [{ field: "enabled", message: "x" }] }), "text")).toBeNull();
+    expect(getFieldError(withBody(400, { message: "x", details: null }), "text")).toBeNull();
+    expect(getFieldError(withBody(400, { details: "text" }), "text")).toBeNull();
+    expect(getFieldError(withBody(400, { details: [null, 3, { field: "text" }] }), "text")).toBeNull();
+  });
+
+  it("solo un 400 cuenta: otro estado, un error sin respuesta o algo que no es de axios, no", () => {
+    const body = { details: [{ field: "text", message: "x" }] };
+    expect(getFieldError(withBody(500, body), "text")).toBeNull();
+    expect(getFieldError(new AxiosError("Network Error"), "text")).toBeNull();
+    expect(getFieldError(new Error("boom"), "text")).toBeNull();
   });
 });

@@ -5,8 +5,9 @@ import {
   editSupportMessage,
   markAdminRead,
   sendAdminMessage,
+  updateSupportNotice,
 } from "../services/supportChatService";
-import type { SupportMessage } from "../types/supportChat";
+import type { SupportMessage, SupportNoticePayload } from "../types/supportChat";
 import { highestIncomingId } from "../utils/messageRuns";
 import { supportChatKeys } from "./queryKeys";
 import { usePageActive } from "./usePageActive";
@@ -63,6 +64,17 @@ export const useDeleteMessage = (establishmentId: number) => {
     onSuccess: (message) => {
       patchThread(client, establishmentId, (data) => replaceMessage(data, message));
       refreshInbox(client);
+    },
+  });
+};
+
+/** Saves the notice. The answer is the notice as stored: it goes straight into the cache, nothing is read again. */
+export const useUpdateSupportNotice = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: SupportNoticePayload) => updateSupportNotice(payload),
+    onSuccess: (notice) => {
+      client.setQueryData(supportChatKeys.notice, notice);
     },
   });
 };

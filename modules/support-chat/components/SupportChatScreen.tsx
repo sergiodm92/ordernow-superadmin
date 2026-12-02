@@ -7,6 +7,7 @@ import { GlassCard } from "@/components/common/GlassCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { cn } from "@/lib/utils";
 import { InboxPane } from "./InboxPane";
+import { SupportNoticeDialog } from "./SupportNoticeDialog";
 import { ThreadPane } from "./ThreadPane";
 
 /** The open restaurant lives in the URL (`?restaurante=<id>`): a positive integer, or nothing. */
@@ -30,6 +31,7 @@ export function SupportChatScreen() {
         title="Chat con restaurantes"
         subtitle="Las conversaciones con los restaurantes. Escribile a cualquiera de ellos, o respondé a quien te escribió."
         icon={MessagesSquare}
+        actions={<SupportNoticeDialog />}
         className={selectedId ? "hidden lg:flex" : undefined}
       />
 

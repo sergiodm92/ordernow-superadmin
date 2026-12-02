@@ -29,6 +29,8 @@ const service = vi.hoisted(() => ({
   markAdminRead: vi.fn(),
   editSupportMessage: vi.fn(),
   deleteSupportMessage: vi.fn(),
+  getSupportNotice: vi.fn(),
+  updateSupportNotice: vi.fn(),
   INBOX_PAGE_SIZE: 30,
   THREAD_PAGE_SIZE: 40,
 }));
@@ -86,6 +88,7 @@ beforeEach(() => {
   service.getAdminUnread.mockResolvedValue(2);
   service.getAdminThread.mockResolvedValue(makeThread());
   service.markAdminRead.mockResolvedValue({ readUpTo: 0, unread: 0 });
+  service.getSupportNotice.mockResolvedValue({ text: "Atendemos de 9 a 18 h.", enabled: true, updatedAt: "2026-12-01T12:00:00.000Z", updatedBy: null });
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query === "(pointer: fine)",
     media: query,
@@ -125,6 +128,14 @@ describe("Chat con restaurantes: la bandeja", () => {
     expect(
       screen.getByText("Las conversaciones con los restaurantes. Escribile a cualquiera de ellos, o respondé a quien te escribió.")
     ).toBeInTheDocument();
+  });
+
+  it("el encabezado trae el botón «Aviso para restaurantes» con su estado, y el aviso se pide una sola vez", async () => {
+    renderScreen();
+
+    const button = await screen.findByRole("button", { name: /Aviso para restaurantes/ });
+    expect(await within(button).findByText("Activo")).toBeInTheDocument();
+    expect(service.getSupportNotice).toHaveBeenCalledTimes(1);
   });
 
   it("sin restaurante elegido: 'Elegí un restaurante'", async () => {
