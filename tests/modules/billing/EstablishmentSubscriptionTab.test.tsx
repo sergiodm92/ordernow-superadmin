@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { configure, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+// Con los diálogos de Radix en jsdom, en frío o con la máquina cargada, 1 s de espera se queda corto.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 5000 });
+
+const billing = vi.hoisted(() => ({
+  getEstablishmentBillingService: vi.fn(),
+  registerPaymentService: vi.fn(),
+  uploadReceiptService: vi.fn(),
+  getReceiptService: vi.fn(),
+  voidPaymentService: vi.fn(),
+  createGrantsService: vi.fn(),
+  revokeGrantService: vi.fn(),
+  BILLING_PAGE_SIZE: 20,
+  RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
+}));
+vi.mock("@/modules/billing/services/billingService", () => billing);
+
+const establishments = vi.hoisted(() => ({ getEstablishmentsOverviewService: vi.fn() }));
+vi.mock("@/modules/admin/services/establishmentService", () => establishments);
+
+const users = vi.hoisted(() => ({ getUsersPageService: vi.fn(), getUserByIdService: vi.fn() }));
+vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/admin/services/userService")>()),
+  ...users,
+}));
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+import { EstablishmentSubscriptionTab } from "@/modules/billing/components/EstablishmentSubscriptionTab";
+import { makeAxiosError } from "../../helpers/rbac";
+import { makeBilling, makeGrant, makeLockedBilling, makePayment, makeReceipt } from "../../helpers/billing";
+import { makeOverview } from "../../helpers/establishments";
+
+const renderTab = (establishmentId = 12) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <EstablishmentSubscriptionTab establishmentId={establishmentId} />
+    </QueryClientProvider>
+  );
+  return userEvent.setup();
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
+  establishments.getEstablishmentsOverviewService.mockResolvedValue([makeOverview({ id: 12, name: "La Parrilla" })]);
+  users.getUsersPageService.mockResolvedValue({ data: [], total: 0, page: 1, size: 20 });
+});
+
+describe("EstablishmentSubscriptionTab: estado de la suscripción", () => {
+  it("pide la facturación del restaurante y, mientras carga, avisa con un estado accesible", async () => {
+    renderTab(12);
+
+    expect(screen.getByRole("status", { name: "Cargando la suscripción" })).toBeInTheDocument();
+    await screen.findByText("Estado de la suscripción");
+    expect(billing.getEstablishmentBillingService).toHaveBeenCalledWith(12);
+  });
+
+  // The value that sits next to a label of the state card's definition list.
+  const valueOf = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
+
+  it("muestra el estado, el plan, hasta cuándo cubre, de dónde viene y el dueño", async () => {
+    renderTab();
+
+    expect(await screen.findByText("Activo")).toBeInTheDocument();
+    expect(screen.getByText(/Tiene un plan pago en vigencia/)).toBeInTheDocument();
+    expect(valueOf("Plan")).toHaveTextContent("Pro");
+    expect(valueOf("Cubierto hasta")).toHaveTextContent(/de marzo de 2027/);
+    expect(valueOf("Origen")).toHaveTextContent("Pago registrado a mano");
+    expect(valueOf("Dueño")).toHaveTextContent("juan@laparrilla.com");
+  });
+
+  it("un restaurante bloqueado lo dice con un aviso y no inventa una fecha de cobertura", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+    renderTab();
+
+    expect(await screen.findByText("Bloqueado")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Sigue bloqueado hasta que registres un pago o le des meses gratis");
+    expect(valueOf("Cubierto hasta")).toHaveTextContent("—");
+    expect(valueOf("Plan")).toHaveTextContent("—");
+  });
+
+  it.each([
+    ["GRACE", "En gracia"],
+    ["ENDING", "Por terminar"],
+    ["BONIFIED", "Bonificado"],
+  ])("el estado %s se llama %s", async (state, label) => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ entitlement: { ...makeBilling().entitlement, state: state as never } })
+    );
+    renderTab();
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  it("una suscripción de un proveedor no tiene fecha de fin y lo explica", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ entitlement: { ...makeBilling().entitlement, source: "SUBSCRIPTION", coveredUntil: null } })
+    );
+    renderTab();
+
+    expect(await screen.findByText("Sin fecha de fin (lo renueva un proveedor)")).toBeInTheDocument();
+    expect(screen.getByText("Suscripción con un proveedor (Stripe o Mercado Pago)")).toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentSubscriptionTab: bonificaciones", () => {
+  it("sin ninguna lo dice", async () => {
+    renderTab();
+
+    expect(await screen.findByText("No tiene bonificaciones vigentes ni programadas.")).toBeInTheDocument();
+  });
+
+  it("lista las vigentes y programadas con su motivo y ofrece revocarlas", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({
+        grants: [makeGrant(), makeGrant({ id: "g2", type: "PERCENT_DISCOUNT", planType: null, percent: 30, state: "SCHEDULED", reason: "Descuento de apertura" })],
+      })
+    );
+    const ui = renderTab();
+
+    const list = await screen.findByRole("list", { name: "Bonificaciones del restaurante" });
+    expect(within(list).getByText("Plan Pro gratis")).toBeInTheDocument();
+    expect(within(list).getByText("30 % de descuento")).toBeInTheDocument();
+    expect(within(list).getByText("Programada")).toBeInTheDocument();
+    expect(within(list).getByText("Descuento de apertura")).toBeInTheDocument();
+
+    await ui.click(within(list).getByRole("button", { name: "Revocar la bonificación: 30 % de descuento" }));
+    expect(await screen.findByRole("heading", { name: "Revocar la bonificación" })).toBeInTheDocument();
+  });
+
+  it("enlaza a la lista completa", async () => {
+    renderTab();
+
+    expect(await screen.findByRole("link", { name: "Ver todas" })).toHaveAttribute("href", "/dashboard/grants");
+  });
+});
+
+describe("EstablishmentSubscriptionTab: cotización", () => {
+  it("lista el precio mensual de cada plan y marca el que no tiene precio", async () => {
+    renderTab();
+
+    const list = await screen.findByRole("list", { name: "Precios de lista" });
+    expect(within(list).getByText("Basic")).toBeInTheDocument();
+    expect(within(list).getAllByText(/por mes/)).toHaveLength(2);
+    expect(within(list).getByText("Sin precio")).toBeInTheDocument();
+    expect(screen.getByText("Un pago registrado ahora no lleva descuento.")).toBeInTheDocument();
+  });
+
+  it("con un descuento vigente dice cuánto", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ quote: { ...makeBilling().quote, discount: { discountPercent: 50, discountSource: "GRANT", grantId: "g1" } } })
+    );
+    renderTab();
+
+    expect(await screen.findByText("Un pago registrado ahora lleva 50 % de descuento por una bonificación vigente.")).toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentSubscriptionTab: últimos pagos", () => {
+  it("sin pagos lo dice", async () => {
+    renderTab();
+
+    expect(await screen.findByText("Todavía no se registró ningún pago de este restaurante.")).toBeInTheDocument();
+  });
+
+  it("la tabla no repite el restaurante ni el dueño y ofrece las mismas acciones que la página de pagos", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ payments: [makePayment({ receipt: makeReceipt() })] })
+    );
+    renderTab();
+
+    await screen.findByText("Se muestran los últimos 10 pagos registrados a mano.");
+    expect(screen.queryByRole("columnheader", { name: "Restaurante" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Dueño" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Cobrado" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver el comprobante del pago de La Parrilla" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anular el pago de La Parrilla" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver todos los pagos" })).toHaveAttribute("href", "/dashboard/payments");
+  });
+});
+
+describe("EstablishmentSubscriptionTab: atajos", () => {
+  it("«Registrar pago» abre el diálogo con este restaurante ya elegido y su cotización", async () => {
+    const ui = renderTab(12);
+
+    await ui.click(await screen.findByRole("button", { name: "Registrar pago" }));
+
+    expect(await screen.findByRole("heading", { name: "Registrar pago" })).toBeInTheDocument();
+    await waitFor(() => expect((screen.getByLabelText("Plan") as HTMLSelectElement).value).toBe("PRO"));
+    expect((screen.getByLabelText("Monto recibido (ARS)") as HTMLInputElement).value).toBe("50000");
+    expect(await screen.findByRole("combobox", { name: "Restaurante" })).toHaveTextContent("La Parrilla · La Plata");
+  });
+
+  it("«Dar bonificación» abre el diálogo con este restaurante ya elegido", async () => {
+    const ui = renderTab(12);
+
+    await ui.click(await screen.findByRole("button", { name: "Dar bonificación" }));
+
+    expect(await screen.findByRole("heading", { name: "Nueva bonificación" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Quitar La Parrilla · La Plata" })).toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentSubscriptionTab: errores", () => {
+  it("un 404 dice que el servidor no encontró el restaurante", async () => {
+    billing.getEstablishmentBillingService.mockRejectedValue(makeAxiosError(404, "not found"));
+    renderTab();
+
+    expect(await screen.findByText("El servidor no encontró este restaurante.")).toBeInTheDocument();
+  });
+
+  it("otro error dice que no se pudo cargar y deja reintentar", async () => {
+    billing.getEstablishmentBillingService.mockRejectedValueOnce(makeAxiosError(500, "boom"));
+    const ui = renderTab();
+
+    expect(await screen.findByText("No se pudo cargar la suscripción del restaurante.")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: /Reintentar/ }));
+
+    expect(await screen.findByText("Estado de la suscripción")).toBeInTheDocument();
+  });
+});

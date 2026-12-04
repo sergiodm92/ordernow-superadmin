@@ -55,6 +55,7 @@ describe("parseDetailTab", () => {
   it("devuelve la pestaña pedida y cae en Resumen con cualquier otro valor", () => {
     expect(parseDetailTab("equipo")).toBe("equipo");
     expect(parseDetailTab("configuracion")).toBe("configuracion");
+    expect(parseDetailTab("suscripcion")).toBe("suscripcion");
     expect(parseDetailTab("resumen")).toBe("resumen");
     expect(parseDetailTab("otra")).toBe("resumen");
     expect(parseDetailTab(null)).toBe("resumen");

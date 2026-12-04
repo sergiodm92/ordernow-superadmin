@@ -20,7 +20,7 @@ export const parseEstablishmentId = (raw: string | string[] | null | undefined):
 
 // ---- Tabs (kept in the URL: ?tab=equipo) ----
 
-export const DETAIL_TABS = ["resumen", "equipo", "configuracion"] as const;
+export const DETAIL_TABS = ["resumen", "equipo", "suscripcion", "configuracion"] as const;
 export type DetailTab = (typeof DETAIL_TABS)[number];
 export const DEFAULT_DETAIL_TAB: DetailTab = "resumen";
 

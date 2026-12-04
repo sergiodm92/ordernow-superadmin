@@ -2,9 +2,11 @@ import {
   Bell,
   CreditCard,
   Crown,
+  Gift,
   Home,
   Lock,
   MessagesSquare,
+  Receipt,
   Settings,
   Store,
   UserCircle,
@@ -50,6 +52,8 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: "Planes", href: "/dashboard/plans", icon: Crown },
       { label: "Métodos de pago", href: "/dashboard/payment-methods", icon: CreditCard },
+      { label: "Pagos", href: "/dashboard/payments", icon: Receipt },
+      { label: "Bonificaciones", href: "/dashboard/grants", icon: Gift },
     ],
   },
   {

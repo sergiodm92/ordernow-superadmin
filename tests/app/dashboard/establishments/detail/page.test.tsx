@@ -26,6 +26,22 @@ vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
   ...users,
 }));
 
+// The "Suscripción" tab asks the billing of the restaurant: without this mock it would be a real GET to the API.
+const billing = vi.hoisted(() => ({
+  getEstablishmentBillingService: vi.fn(),
+  getPaymentsPageService: vi.fn(),
+  getGrantsPageService: vi.fn(),
+  getReceiptService: vi.fn(),
+  registerPaymentService: vi.fn(),
+  uploadReceiptService: vi.fn(),
+  voidPaymentService: vi.fn(),
+  createGrantsService: vi.fn(),
+  revokeGrantService: vi.fn(),
+  BILLING_PAGE_SIZE: 20,
+  RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
+}));
+vi.mock("@/modules/billing/services/billingService", () => billing);
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -59,6 +75,7 @@ import {
   makeOwnerMember,
   makePlatformDetail,
 } from "../../../../helpers/establishments";
+import { makeBilling } from "../../../../helpers/billing";
 import { makeAxiosError, makeCodedAxiosError } from "../../../../helpers/rbac";
 import { makeAdminUser } from "../../../../helpers/users";
 
@@ -99,6 +116,7 @@ beforeEach(() => {
   service.getEstablishmentsOverviewWithMembersService.mockResolvedValue([]);
   service.deleteEstablishmentService.mockResolvedValue(undefined);
   service.updateEstablishmentService.mockResolvedValue(makeDetailEstablishment());
+  billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
 });
 
 describe("EstablishmentDetailPage: carga", () => {
@@ -114,7 +132,7 @@ describe("EstablishmentDetailPage: carga", () => {
     expect(service.getEstablishmentPlatformDetailService).toHaveBeenCalledWith(12);
   });
 
-  it("con todos los datos dibuja el encabezado, el volver a la lista, las acciones y las tres pestañas", async () => {
+  it("con todos los datos dibuja el encabezado, el volver a la lista, las acciones y las cuatro pestañas", async () => {
     await renderLoaded();
 
     expect(screen.getByRole("heading", { level: 1, name: "La Parrilla de Juan" })).toBeInTheDocument();
@@ -123,7 +141,7 @@ describe("EstablishmentDetailPage: carga", () => {
     expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: "Secciones del establecimiento" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((item) => item.textContent)).toEqual(["Resumen", "Equipo", "Configuración y pagos"]);
+    expect(screen.getAllByRole("tab").map((item) => item.textContent)).toEqual(["Resumen", "Equipo", "Suscripción", "Configuración y pagos"]);
     expect(tab("Resumen")).toHaveAttribute("aria-selected", "true");
   });
 
@@ -820,10 +838,25 @@ describe("EstablishmentDetailPage: pestaña en la URL", () => {
     expect(navigation.replace).toHaveBeenLastCalledWith("/dashboard/establishments/12?tab=equipo", { scroll: false });
 
     await ui.keyboard("{ArrowRight}");
+    expect(tab("Suscripción")).toHaveAttribute("aria-selected", "true");
+    expect(navigation.replace).toHaveBeenLastCalledWith("/dashboard/establishments/12?tab=suscripcion", { scroll: false });
+
+    await ui.keyboard("{ArrowRight}");
     expect(tab("Configuración y pagos")).toHaveAttribute("aria-selected", "true");
 
     await ui.keyboard("{ArrowLeft}");
-    expect(tab("Equipo")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Suscripción")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("«Suscripción» pide la facturación de ESTE restaurante, y solo cuando se abre", async () => {
+    const ui = await renderLoaded();
+    expect(billing.getEstablishmentBillingService).not.toHaveBeenCalled();
+
+    await ui.click(tab("Suscripción"));
+
+    expect(await screen.findByText("Estado de la suscripción")).toBeInTheDocument();
+    expect(billing.getEstablishmentBillingService).toHaveBeenCalledTimes(1);
+    expect(billing.getEstablishmentBillingService).toHaveBeenCalledWith(12);
   });
 
   it("la pestaña activa se corresponde con su panel (ARIA)", async () => {

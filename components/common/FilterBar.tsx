@@ -21,8 +21,9 @@ export interface FilterBarSelect {
 }
 
 interface FilterBarProps {
-  searchValue: string;
-  onSearchChange: (value: string) => void;
+  /** Text of the search box. Leave it (and `onSearchChange`) out for a list the backend cannot search: no box is drawn. */
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
   /** Cap on the search text (e.g. what the backend accepts). */
   searchMaxLength?: number;
@@ -30,6 +31,8 @@ interface FilterBarProps {
   filters?: FilterBarSelect[];
   /** Shows a "Limpiar" button when there is a search text or an active filter. */
   onClear?: () => void;
+  /** A control passed as `children` holds a value: counts as an active filter, so "Limpiar" shows. */
+  childrenActive?: boolean;
   /** Any other control (a switch, a date picker...) placed after the filters. */
   children?: React.ReactNode;
   className?: string;
@@ -46,35 +49,38 @@ const NO_FILTERS: FilterBarSelect[] = [];
 
 /** Search box plus optional dropdown filters. Controlled: the page owns the values. */
 export const FilterBar = ({
-  searchValue,
+  searchValue = '',
   onSearchChange,
   searchPlaceholder = 'Buscar...',
   searchMaxLength,
   filters = NO_FILTERS,
   onClear,
+  childrenActive = false,
   children,
   className,
 }: FilterBarProps) => {
-  const hasActive = searchValue !== '' || filters.some((filter) => filter.value !== '');
+  const hasActive = searchValue !== '' || childrenActive || filters.some((filter) => filter.value !== '');
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
-      <div className="relative min-w-[200px] flex-1">
-        <Search
-          // z-10: the input's backdrop blur makes it a stacking context painted over a plain icon
-          className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400"
-          aria-hidden="true"
-        />
-        <Input
-          type="text"
-          aria-label={searchPlaceholder}
-          placeholder={searchPlaceholder}
-          value={searchValue}
-          maxLength={searchMaxLength}
-          onChange={(event) => onSearchChange(event.target.value)}
-          className={cn('w-full pl-9', FIELD_CLASS)}
-        />
-      </div>
+      {onSearchChange && (
+        <div className="relative min-w-[200px] flex-1">
+          <Search
+            // z-10: the input's backdrop blur makes it a stacking context painted over a plain icon
+            className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400"
+            aria-hidden="true"
+          />
+          <Input
+            type="text"
+            aria-label={searchPlaceholder}
+            placeholder={searchPlaceholder}
+            value={searchValue}
+            maxLength={searchMaxLength}
+            onChange={(event) => onSearchChange(event.target.value)}
+            className={cn('w-full pl-9', FIELD_CLASS)}
+          />
+        </div>
+      )}
 
       {filters.map((filter) => (
         <Select

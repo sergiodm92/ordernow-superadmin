@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/modules/auth/store/auth";
+import { EstablishmentSubscriptionTab } from "@/modules/billing/components/EstablishmentSubscriptionTab";
 import { useEstablishmentPlatformDetail } from "../../../hooks/useEstablishmentPlatformDetail";
 import { useEstablishments } from "../../../hooks/useEstablishments";
 import type { CreateEstablishmentDto, EstablishmentPlatformDetail, PlatformDetailEstablishment } from "../../../types/establishment";
@@ -38,6 +39,7 @@ import { SettingsPaymentsTab } from "./SettingsPaymentsTab";
 const TAB_LABELS: Record<DetailTab, string> = {
   resumen: "Resumen",
   equipo: "Equipo",
+  suscripcion: "Suscripción",
   configuracion: "Configuración y pagos",
 };
 
@@ -239,6 +241,9 @@ export function EstablishmentDetailScreen() {
               setChangeRoleOpen(true);
             }}
           />
+        </TabsContent>
+        <TabsContent value="suscripcion" className="mt-0">
+          <EstablishmentSubscriptionTab establishmentId={establishment.id} />
         </TabsContent>
         <TabsContent value="configuracion" className="mt-0">
           <SettingsPaymentsTab establishment={establishment} settings={settings} payments={payments} />

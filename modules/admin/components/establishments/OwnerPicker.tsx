@@ -23,6 +23,8 @@ interface OwnerPickerProps extends Omit<React.ComponentPropsWithoutRef<typeof Bu
   value: string;
   /** `owner` is the user just picked, so the caller can look at its roles without fetching it again. */
   onChange: (userId: string, owner: AdminUser) => void;
+  /** What the button says while nothing is chosen. Default: "Seleccionar propietario...". */
+  placeholder?: string;
 }
 
 /**
@@ -31,7 +33,7 @@ interface OwnerPickerProps extends Omit<React.ComponentPropsWithoutRef<typeof Bu
  * and never touches the users store. The chosen owner is always visible: it is remembered when picked
  * and fetched by id (GET /users/{id}) when the dialog opens on an existing establishment.
  */
-export const OwnerPicker = ({ value, onChange, disabled, className, ...buttonProps }: OwnerPickerProps) => {
+export const OwnerPicker = ({ value, onChange, disabled, className, placeholder = "Seleccionar propietario...", ...buttonProps }: OwnerPickerProps) => {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [picked, setPicked] = React.useState<AdminUser | null>(null);
@@ -51,7 +53,7 @@ export const OwnerPicker = ({ value, onChange, disabled, className, ...buttonPro
   const selected = known ?? fetched.data;
 
   // Disabled with no value: an existing establishment that has no owner (the owner cannot be set later).
-  let label = disabled ? "Sin propietario" : "Seleccionar propietario...";
+  let label = disabled ? "Sin propietario" : placeholder;
   if (value) label = selected ? userLabel(selected) : fetched.isError ? "Propietario no disponible" : "Cargando propietario...";
 
   const handleOpenChange = (next: boolean) => {

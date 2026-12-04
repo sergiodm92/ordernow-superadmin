@@ -99,6 +99,27 @@ describe('FilterBar', () => {
   });
 });
 
+describe('FilterBar: sin búsqueda', () => {
+  it('sin onSearchChange no dibuja el cuadro de búsqueda y deja los filtros (una lista que el backend no puede buscar)', () => {
+    render(
+      <FilterBar filters={[{ key: 'status', label: 'Estado', value: '', onChange: vi.fn(), options: [{ value: 'a', label: 'A' }] }]} />
+    );
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Estado' })).toBeInTheDocument();
+  });
+
+  it('childrenActive muestra Limpiar aunque ningún select ni búsqueda tengan valor', async () => {
+    const onClear = vi.fn();
+    const { rerender } = render(<FilterBar onClear={onClear}><span>otro control</span></FilterBar>);
+    expect(screen.queryByRole('button', { name: 'Limpiar' })).not.toBeInTheDocument();
+
+    rerender(<FilterBar onClear={onClear} childrenActive><span>otro control</span></FilterBar>);
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('FilterBar: aspecto', () => {
   it('el ícono de la lupa va por encima del input (el blur del input lo tapaba en modo claro) y es legible', () => {
     const { container } = render(<FilterBar searchValue="" onSearchChange={vi.fn()} />);
