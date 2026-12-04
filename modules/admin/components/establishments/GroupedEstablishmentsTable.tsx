@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Pencil, Trash2, UserX } from "lucide-react";
+import { ChevronRight, Pencil, Receipt, Trash2, UserX } from "lucide-react";
 import { BrandChip } from "@/components/common/BrandChip";
 import { RowActionButton } from "@/components/common/DataTable";
 import {
@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import type { EstablishmentCounts, EstablishmentOverview } from "../../types/establishment";
 import { establishmentDetailPath } from "../../utils/establishmentDetail";
 import { COUNT_KEYS, type OwnerGroup } from "../../utils/establishmentGroups";
+import { FISCAL_MODULE_TEXT } from "../../utils/fiscalModuleText";
 import { COUNT_COLUMNS, type CountColumn } from "./countColumns";
 import { EstablishmentMark } from "./EstablishmentMark";
 
@@ -59,6 +60,8 @@ interface GroupedEstablishmentsTableProps {
   onToggleGroup: (key: string) => void;
   onEdit: (establishment: EstablishmentOverview) => void;
   onDelete: (establishment: EstablishmentOverview) => void;
+  /** Opens the invoicing module dialog of the establishment; without it the row has no such action. */
+  onFiscalModule?: (establishment: EstablishmentOverview) => void;
   /** The establishment whose record is being loaded to edit it: its edit button waits. */
   editingId?: number | null;
   isLoading?: boolean;
@@ -78,6 +81,7 @@ export function GroupedEstablishmentsTable({
   onToggleGroup,
   onEdit,
   onDelete,
+  onFiscalModule,
   editingId = null,
   isLoading = false,
   emptyState,
@@ -108,7 +112,7 @@ export function GroupedEstablishmentsTable({
               <TableHead
                 className={cn(
                   HEAD_CLASS,
-                  "w-[100px] whitespace-nowrap",
+                  "w-[136px] whitespace-nowrap",
                   stickyCellClass(sticky, STICKY_HEAD_FILL)
                 )}
               >
@@ -156,6 +160,7 @@ export function GroupedEstablishmentsTable({
                     sticky={sticky}
                     onEdit={onEdit}
                     onDelete={onDelete}
+                    onFiscalModule={onFiscalModule}
                     editingId={editingId}
                   />
                 ) : (
@@ -166,6 +171,7 @@ export function GroupedEstablishmentsTable({
                     sticky={sticky}
                     onEdit={onEdit}
                     onDelete={onDelete}
+                    onFiscalModule={onFiscalModule}
                     editingId={editingId}
                   />
                 )
@@ -234,11 +240,12 @@ interface OwnerGroupRowsProps {
   sticky: StickyState;
   onEdit: (establishment: EstablishmentOverview) => void;
   onDelete: (establishment: EstablishmentOverview) => void;
+  onFiscalModule?: (establishment: EstablishmentOverview) => void;
   editingId: number | null;
 }
 
 /** The summary row of an owner with several establishments, and (while open) those establishments nested under it. */
-function OwnerGroupRows({ group, open, onToggle, sticky, onEdit, onDelete, editingId }: OwnerGroupRowsProps) {
+function OwnerGroupRows({ group, open, onToggle, sticky, onEdit, onDelete, onFiscalModule, editingId }: OwnerGroupRowsProps) {
   const { owner } = group;
   const name = owner ? getUserDisplayName(owner) : "Sin propietario";
   const nestedIds = group.establishments.map((establishment) => rowDomId(establishment.id)).join(" ");
@@ -305,6 +312,7 @@ function OwnerGroupRows({ group, open, onToggle, sticky, onEdit, onDelete, editi
             sticky={sticky}
             onEdit={onEdit}
             onDelete={onDelete}
+            onFiscalModule={onFiscalModule}
             editingId={editingId}
           />
         ))}
@@ -321,6 +329,7 @@ interface EstablishmentRowProps {
   sticky: StickyState;
   onEdit: (establishment: EstablishmentOverview) => void;
   onDelete: (establishment: EstablishmentOverview) => void;
+  onFiscalModule?: (establishment: EstablishmentOverview) => void;
   editingId: number | null;
 }
 
@@ -329,7 +338,7 @@ interface EstablishmentRowProps {
  * detail page (a click anywhere on it, or Enter/Space while the row itself has the focus); the name is also a
  * real link, so "open in a new tab" works. The actions cell does not open it.
  */
-function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, onDelete, editingId }: EstablishmentRowProps) {
+function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, onDelete, onFiscalModule, editingId }: EstablishmentRowProps) {
   const router = useRouter();
   const detailHref = establishmentDetailPath(establishment.id);
   const location = joinParts(establishment.address, establishment.city);
@@ -402,7 +411,7 @@ function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, on
       <CountCells counts={establishment.counts} />
       <TableCell
         className={cn(ACTIONS_CELL_CLASS, stickyCellClass(sticky, STICKY_CELL_FILL))}
-        // The buttons are not the row: neither edit nor delete opens the detail page.
+        // The buttons are not the row: none of the actions opens the detail page.
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center gap-1">
@@ -419,6 +428,13 @@ function EstablishmentRow({ establishment, nested, showOwner, sticky, onEdit, on
             tone="danger"
             onClick={() => onDelete(establishment)}
           />
+          {onFiscalModule && (
+            <RowActionButton
+              label={FISCAL_MODULE_TEXT.actionLabel(establishment.name)}
+              icon={Receipt}
+              onClick={() => onFiscalModule(establishment)}
+            />
+          )}
         </div>
       </TableCell>
     </TableRow>

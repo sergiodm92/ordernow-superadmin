@@ -11,6 +11,7 @@ import { FilterBar } from "@/components/common/FilterBar";
 import { GlassCard } from "@/components/common/GlassCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EstablishmentDialog } from "@/modules/admin/components/establishments/EstablishmentDialog";
+import { FiscalModuleDialog } from "@/modules/admin/components/establishments/FiscalModuleDialog";
 import { GroupedEstablishmentsTable } from "@/modules/admin/components/establishments/GroupedEstablishmentsTable";
 import { useEstablishments } from "@/modules/admin/hooks/useEstablishments";
 import { useEstablishmentsOverview } from "@/modules/admin/hooks/useEstablishmentsOverview";
@@ -28,6 +29,10 @@ export default function EstablishmentsPage() {
   const [toDelete, setToDelete] = useState<EstablishmentOverview | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Same as the delete target: the last row picked is kept while the dialog fades out.
+  const [fiscalTarget, setFiscalTarget] = useState<EstablishmentOverview | null>(null);
+  const [fiscalOpen, setFiscalOpen] = useState(false);
 
   const [search, setSearch] = useState("");
   // Keys of the owners whose establishments are shown. Everything starts collapsed.
@@ -167,6 +172,10 @@ export default function EstablishmentsPage() {
                   setToDelete(establishment);
                   setDeleteOpen(true);
                 }}
+                onFiscalModule={(establishment) => {
+                  setFiscalTarget(establishment);
+                  setFiscalOpen(true);
+                }}
                 editingId={editingId}
                 isLoading={overview.isPending}
                 emptyState={emptyState}
@@ -183,6 +192,16 @@ export default function EstablishmentsPage() {
         establishment={selectedEstablishment}
         mode={mode}
       />
+
+      {fiscalTarget && (
+        <FiscalModuleDialog
+          // A new establishment starts with a clean dialog (no confirmation step or error of the previous one).
+          key={fiscalTarget.id}
+          establishment={fiscalTarget}
+          open={fiscalOpen}
+          onOpenChange={setFiscalOpen}
+        />
+      )}
 
       <ConfirmDialog
         open={deleteOpen}
