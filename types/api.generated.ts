@@ -329,7 +329,7 @@ export interface paths {
         put?: never;
         /**
          * Activate 2FA
-         * @description Checks the code from `POST /users/me/security/2fa/setup` and turns 2FA on, recording `EMAIL` as the method when none is recorded. `ROLE_SUPER_ADMIN` also passes the role check.
+         * @description Checks the code from `POST /users/me/security/2fa/setup` and turns 2FA on, recording `EMAIL` as the method when none is recorded. Returns the `deviceToken` of the client that activated it: store it and send it as `deviceToken` in every login (`POST /auth/login`), so that client is not asked for an emailed code (`TWO_FACTOR_REQUIRED`) for 90 days since its last login. Every other client is asked for a code until a login with a valid one issues it a token. Activating again (setup works while 2FA is on) forgets every token issued before. `ROLE_SUPER_ADMIN` also passes the role check.
          *
          *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
          */
@@ -352,7 +352,7 @@ export interface paths {
         post?: never;
         /**
          * Disable 2FA
-         * @description Requires the current password in the body. Turns 2FA off, clears the recorded methods and invalidates every pending verification code of the caller. `ROLE_SUPER_ADMIN` also passes the role check.
+         * @description Requires the current password in the body. Turns 2FA off, clears the recorded methods, forgets every trusted `deviceToken` (turning 2FA on again starts with none) and invalidates every pending verification code of the caller. `ROLE_SUPER_ADMIN` also passes the role check.
          *
          *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
          */
@@ -534,7 +534,7 @@ export interface paths {
         get?: never;
         /**
          * Update a staff account
-         * @description What the panel edits on a waiter, cashier, ticket handler or delivery courier, in one call: name, phone, role and department. The account and its employee record change in one transaction, so the person has one name, and the position and department of the role, everywhere (PUT /users/{id} changes the account alone). Partial update: only the fields sent change. `role` makes the account hold that role alone; a different one moves the employee record to the position and department of the new role, unless `department` names one. Only an account whose roles are all staff roles can be changed here. The email is not part of it: PUT /users/{id} changes it and restarts its verification. Who may do it: `ROLE_SUPER_ADMIN` for any user; otherwise the caller must rank strictly above every role the user holds (`ROLE_SUPER_ADMIN` > `ROLE_MULTI_ADMIN` > `ROLE_ADMIN` > staff roles > `ROLE_USER`; a role created through POST /roles counts as out of reach) AND have access to the establishment where the user has an employee record. A user without an employee record, which includes every owner, is managed by `ROLE_SUPER_ADMIN` alone. A different role also needs the caller to rank strictly above it, like POST /auth/register, and nobody changes their own role.
+         * @description What the panel edits on a waiter, cashier, ticket handler or delivery courier, in one call: name, phone, role, department and, for a ticket handler, its production areas (`ticketTypeIds`: one or several, saved in the same transaction; the department then mirrors the one with the lowest id). The account and its employee record change in one transaction, so the person has one name, and the position and department of the role, everywhere (PUT /users/{id} changes the account alone). Partial update: only the fields sent change. `role` makes the account hold that role alone; a different one moves the employee record to the position and department of the new role, unless `department` names one. Only an account whose roles are all staff roles can be changed here. The email is not part of it: PUT /users/{id} changes it and restarts its verification. Who may do it: `ROLE_SUPER_ADMIN` for any user; otherwise the caller must rank strictly above every role the user holds (`ROLE_SUPER_ADMIN` > `ROLE_MULTI_ADMIN` > `ROLE_ADMIN` > staff roles > `ROLE_USER`; a role created through POST /roles counts as out of reach) AND have access to the establishment where the user has an employee record. A user without an employee record, which includes every owner, is managed by `ROLE_SUPER_ADMIN` alone. A different role also needs the caller to rank strictly above it, like POST /auth/register, and nobody changes their own role.
          *
          *     **Required permission** (any of): `user:update`
          */
@@ -579,7 +579,7 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Checks the credentials and opens a new session (recorded with the caller's User-Agent and IP). Returns an access + refresh token pair, the user, and the establishments they own plus the one they work at (their active employee record). `user.employeeId` is the id of that active employee record (`null` when they have none): the delivery courier app reads its deliveries by it.
+         * @description Checks the credentials and signs the user in on a session, recorded with the caller's User-Agent and IP. One session per browser and IP: a login from the browser (browser and operating system read from the User-Agent, whatever their version) and IP of a session of the user that has not expired continues it (same id and `createdAt`; `device`, `lastActive` and the refresh token updated) instead of opening another. An expired one is replaced by a new session, and a request without a User-Agent always opens its own. Returns an access + refresh token pair, the user, and the establishments they own plus the one they work at (their active employee record). `user.employeeId` is the id of that active employee record (`null` when they have none): the delivery courier app reads its deliveries by it. Two-factor: when the account has 2FA on (`POST /users/me/security/2fa/verify`), the login needs an emailed code unless the body carries a `deviceToken` this server issued to that account and a login used it in the last 90 days (a trusted login moves that window). Without one the login is refused with 401 `TWO_FACTOR_REQUIRED` after the password checked out, and a 6-digit code is emailed (3 minutes, 3 attempts, replacing earlier ones; in non-production environments no email is sent and the code is `123456`). Repeat the same request with that code as `twoFactorCode`: a right code signs the user in and the response `data` carries a new `deviceToken`, present only in that case; the client stores it and sends it as `deviceToken` in every later login. A wrong code answers 401 `INVALID_TWO_FACTOR_CODE` with `context.remainingAttempts`. Repeating the request without `twoFactorCode` mails a new code, which is how a code is resent. A code sent along with a trusted `deviceToken` is ignored. The User-Agent and the IP play no part in this rule. A missing, unknown, expired or another account's `deviceToken` is the same as none. With 2FA off any `deviceToken` is ignored and none is issued. Turning 2FA on or off forgets every issued token. Nothing is mailed and nothing is revealed before the password is right.
          */
         post: operations["AuthController_login"];
         delete?: never;
@@ -599,7 +599,7 @@ export interface paths {
         put?: never;
         /**
          * Log in to the admin panel
-         * @description Same as POST /auth/login, but the user must hold `ROLE_SUPER_ADMIN`, `ROLE_MULTI_ADMIN` or `ROLE_ADMIN`. Bootstrap: while the database has no users at all, the submitted credentials create the first user (`ROLE_SUPER_ADMIN`, email already verified, named "Super Admin") and log them in; that password is stored as sent, without the strength rule registration enforces.
+         * @description Same as POST /auth/login, but the user must hold `ROLE_SUPER_ADMIN`, `ROLE_MULTI_ADMIN` or `ROLE_ADMIN`. Bootstrap: while the database has no users at all, the submitted credentials create the first user (`ROLE_SUPER_ADMIN`, email already verified, named "Super Admin") and log them in; that password is stored as sent, without the strength rule registration enforces. Two-factor: when the account has 2FA on (`POST /users/me/security/2fa/verify`), the login needs an emailed code unless the body carries a `deviceToken` this server issued to that account and a login used it in the last 90 days (a trusted login moves that window). Without one the login is refused with 401 `TWO_FACTOR_REQUIRED` after the password checked out, and a 6-digit code is emailed (3 minutes, 3 attempts, replacing earlier ones; in non-production environments no email is sent and the code is `123456`). Repeat the same request with that code as `twoFactorCode`: a right code signs the user in and the response `data` carries a new `deviceToken`, present only in that case; the client stores it and sends it as `deviceToken` in every later login. A wrong code answers 401 `INVALID_TWO_FACTOR_CODE` with `context.remainingAttempts`. Repeating the request without `twoFactorCode` mails a new code, which is how a code is resent. A code sent along with a trusted `deviceToken` is ignored. The User-Agent and the IP play no part in this rule. A missing, unknown, expired or another account's `deviceToken` is the same as none. With 2FA off any `deviceToken` is ignored and none is issued. Turning 2FA on or off forgets every issued token. Nothing is mailed and nothing is revealed before the password is right. Here the code is asked for only once the account is known to hold an admin role.
          */
         post: operations["AuthController_adminLogin"];
         delete?: never;
@@ -619,7 +619,7 @@ export interface paths {
         put?: never;
         /**
          * Register a user
-         * @description Creates a user with the roles listed in `roles`; an omitted or empty list means `ROLE_USER`. Each role must rank strictly below the caller's highest role (`ROLE_SUPER_ADMIN` > `ROLE_MULTI_ADMIN` > `ROLE_ADMIN` > `ROLE_WAITER` = `ROLE_TICKET_HANDLER` = `ROLE_CASHIER` = `ROLE_DELIVERY` > `ROLE_USER`), so an owner can create staff and plain users only. `ROLE_SUPER_ADMIN` can grant any role, including roles created through POST /roles, which nobody else can grant. The email starts unverified, so the user must verify it before logging in, except for a staff account placed at a workplace (`establishmentId` or `employeeId`): the administrator who creates it chooses its password and vouches for its email, so it starts verified and can log in at once, and changing its password later still needs the code that `POST /auth/2fa/generate` mails to that address. A staff account (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`: the courier, who logs in to the OrderNow app) is placed at an establishment with `establishmentId`, which also creates its active employee record in the same transaction (`department` names that record's department; for a ticket handler it has to be the exact name of its production area, otherwise `GET /tickets/my-sector` returns nothing), or is given to an employee record already on file with `employeeId`; without either, and for every other role, the user is not linked to any establishment. A FREE subscription is created for the new user in the background.
+         * @description Creates a user with the roles listed in `roles`; an omitted or empty list means `ROLE_USER`. Each role must rank strictly below the caller's highest role (`ROLE_SUPER_ADMIN` > `ROLE_MULTI_ADMIN` > `ROLE_ADMIN` > `ROLE_WAITER` = `ROLE_TICKET_HANDLER` = `ROLE_CASHIER` = `ROLE_DELIVERY` > `ROLE_USER`), so an owner can create staff and plain users only. `ROLE_SUPER_ADMIN` can grant any role, including roles created through POST /roles, which nobody else can grant. The email starts unverified, so the user must verify it before logging in, except for a staff account placed at a workplace (`establishmentId` or `employeeId`): the administrator who creates it chooses its password and vouches for its email, so it starts verified and can log in at once, and changing its password later still needs the code that `POST /auth/2fa/generate` mails to that address. A staff account (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`: the courier, who logs in to the OrderNow app) is placed at an establishment with `establishmentId`, which also creates its active employee record in the same transaction (`department` names that record's department; a ticket handler's production areas are chosen with `ticketTypeIds`, one or several, which must be ticket types of that establishment and are saved in the same transaction, the department then mirroring the one with the lowest id; with `department` alone, which old clients still send, the area of the establishment named exactly like it becomes the only area), or is given to an employee record already on file with `employeeId`; without either, and for every other role, the user is not linked to any establishment. A FREE subscription is created for the new user in the background.
          *
          *     **Required permission** (any of): `user:create`
          */
@@ -681,7 +681,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh tokens
-         * @description Exchanges a refresh token for a new access + refresh pair on the same session and returns the user (`user.employeeId` included) and establishments again, like login. The submitted refresh token is blacklisted, so each one works once. Unlike login, it does not re-check whether the account is disabled, locked or unverified. The account is identified by the `uid` claim of the token, not by its email.
+         * @description Exchanges a refresh token for a new access + refresh pair on the same session, which takes the User-Agent and IP of the request, and returns the user (`user.employeeId` included) and establishments again, like login. The submitted refresh token is blacklisted, so each one works once. Unlike login, it does not re-check whether the account is disabled, locked or unverified. The account is identified by the `uid` claim of the token, not by its email. When the browser now matches another live session of the user from the same IP (it changed network), the pair is issued on that session and the one the token came from is deleted, so a browser is never listed twice. A token whose session was revoked re-creates it under the same id.
          */
         post: operations["AuthController_refresh"];
         delete?: never;
@@ -819,7 +819,7 @@ export interface paths {
         };
         /**
          * List my sessions
-         * @description Lists the caller's sessions, most recently active first. `current` flags the one making the request. Rows are removed only by the revoke endpoints, so sessions closed with POST /auth/logout and sessions whose refresh token has expired stay listed.
+         * @description Lists the caller's sessions, most recently active first. `current` flags the one making the request. A user has at most one session per browser and IP (see POST /auth/login); a request without a User-Agent opens a session of its own. Rows are removed by the revoke endpoints, an expired session when the same browser logs in again from the same IP, and the session a browser leaves when a refresh moves it onto its session at the new IP; sessions closed with POST /auth/logout and the other expired ones stay listed.
          */
         get: operations["AuthController_listSessions"];
         put?: never;
@@ -846,7 +846,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke a session
-         * @description Deletes one of the caller's sessions other than the current one. Only the session record goes: tokens already issued for it are not blacklisted, so that device keeps working until its access token expires, and refreshing with its refresh token re-creates the session.
+         * @description Deletes one of the caller's sessions other than the current one. Only the session record goes: tokens already issued for it are not blacklisted, so that device keeps working until its access token expires, and refreshing with its refresh token re-creates the session (or continues the session that browser already has from its current IP). A later login from that browser and IP opens a new session.
          */
         delete: operations["AuthController_revokeSession"];
         options?: never;
@@ -1002,7 +1002,7 @@ export interface paths {
         get: operations["EmployeesController_getEmployeeById"];
         /**
          * Update employee
-         * @description Partial update: omitted or null fields keep their value. `department` is applied like the rest (2 to 100 characters): for a ticket handler it has to be the name of the production area it works for. `isActive` and the establishment cannot be changed: sending `isActive` or `establishmentId` is rejected with 400. The caller must have access to the employee's establishment.
+         * @description Partial update: omitted or null fields keep their value. `department` is applied like the rest (2 to 100 characters). It does not touch the production areas stored for a ticket handler (`ticketTypeIds` of the employee): those change through `PUT /users/{id}/staff`, and `GET /tickets/my-sector` still matches the department by name. `isActive` and the establishment cannot be changed: sending `isActive` or `establishmentId` is rejected with 400. The caller must have access to the employee's establishment.
          *
          *     **Required permission** (any of): `employee:update`
          */
@@ -1096,7 +1096,7 @@ export interface paths {
         post?: never;
         /**
          * Delete establishment
-         * @description Refused with 409 `ESTABLISHMENT_HAS_HISTORY` when the establishment has any orders, payments on its tables, revenue records, deliveries or stock movements; the message lists what was found, e.g. `Establishment has history and can't be deleted (3 orders, 1 revenue records)`, and nothing is deleted.
+         * @description Refused with 409 `ESTABLISHMENT_HAS_HISTORY` when the establishment has any orders, payments on its tables, revenue records, deliveries, stock movements, subscription grants (free periods and discounts given by the super admin) or subscription payments (registered by hand by the super admin); the message lists what was found, e.g. `Establishment has history and can't be deleted (3 orders, 1 revenue records)`, and nothing is deleted.
          *
          *     Otherwise it deletes, in one transaction, the establishment and everything that belongs to it: tickets and their items, option groups, promotions, items (with their allergens, recipes and category/menu links), categories, menus, cards, tables, ticket types, ingredients, payment methods, employees, notifications, settings and operating days. Users linked to it are kept and only unlinked. Images in object storage are not deleted. The response echoes the deleted establishment without its `id`.
          *
@@ -1881,6 +1881,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/my-sectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the production areas of the caller
+         * @description The production areas (ticket types) the caller's employee record works for, lowest id first, as `{ ticketTypes: [{ id, name }] }`; ids are JSON numbers. The employee is the one linked to the caller's ACCOUNT, not the one that carries the caller's email (which is how `GET /tickets/my-sector` finds it). They are stored by `POST /auth/register` and `PUT /users/{id}/staff` (`ticketTypeIds`). An employee with none stored (a record from before they existed, or one created by `POST /employees`) falls back to the area of its establishment named exactly like its `department`, so the list has none or one. It only tells the web which areas to show: it does not limit what the tickets endpoints return.
+         *
+         *     **Required permission** (any of): `ticket:read`
+         */
+        get: operations["TicketsController_getMySectors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{id}": {
         parameters: {
             query?: never;
@@ -2318,7 +2340,7 @@ export interface paths {
         put?: never;
         /**
          * Create ingredient
-         * @description Creates an ingredient in `establishmentId`; the caller must own, work at, or administer it. `minStock` defaults to 0 and `allergens` to an empty list. The response returns `stock` and `costPerUnit` exactly as sent; the stored values are rounded to 3 and 2 decimals, and later reads return those. `minStock` comes back as stored, already rounded to 3 decimals.
+         * @description Creates an ingredient in `establishmentId`; the caller must own, work at, or administer it. `minStock` defaults to 0 and `allergens` to an empty list. `components` makes it a preparation made of other ingredients of the establishment (checked before anything is saved). The response returns `stock` and `costPerUnit` exactly as sent; the stored values are rounded to 3 and 2 decimals, and later reads return those. `minStock` comes back as stored, already rounded to 3 decimals.
          *
          *     **Required permission** (any of): `ingredient:create`
          */
@@ -2338,7 +2360,7 @@ export interface paths {
         };
         /**
          * List ingredients of an establishment
-         * @description Returns every ingredient of the establishment, in no guaranteed order.
+         * @description Returns every ingredient of the establishment, in no guaranteed order, each with what it carries from its components (`effectiveAllergens`, `effectivelyAvailable`, `blockedBy`).
          *
          *     **Required permission** (any of): `ingredient:read`
          *
@@ -2393,7 +2415,7 @@ export interface paths {
         get: operations["IngredientsController_findById"];
         /**
          * Update ingredient
-         * @description Partial update of an ingredient of an establishment the caller owns, works at, or administers: only the fields sent with a non-null value change, and the response returns them exactly as sent (stored values are rounded: `stock` and `minStock` to 3 decimals, `costPerUnit` to 2). `allergens`, when sent, replaces the whole list, but an allergen the ingredient already has cannot be kept (see 409). `updatedAt` moves only when a field other than `allergens` actually changes.
+         * @description Partial update of an ingredient of an establishment the caller owns, works at, or administers: only the fields sent with a non-null value change, and the response returns them exactly as sent (stored values are rounded: `stock` and `minStock` to 3 decimals, `costPerUnit` to 2). `allergens`, when sent, replaces the whole list, but an allergen the ingredient already has cannot be kept (see 409). `components`, when sent, replaces the whole composition ([] makes it a plain ingredient), in the same transaction as the other fields. `updatedAt` moves only when a field other than `allergens` or `components` actually changes.
          *
          *     **Required permission** (any of): `ingredient:update`
          */
@@ -2401,7 +2423,7 @@ export interface paths {
         post?: never;
         /**
          * Delete ingredient
-         * @description Deletes the ingredient together with its allergen list. The caller must own, work at, or administer the ingredient's establishment. Refused while an item recipe uses it.
+         * @description Deletes the ingredient together with its allergen list and, for a preparation, its composition. The caller must own, work at, or administer the ingredient's establishment. Refused while a dish recipe, a preparation or an option choice uses it.
          *
          *     **Required permission** (any of): `ingredient:delete`
          */
@@ -2420,7 +2442,7 @@ export interface paths {
         };
         /**
          * List the caller's notifications
-         * @description Returns the notifications the caller is a recipient of, newest first, as a 0-based page.
+         * @description Returns the notifications the caller is a recipient of, newest first, as a 0-based page. `status` picks the tab: `all` (default) is the whole inbox, i.e. everything that is not archived; `unread` and `read` split the inbox by `isRead`; `archived` lists only the archived ones (each carries its `archivedAt`). The boolean `archived` is a deprecated alias: `true` is `status=archived`, `false` is `status=all`; sending it together with `status` is a 400.
          *
          *     **Required permission** (any of): `notification:read`
          */
@@ -2516,7 +2538,7 @@ export interface paths {
         get?: never;
         /**
          * Archive notification
-         * @description Moves one of the caller's notifications out of the inbox (`GET /notifications?archived=true` lists them). It also marks it as read. Only the caller is affected. Idempotent.
+         * @description Moves one of the caller's notifications out of the inbox (`GET /notifications?status=archived` lists them). It also marks it as read. Only the caller is affected. Idempotent.
          *
          *     **Required permission** (any of): `notification:update`
          */
@@ -2739,7 +2761,7 @@ export interface paths {
         };
         /**
          * List items of an establishment without some allergens
-         * @description Same list as `GET /items/establishment/{establishmentId}`, minus every item that has any of `excludeAllergens` among its direct allergens or among its recipe ingredients' allergens. Without `excludeAllergens` nothing is left out. Not paginated; order is not guaranteed.
+         * @description Same list as `GET /items/establishment/{establishmentId}`, minus every item that has any of `excludeAllergens` among its direct allergens or among the effective allergens of its recipe ingredients (their own plus, for a preparation, those of everything it is made of, at any depth). The allergens of the options are not counted: picking one is optional. Without `excludeAllergens` nothing is left out. Not paginated; order is not guaranteed.
          *
          *     **Required permission** (any of): `item:read`
          *
@@ -3809,7 +3831,7 @@ export interface paths {
         put?: never;
         /**
          * Create a staff order
-         * @description Creates an order at a table and sends it straight to the kitchen, in a POST_PAID and in a PRE_PAID establishment alike: prices the cart, takes the stock of tracked items, stores the order as `IN_PROGRESS`, generates its tickets (state `OPEN`) and marks the table `OCCUPIED`. Nobody has to approve it, not even the cashier. The stock, the order, the tickets and the table are saved in one transaction: a failed order leaves everything as it was. After the commit the order and its tickets are announced on the realtime topics. The order is born without a payment (`paymentId` null) and the cashier collects it afterwards with `POST /check-out/pay`, once the kitchen has served every ticket. PRE_PAID only decides what happens with the order a diner places from their own phone. Diners ordering online (`POST /orders/guest`) are different: in a POST_PAID establishment their order waits as `PENDING_APPROVAL` until it is approved with `POST /check-out/approve/{orderId}`, and in a PRE_PAID one as `PENDING` until its payment is approved. Only for callers with access to the table's establishment: its owner, its employees, and super admins. The order starts at `revision` 0; read it with `GET /orders/{id}` before editing its items (`PUT /orders/{id}/items`). `data` is a confirmation text, not the order.
+         * @description Creates an order at a table and sends it straight to the kitchen, in a POST_PAID and in a PRE_PAID establishment alike: prices the cart, takes the stock of tracked items, stores the order as `IN_PROGRESS`, generates its tickets (state `OPEN`) and marks the table `OCCUPIED`. Nobody has to approve it, not even the cashier. The stock, the order, the tickets and the table are saved in one transaction: a failed order leaves everything as it was. After the commit the order and its tickets are announced on the realtime topics. The order is born without a payment (`paymentId` null) and the cashier collects it afterwards with `POST /check-out/pay`, once the kitchen has served every ticket. PRE_PAID only decides what happens with the order a diner places from their own phone. Diners ordering online (`POST /orders/guest`) are different: in a POST_PAID establishment their order waits as `PENDING_APPROVAL` until it is approved with `POST /check-out/approve/{orderId}`, and in a PRE_PAID one as `PENDING` until its payment is approved. With `channel` `DELIVERY` and no `tableId` it is an order for delivery taken by phone (`establishmentId`, `customerName` and `delivery` say where it goes and to whom): it has no table, goes to the kitchen the same way, and the courier or the cashier collects it afterwards. Staff can load it even when the establishment offers no delivery to diners: it needs neither a plan with delivery nor the `deliveryOrdersEnabled` switch, which only stop the diners' orders (`POST /orders/guest` answers 409 `DELIVERY_NOT_AVAILABLE`). Only for callers with access to the table's establishment (the one of `establishmentId` for a delivery order): its owner, its employees, and super admins. The order starts at `revision` 0; read it with `GET /orders/{id}` before editing its items (`PUT /orders/{id}/items`). `data` is a confirmation text, not the order.
          */
         post: operations["OrdersController_createOrder"];
         delete?: never;
@@ -6798,6 +6820,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscriptions/admin/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the grants given to restaurants (super admin)
+         * @description A 0-based page of the grants of the whole platform, newest created first, each with its restaurant, owner, `state` (worked out now: SCHEDULED, ACTIVE, ENDED or REVOKED) and `effectiveEnd`. The filters combine with AND: `establishmentId`, `ownerId` (the restaurants that user owns), `type` and `state`.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionGrantsController_findGrants"];
+        put?: never;
+        /**
+         * Give one or more restaurants a free period or a discount (super admin)
+         * @description Creates ONE grant per restaurant in `establishmentIds` (1 to 50), all with the same terms, in one transaction: when any of them cannot be given, none is created. `FREE_PERIOD` gives `planType` (BASIC, PRO or ENTERPRISE) for free and is an entitlement on its own. `PERCENT_DISCOUNT` gives `percent` (1 to 99) off what the restaurant is charged and no access by itself; 100% is a FREE_PERIOD. The grant starts at `startsAt` (default now) and ends after `months` (1 to 36, counted from the start, the day of the month kept or clamped to the last day of a shorter month) or at `endsAt`: send exactly one of the two. `startsAt` may be in the past only while the grant is still running. A grant that starts later is SCHEDULED until then. `reason` is written for the restaurant: its administrators see it in their billing view (`GET /establishments/{establishmentId}/billing` and its history). A grant is never edited: to change one, revoke it and create another.
+         *
+         *     A restaurant has at most ONE live FREE_PERIOD and ONE live PERCENT_DISCOUNT at any instant: an overlapping grant of the same type answers 409 `SUBSCRIPTION_GRANT_OVERLAP`, naming the grant in the way in `context.conflictingGrantId`. A restaurant whose owner a provider (Stripe or Mercado Pago) may still bill is refused with 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` (never two billers): its owner cancels first. The answer lists the created grants in the order of `establishmentIds`.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SubscriptionGrantsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/grants/{grantId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a grant (super admin)
+         * @description Takes a grant back from now on: it records who revoked it, when and why (`revokeReason`), and its `state` becomes REVOKED. A grant that had not started never applies. There is no edit: revoke it and create another. A revocation is final.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SubscriptionGrantsController_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/establishments/{establishmentId}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Billing summary of a restaurant (super admin)
+         * @description What entitles the restaurant to a plan right now (`entitlement`: `state` ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, its `source`, the `planType` it has and until when it is covered), its grants that are ACTIVE or SCHEDULED, its latest 10 manual `payments` (of every status, newest registered first), and a `quote`: the list monthly price in ARS of every active paid plan, the percent off that a payment registered now would get from the ACTIVE PERCENT_DISCOUNT grant (`discount`, null when there is none) and where such a payment would start (`nextPeriodStart`).
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionGrantsController_getBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the payments of the platform (super admin)
+         * @description A 0-based page of the payments of the whole platform, newest registered first, each with its restaurant, owner, plan, amounts, discount, period, `receipt` and who registered it. The filters combine with AND: `establishmentId`, `ownerId` (the restaurants that user owns), `source` (MANUAL, MERCADO_PAGO or STRIPE), `status`, `method`, and `from` / `to` (a half-open range, `from` included and `to` excluded, on `paidAt`, or on `createdAt` for the payments that have no `paidAt`: the ones a provider recorded).
+         *
+         *     The payments Stripe and Mercado Pago recorded are listed too, but they are recorded for the OWNER's subscription and name no restaurant yet: `establishmentId`, `establishmentName`, `ownerUserId`, `ownerEmail`, `planType` and the manual fields are null on them, and the `establishmentId` and `ownerId` filters never return them.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionPaymentsAdminController_findPayments"];
+        put?: never;
+        /**
+         * Register a payment received by hand (super admin)
+         * @description Registers money received in cash or by bank transfer for ONE restaurant, and makes the restaurant covered by `planType` for `months` months from `periodStart` (default: the later of now and the end of its latest live manual payment, so a renewal registered in advance chains after the coverage that is running). A restaurant that was LOCKED is ACTIVE from then on.
+         *
+         *     It is recorded as a snapshot: `listAmount` (the monthly list price of the plan times `months`), the `discountPercent` that applied (the PERCENT_DISCOUNT grant of the restaurant that was ACTIVE at `paidAt`; `discountSource` GRANT and its `grantId`), the owner and the super admin who registered it. `amount` is the money actually RECEIVED and is recorded as it is: it may differ from the list price less the discount, and the service does not refuse a different amount (the answer carries both so a screen can warn). The multi-location discount for owners of several restaurants is not applied yet.
+         *
+         *     Once it is registered, the owner of the restaurant is emailed the detail of the payment, at the address recorded on it: the restaurant, the plan, the period, the list price, the discount, how it was paid, the `reference` and the `amount` received. The notes, who registered it and the receipt are never in it. The email goes out in the background: the answer does not wait for it, and one that cannot be sent never fails the registration (it is logged and not retried). One email per registration: voiding a payment or uploading its receipt sends none.
+         *
+         *     It runs under the owner's subscription lock, so two payments registered at once chain one after the other. A restaurant whose owner a provider (Stripe or Mercado Pago) may still bill is refused with 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` (never two billers): its owner cancels first. There is no idempotency key: registering the same payment twice records it twice (void the extra one).
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SubscriptionPaymentsAdminController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payments/{paymentId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the receipt of a manual payment (super admin)
+         * @description The file itself, not wrapped in the JSON envelope, streamed from the private bucket (there are no presigned URLs: it goes through the API, and through this check, every time). `Content-Type` is what the content was detected to be. The name in `Content-Disposition` is generated (`receipt-{paymentId}.{ext}`), never the sender's: a photo is `inline`, a PDF an `attachment`. `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`, an `ETag` (`If-None-Match` gets a 304) and `Accept-Ranges: bytes`.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionPaymentsAdminController_downloadReceipt"];
+        /**
+         * Store the receipt of a manual payment (super admin)
+         * @description Stores the file in the `receipt` field as the receipt of a payment registered by hand (a PDF, JPEG, PNG or WebP of up to 10 MB), in the PRIVATE bucket: it is never public and there are no links to it. What the file is comes from its first bytes, never from its name or the type the client declared, so an executable renamed to look like a photo, a GIF or an SVG is refused. The bytes are kept as they came (nothing is re-encoded: a receipt is evidence) and their SHA-256 is recorded. The name shown is the sender's, cleaned.
+         *
+         *     A payment has ONE receipt: sending another replaces it. The new file is stored first, the payment is updated second, and the old file is deleted last (a failed delete only logs), so a failure never loses the receipt that was there. A voided payment takes no new receipt. Answers the payment.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["SubscriptionPaymentsAdminController_storeReceipt"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payments/{paymentId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void a manual payment (super admin)
+         * @description For a payment registered by mistake: its `status` becomes VOIDED and it records who voided it, when and why (`voidReason`). `voidReason` is written for the restaurant: its administrators read it, with `voidedAt`, in their billing history (`GET /establishments/{establishmentId}/billing/history`), while who voided it stays with OrderNow. A voided payment pays for nothing: the coverage of the restaurant is recomputed from the payments that are left, and the ones registered after it keep their own dates. The row and its receipt stay as the trail; nothing is deleted. A voiding is final: register the payment again if it was right. Only a manual payment can be voided.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SubscriptionPaymentsAdminController_voidPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a restaurant stands with its plan (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. The `entitlement` (ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, what gives it, the plan it has and `coveredUntil`), the `grants` (bonifications) that are running or coming, each with its `reason` (written for the restaurant), and the `discount` a payment registered now would get, from the ACTIVE PERCENT_DISCOUNT grant (null when none).
+         *
+         *     The response does NOT include: the internal notes of OrderNow, who registered a payment or gave a grant, the price list, the email of any account, provider ids or a checkout (nothing is billed by a provider at launch, so there is no such block). The payments and the receipts are in `/billing/history`.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["OwnerBillingController_getBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The payments and bonifications of a restaurant (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. A 0-based page of the history of THAT restaurant, newest first, with the payments received for it and the bonifications it was given in one list, told apart by `kind` (`PAYMENT` or `GRANT`). A payment is dated by `paidAt` (`createdAt` when it has none), a grant by `startsAt`; at the same instant a payment comes first, then the `id`, so the order never changes between pages. `totalElements` is exact.
+         *
+         *     A PAYMENT carries the snapshot of what was charged: `amount` received, `listAmount`, `discountPercent`, `discountSource` and `grantId`, exactly as they were when it was registered (never worked out again), its plan, its period, its `reference` and its `receipt` (`available`, `contentType`, `sizeBytes`: never the name of the file, where it is stored or its hash). A VOIDED payment is shown with `voidedAt` and `voidReason` (written for the restaurant); its receipt is `available: false` and its `reference` is null, because a payment voided for being filed under the wrong restaurant can carry the receipt and the bank reference of a transfer of ANOTHER restaurant. A GRANT carries its type, plan or percent, dates, `effectiveEnd`, `state` and the `reason` OrderNow wrote for the restaurant, including the ones that ended or were taken back.
+         *
+         *     The response does NOT include: internal notes, who registered or voided a payment, who gave or revoked a grant or why it was revoked, the email of any account, or a row of any other restaurant (not even of another restaurant of the same owner: ask each one).
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["OwnerBillingController_getHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing/payments/{paymentId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the receipt of a payment of a restaurant (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. The file itself, not wrapped in the JSON envelope, streamed from the private bucket (there are no presigned URLs: it goes through the API, and through this check, every time). The payment is looked up by its id AND this restaurant, so a payment of any other restaurant answers the same 404 as one that does not exist. `Content-Type` is what the content was detected to be. The name in `Content-Disposition` is generated (`receipt-{paymentId}.{ext}`), never the sender's: a photo is `inline`, a PDF an `attachment`. `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`, an `ETag` (`If-None-Match` gets a 304) and `Accept-Ranges: bytes`.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["OwnerBillingController_downloadReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plans": {
         parameters: {
             query?: never;
@@ -7755,6 +8017,13 @@ export interface components {
              */
             code: string;
         };
+        TwoFactorActivatedResponseDto: {
+            /**
+             * @description The token that trusts the client that activated 2FA, so its next login is not asked for a code. Store it on the client and send it as `deviceToken` in every login; it is trusted for 90 days since the last login that sends it. It is shown once and cannot be recovered: only its hash is kept. Activating 2FA again replaces every earlier token
+             * @example q3J9v1kYw0Xb7mZtC5nPaR2eLdUo8HsFgTiN4yVxKjA
+             */
+            deviceToken: string;
+        };
         Disable2faDto: {
             /**
              * @description Current password
@@ -7924,10 +8193,18 @@ export interface components {
              */
             role?: "ROLE_WAITER" | "ROLE_TICKET_HANDLER" | "ROLE_CASHIER" | "ROLE_DELIVERY";
             /**
-             * @description Department of the employee record; surrounding spaces are trimmed. For a ticket handler it is the exact name of the production area whose orders the person sees (GET /tickets/my-sector). Sent without `role` it changes the department alone; sent with a different `role` it wins over the department of that role
+             * @description Department of the employee record; surrounding spaces are trimmed. Sent without `role` it changes the department alone; sent with a different `role` it wins over the department of that role. For a ticket handler, `ticketTypeIds` is the way to choose its production areas; a `department` alone still works for old clients: it has to be the exact, case-sensitive name of a production area of the establishment, which then becomes the only area of the account (an empty area list when none is called so), and it is ignored when `ticketTypeIds` is sent too
              * @example Barra
              */
             department?: string;
+            /**
+             * @description Production areas (ticket types, `GET /ticket-types`) the ticket handler works for: they REPLACE the ones it had, so send the whole list. Only for an account that ends up with `ROLE_TICKET_HANDLER` (400 otherwise; it may be given together with `role`), and placed at an establishment (400 without an employee record). Every id has to be a ticket type of THAT establishment: an unknown id, or one of another establishment, is a 400 and nothing changes. The areas are saved in the same transaction as the account and its employee record. The department of the record is then derived as the name of the area with the lowest id. A change of `role` away from `ROLE_TICKET_HANDLER` clears the areas; a change to it without `ticketTypeIds` gives the area called `Cocina`, when the establishment has one
+             * @example [
+             *       2,
+             *       5
+             *     ]
+             */
+            ticketTypeIds?: number[] | null;
         };
         UpdateOwnerRoleDto: {
             /**
@@ -8021,6 +8298,16 @@ export interface components {
             email: string;
             /** @example S3cret!pass */
             password: string;
+            /**
+             * @description The code emailed after a login answered `TWO_FACTOR_REQUIRED`. Send it by repeating the same request. Omit it otherwise (an empty string is a 400); sending it where none is needed is harmless. Exactly 6 characters (length is the only format check)
+             * @example 482913
+             */
+            twoFactorCode?: string;
+            /**
+             * @description The `deviceToken` this client was given when it last signed in with a code (`data.deviceToken` of the login that issued it, or the response of `POST /users/me/security/2fa/verify`). Send it on every login so an account with 2FA on is not asked for a code again; it is trusted for 90 days since the last login that sent it. Omit it when the client has none. An unknown, expired or another account's token is ignored: the login is asked for a code as if none came. Ignored while the account has 2FA off
+             * @example q3J9v1kYw0Xb7mZtC5nPaR2eLdUo8HsFgTiN4yVxKjA
+             */
+            deviceToken?: string;
         };
         AuthUserResponseDto: {
             /**
@@ -8265,6 +8552,11 @@ export interface components {
             user: components["schemas"]["AuthUserResponseDto"];
             /** @description Establishments the user owns, plus the one their active employee record points at (if any) */
             establishments: components["schemas"]["EstablishmentResponseDto"][];
+            /**
+             * @description Present ONLY when this login just trusted the client: the account has 2FA on and the login carried a valid `twoFactorCode` (the client had no trusted `deviceToken`). Store it on the client and send it as `deviceToken` in every later login, so no code is asked for 90 days since the last login that sends it. It is shown once and cannot be recovered: only its hash is kept. Absent on any other login
+             * @example q3J9v1kYw0Xb7mZtC5nPaR2eLdUo8HsFgTiN4yVxKjA
+             */
+            deviceToken?: string;
         };
         RegisterDto: {
             /**
@@ -8300,15 +8592,23 @@ export interface components {
              */
             planType?: string | null;
             /**
-             * @description Workplace of a staff account. Honored only by POST /auth/register, and only when every role is a staff role (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`; 400 otherwise). The caller must have access to the establishment (403), which must exist (404) and have room for one more employee on the owner's plan (403 `PLAN_LIMIT_EXCEEDED`). The account and its active employee record are created in one transaction; the employee takes the account's name, email and phone, with position and department derived from the role (`department` overrides the department). Omitted, a staff account has no workplace, unless `employeeId` gives it one. To give the account to an employee already on file instead, send `employeeId`; with both, the employee has to work at this establishment (400 otherwise). POST /auth/signup and POST /auth/register-first-user ignore it
+             * @description Workplace of a staff account. Honored only by POST /auth/register, and only when every role is a staff role (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`; 400 otherwise). The caller must have access to the establishment (403), which must exist (404) and have room for one more employee on the owner's plan (403 `PLAN_LIMIT_EXCEEDED`). With `ROLE_DELIVERY` the plan of the establishment has to include delivery too (403 `PLAN_LIMIT_EXCEEDED`; also with `employeeId`). The account and its active employee record are created in one transaction; the employee takes the account's name, email and phone, with position and department derived from the role (`department` overrides the department). Omitted, a staff account has no workplace, unless `employeeId` gives it one. To give the account to an employee already on file instead, send `employeeId`; with both, the employee has to work at this establishment (400 otherwise). POST /auth/signup and POST /auth/register-first-user ignore it
              * @example 12
              */
             establishmentId?: number | null;
             /**
-             * @description Department of the employee record created with the account; surrounding spaces are trimmed. Without it the department comes from the role (`Salón` for `ROLE_WAITER`, `Caja` for `ROLE_CASHIER`, `Cocina` for `ROLE_TICKET_HANDLER`, `Delivery` for `ROLE_DELIVERY`). Honored only by POST /auth/register together with `establishmentId` (400 without it), and never together with `employeeId` (400: that employee keeps its own department, which PUT /employees/{id} changes). For a ticket handler it has to be, letter for letter, the name of a production area (ticket type) of the establishment: GET /tickets/my-sector finds the area by the exact, case-sensitive name and answers an empty list for any other. Not checked against the areas. POST /auth/signup and POST /auth/register-first-user ignore it
+             * @description Department of the employee record created with the account; surrounding spaces are trimmed. Without it the department comes from the role (`Salón` for `ROLE_WAITER`, `Caja` for `ROLE_CASHIER`, `Cocina` for `ROLE_TICKET_HANDLER`, `Delivery` for `ROLE_DELIVERY`). Honored only by POST /auth/register together with `establishmentId` (400 without it), and never together with `employeeId` (400: that employee keeps its own department, which PUT /employees/{id} changes). For a ticket handler, `ticketTypeIds` is the way to choose its production areas, and wins over `department` when both are sent. Alone, `department` still works for old clients: it has to be, letter for letter, the name of a production area (ticket type) of the establishment, which then becomes the only area of the account (`GET /tickets/my-sector` finds the area by the exact, case-sensitive name and answers an empty list for any other). Not checked against the areas. POST /auth/signup and POST /auth/register-first-user ignore it
              * @example Barra
              */
             department?: string | null;
+            /**
+             * @description Production areas (ticket types, `GET /ticket-types`) a ticket handler works for: one or several, so a person can cover the kitchen and the grill but not the bar. Honored only by POST /auth/register, only for `ROLE_TICKET_HANDLER` (400 for any other role), together with `establishmentId` (400 without it) and never together with `employeeId` (400: that employee keeps its own areas). Every id has to be a ticket type of THAT establishment: an unknown id, or one of another establishment, is a 400 and nothing is created. The account, its employee record and its areas are created in one transaction. With `ticketTypeIds`, `department` is ignored: the department of the employee record is derived as the name of the area with the lowest id. Without either, a ticket handler gets the department `Cocina` and the area of the establishment called that, when there is one. POST /auth/signup and POST /auth/register-first-user ignore it
+             * @example [
+             *       2,
+             *       5
+             *     ]
+             */
+            ticketTypeIds?: number[] | null;
             /**
              * @description Employee record already on file that the new account is given to, instead of creating a new record. Honored only by POST /auth/register, and only when every role is a staff role (400 otherwise). The employee must exist (404), be active and have no account yet (409 `EMPLOYEE_NOT_LINKABLE`) and carry exactly the `email` of the account (400): GET /tickets/my-sector finds the employee by that email. The caller must have access to its establishment (403); `establishmentId`, when sent, has to be that establishment (400). The employee keeps its name, phone, position and department, and no plan limit applies because nobody is added to the headcount. Without it, `establishmentId` creates a new employee. POST /auth/signup and POST /auth/register-first-user ignore it
              * @example 34
@@ -8418,7 +8718,7 @@ export interface components {
             lastActive: string;
             /**
              * Format: date-time
-             * @description When the session was opened
+             * @description When the session was opened: the first login from this browser and IP. A later login from them continues the session and keeps this date
              * @example 2026-09-20T08:15:42.000Z
              */
             createdAt: string;
@@ -8626,7 +8926,7 @@ export interface components {
              */
             position: string;
             /**
-             * @description Free-text department
+             * @description Free-text department. For a ticket handler it is the legacy mirror of its areas: the name of the one with the lowest ticket type id (`ticketTypeIds`), which `GET /tickets/my-sector` still matches by name
              * @example Salón
              */
             department: string;
@@ -8647,6 +8947,14 @@ export interface components {
              * @example 5b7c9d2e-3f4a-4b6c-8d9e-1a2b3c4d5e6f
              */
             userId: string | null;
+            /**
+             * @description Production areas (ticket types: `GET /ticket-types`) this employee works for, lowest id first; empty when there are none. They are stored when a ticket handler is created (`POST /auth/register`, `ticketTypeIds`) or edited (`PUT /users/{id}/staff`, `ticketTypeIds`). Only the stored links are listed: an employee from before they existed, or one made by `POST /employees`, reports an empty list although `GET /tickets/my-sectors` still finds its area by the `department` name. `department` mirrors the first of these areas
+             * @example [
+             *       2,
+             *       5
+             *     ]
+             */
+            ticketTypeIds: number[];
             /**
              * @description True when the employee is created. `DELETE /users/{id}` and `DELETE /users/me` set it to false when they delete the linked account, and no endpoint sets it back to true: an inactive employee has no account and cannot be given one, does not count toward the plan's employee limit, and keeps its email taken until `DELETE /employees/{id}` removes it
              * @example true
@@ -9550,10 +9858,15 @@ export interface components {
              */
             allowSeparateServing: boolean;
             /**
-             * @description Whether the establishment takes orders for delivery. The plan must also include delivery: the public menu card says whether it is accepting
+             * @description Whether the establishment takes the diners' orders for delivery. The plan must also include delivery: the public menu card says whether it is accepting. The staff can still load a delivery order by hand whatever this says
              * @example false
              */
             deliveryOrdersEnabled: boolean;
+            /**
+             * @description Whether the plan of THIS restaurant includes delivery: true when its plan, or a grant or manual payment of this restaurant, has it (a restaurant of a super admin always does), false otherwise. Read only: the PUT ignores it. It says what the plan allows, apart from `deliveryOrdersEnabled`, the switch the owner turns. When false, delivery is not available to the diners: the menu card is not accepting, no account can be registered with or changed to `ROLE_DELIVERY` (403 `PLAN_LIMIT_EXCEEDED`), and `deliveryOrdersEnabled` cannot be turned on. The staff can still load a delivery order by hand (`POST /orders` with `channel` `DELIVERY`): neither this field nor the switch gates it
+             * @example true
+             */
+            deliveryIncludedInPlan: boolean;
             /**
              * Format: date-time
              * @description Until when delivery orders are paused (`PUT /establishments/:id/settings/delivery-pause`); null when they are not. A pause that already ended reads as null: the establishment takes orders again by itself
@@ -9758,7 +10071,7 @@ export interface components {
              */
             allowSeparateServing?: boolean;
             /**
-             * @description Whether the establishment takes orders for delivery. Turning it on needs a plan that includes delivery (403 `PLAN_LIMIT_EXCEEDED`); turning it off needs nothing
+             * @description Whether the establishment takes the diners' orders for delivery. Turning it on needs a plan that includes delivery (403 `PLAN_LIMIT_EXCEEDED`); turning it off needs nothing. The staff can still load a delivery order by hand whatever this says
              * @example false
              */
             deliveryOrdersEnabled?: boolean;
@@ -10479,6 +10792,19 @@ export interface components {
             /** @description Tickets of the caller's sector */
             data: components["schemas"]["TicketDto"][];
         };
+        MySectorDto: {
+            /**
+             * @description Ticket type ID, a JSON number
+             * @example 2
+             */
+            id: number;
+            /** @example Cocina */
+            name: string;
+        };
+        MySectorsDto: {
+            /** @description The production areas the caller's employee record works for, lowest id first; empty when it has none */
+            ticketTypes: components["schemas"]["MySectorDto"][];
+        };
         UpdateTicketStateDto: {
             /**
              * @description Preparation state. Only moves forward: OPEN → IN_PROGRESS → CLOSED → SERVED
@@ -10959,7 +11285,10 @@ export interface components {
             id: number;
             /** @example Lunch Menu */
             name: string;
-            /** @example Available every day from 12pm to 3pm. */
+            /**
+             * @description Empty string when the menu has no description
+             * @example Available every day from 12pm to 3pm.
+             */
             description: string;
             /** @description When the menu is active, in the establishment timezone. Empty = always active */
             timeRanges: components["schemas"]["TimeRangeDto"][];
@@ -11029,8 +11358,11 @@ export interface components {
             iconName: string;
             /** @description When the menu is active, in the establishment timezone. The menu is active while any range matches. Omitted, null or empty = always active */
             timeRanges?: components["schemas"]["TimeRangeDto"][] | null;
-            /** @example Available every day from 12pm to 3pm. */
-            description: string;
+            /**
+             * @description Free text about the menu, trimmed, up to 500 characters. Omitted, null, empty or blank = no description: the menu stores and returns an empty string
+             * @example Available every day from 12pm to 3pm.
+             */
+            description?: string | null;
             /**
              * @description Unavailable menus are hidden from the public menu card, and items cannot be ordered through them
              * @example true
@@ -11082,7 +11414,7 @@ export interface components {
              */
             name?: string | null;
             /**
-             * @description Omitted or null = unchanged
+             * @description Free text about the menu, trimmed, up to 500 characters. Omitted or null = unchanged; an empty or blank string clears it (the menu then returns an empty string)
              * @example Available every day from 12pm to 3pm.
              */
             description?: string | null;
@@ -11287,7 +11619,7 @@ export interface components {
         };
         MenuCopyWarningDto: {
             /**
-             * @description STOCK_NOT_COPIED (dishes that track stock arrive untracked), REUSED_ITEM_PRICE_DIFFERS (a dish the branch already had keeps its own price), COMBO_COMPONENT_INCLUDED (components of a combo that are not in the menu were copied too), IMAGE_KEPT_SHARED (an image could not be copied and still points at the source branch), REUSED_GROUP_DIFFERS (a library option group the branch already had, matched by name, differs from the source one and the copied dishes use the branch's), FOREIGN_REFERENCE_DROPPED (combo options of the new dishes that pointed at a dish of another establishment, old data, were left out)
+             * @description STOCK_NOT_COPIED (dishes that track stock arrive untracked), REUSED_ITEM_PRICE_DIFFERS (a dish the branch already had keeps its own price), COMBO_COMPONENT_INCLUDED (components of a combo that are not in the menu were copied too), IMAGE_KEPT_SHARED (an image could not be copied and still points at the source branch), REUSED_GROUP_DIFFERS (a library option group the branch already had, matched by name, differs from the source one and the copied dishes use the branch's), FOREIGN_REFERENCE_DROPPED (combo options of the new dishes that pointed at a dish of another establishment, old data, were left out), CHOICE_INGREDIENT_NOT_FOUND (ingredients that the copied options add and the branch has no ingredient with the same name for: the options are created without them; `count` is how many links were left out)
              * @example STOCK_NOT_COPIED
              */
             code: string;
@@ -11386,6 +11718,18 @@ export interface components {
          * @enum {string}
          */
         Allergen: "GLUTEN" | "DAIRY" | "EGGS" | "NUTS" | "PEANUTS" | "SOY" | "FISH" | "SHELLFISH" | "SESAME" | "CELERY" | "MUSTARD" | "LUPIN" | "MOLLUSKS" | "SULFITES";
+        IngredientAmountInputDto: {
+            /**
+             * @description An ingredient of the same establishment (any other id, or one that does not exist, answers 404), listed once
+             * @example 7
+             */
+            ingredientId: number;
+            /**
+             * @description Amount used, in the ingredient's unit (stored with up to 3 decimals). Omitted or null: not given
+             * @example 0.5
+             */
+            quantity?: number | null;
+        };
         CreateIngredientDto: {
             /**
              * @description Ingredient name
@@ -11430,10 +11774,52 @@ export interface components {
              */
             allergens?: components["schemas"]["Allergen"][] | null;
             /**
+             * @description Makes the ingredient a PREPARATION made of these ingredients of the same establishment (the pizza dough of flour, yeast and water), each listed once with an optional amount per unit of the preparation. The preparation then carries their allergens (`effectiveAllergens`) and is unavailable while any of them is out (`effectivelyAvailable`, `blockedBy`), at any depth. Omitted, null or [] makes a plain ingredient
+             * @example [
+             *       {
+             *         "ingredientId": 7,
+             *         "quantity": 0.5
+             *       },
+             *       {
+             *         "ingredientId": 8,
+             *         "quantity": null
+             *       }
+             *     ]
+             */
+            components?: components["schemas"]["IngredientAmountInputDto"][] | null;
+            /**
              * @description Establishment the ingredient belongs to
              * @example 1
              */
             establishmentId: number;
+        };
+        IngredientAmountResponseDto: {
+            /**
+             * @description Ingredient ID
+             * @example 7
+             */
+            ingredientId: number;
+            /** @example Harina 0000 */
+            name: string;
+            /**
+             * @description The ingredient's unit, which `quantity` refers to
+             * @example KG
+             */
+            unit: components["schemas"]["UnitOfMeasure"];
+            /**
+             * @description Amount used, in `unit` (up to 3 decimals); null when it was saved without one
+             * @example 0.5
+             */
+            quantity: number | null;
+        };
+        IngredientRefDto: {
+            /**
+             * @description Ingredient ID
+             * @example 7
+             */
+            id: number;
+            /** @example Harina 0000 */
+            name: string;
         };
         IngredientResponseDto: {
             /**
@@ -11497,6 +11883,41 @@ export interface components {
              */
             keepRemovableDishes: boolean;
             /**
+             * @description What the preparation is made of, in the order it was saved; empty for a plain ingredient
+             * @example [
+             *       {
+             *         "ingredientId": 7,
+             *         "name": "Harina 0000",
+             *         "unit": "KG",
+             *         "quantity": 0.5
+             *       }
+             *     ]
+             */
+            components: components["schemas"]["IngredientAmountResponseDto"][];
+            /**
+             * @description true when `components` is not empty
+             * @example true
+             */
+            isPreparation: boolean;
+            /**
+             * @description Its own `allergens` plus those of everything it is made of, at any depth, in the order of the `Allergen` enum. What the dishes and options that use it carry
+             * @example [
+             *       "GLUTEN",
+             *       "DAIRY"
+             *     ]
+             */
+            effectiveAllergens: components["schemas"]["Allergen"][];
+            /**
+             * @description false while it is out by hand (`available`) or is a preparation made of an ingredient that is out, at any depth: the dishes and options that use it are not sold. Worked out when read; the cascade never changes `available`
+             * @example true
+             */
+            effectivelyAvailable: boolean;
+            /**
+             * @description What keeps it unavailable: the ingredients marked out by hand among itself and everything it is made of (the base ingredient that ran out, or a preparation on the way marked out itself). Sorted by name; empty while `effectivelyAvailable`
+             * @example []
+             */
+            blockedBy: components["schemas"]["IngredientRefDto"][];
+            /**
              * Format: date-time
              * @example 2026-09-20T14:30:00.000Z
              */
@@ -11547,6 +11968,16 @@ export interface components {
              *     ]
              */
             allergens?: components["schemas"]["Allergen"][] | null;
+            /**
+             * @description Replaces the whole composition of the preparation: ingredients of the same establishment, each listed once, never the ingredient itself nor one that already contains it at any depth (a cycle, 400). [] makes it a plain ingredient again. Omitted or null keeps the current composition
+             * @example [
+             *       {
+             *         "ingredientId": 7,
+             *         "quantity": 0.5
+             *       }
+             *     ]
+             */
+            components?: components["schemas"]["IngredientAmountInputDto"][] | null;
         };
         /**
          * @description Audience. `PLATFORM`: every restaurant owner (holders of `ROLE_ADMIN`); only a super admin may send it. `ESTABLISHMENT`: the establishment's owner and its active employees' user accounts; the caller must have access to the establishment. The sender never receives their own notification
@@ -11630,11 +12061,19 @@ export interface components {
             readAt: string | null;
             /**
              * Format: date-time
+             * @description When the caller archived it (it is listed under `status=archived`, not in the inbox); null while it is in the inbox
+             * @example null
+             */
+            archivedAt: string | null;
+            /**
+             * Format: date-time
              * @description When the notification was sent
              * @example 2026-09-25T14:30:00.000Z
              */
             createdAt: string;
         };
+        /** @enum {string} */
+        NotificationStatus: "unread" | "read" | "archived" | "all";
         /**
          * @description Operating system of the phone
          * @enum {string}
@@ -11675,6 +12114,21 @@ export interface components {
              * @example false
              */
             keepRemovableDishes: boolean;
+            /**
+             * @description true when the ingredient is a preparation made of other ingredients (`components` on `GET /ingredients/{id}`)
+             * @example false
+             */
+            isPreparation: boolean;
+            /**
+             * @description false while the ingredient is out by hand (`available`) or is a preparation made of an ingredient that is out, at any depth. Worked out when read: the cascade never changes `available`
+             * @example true
+             */
+            effectivelyAvailable: boolean;
+            /**
+             * @description What keeps it unavailable: the ingredients marked out by hand among itself and everything it is made of (the base ingredient that ran out, or a preparation on the way marked out itself). Sorted by name; empty while `effectivelyAvailable`
+             * @example []
+             */
+            blockedBy: components["schemas"]["IngredientRefDto"][];
         };
         AvailabilityImpactDishDto: {
             /** @example 40 */
@@ -11721,9 +12175,9 @@ export interface components {
              * @example false
              */
             keepRemovableDishes: boolean;
-            /** @description Dishes that stop being sold (marking out) or come back (restoring): the ones that cannot be made without the ingredient (a chip marked `critical`, a chip nobody decided about, or a recipe line) and, through a combo, the ones that depend on a dish that does. A dish whose chip is `critical: false` is never listed */
+            /** @description Dishes that stop being sold (marking out) or come back (restoring): the ones that cannot be made without the ingredient (a chip marked `critical`, a chip nobody decided about, or a recipe line) and, through a combo, the ones that depend on a dish that does. The same goes for every preparation made of the ingredient (at any depth), which goes out and comes back with it: the dishes whose recipe or chips use the preparation are listed too. A dish whose chip is `critical: false` is never listed */
             dishes: components["schemas"]["AvailabilityImpactDishDto"][];
-            /** @description Options that become unavailable ("Agotado") or available again: the extras and "pick one" options named after the ingredient, and the combo options that stand for a dish that is out. One entry per dish the option shows on */
+            /** @description Options that become unavailable ("Agotado") or available again: the extras and "pick one" options named after the ingredient (or after a preparation made of it), the options that list the ingredient or such a preparation among the ingredients they add, and the combo options that stand for a dish that is out. One entry per dish the option shows on */
             choices: components["schemas"]["AvailabilityImpactChoiceDto"][];
             /** @description Dishes where the ingredient is only a removable chip nobody marked `critical` either way: hidden when `keepRemovableDishes` is false, kept on sale when it is true. Always listed, so the screen can say what the choice changes */
             removableDishes: components["schemas"]["AvailabilityImpactDishDto"][];
@@ -11802,10 +12256,20 @@ export interface components {
              */
             maxQty?: number;
             /**
-             * @description Read only while the ingredient this extra is named after is out ("agotado"). true: the dish cannot be sold without this extra, so it stops being sold too. false (the default): the dish stays on sale and only the extra shows "Agotado"
+             * @description Read only while the extra is "Agotado" (an ingredient it is named after, or one of its `ingredients`, is out). true: the dish cannot be sold without this extra, so it stops being sold too. false (the default): the dish stays on sale and only the extra shows "Agotado"
              * @example false
              */
             critical?: boolean;
+            /**
+             * @description Ingredients of the item's establishment this extra adds to the dish (a preparation counts, with what it is made of), each once. While any of them is unavailable the extra shows "Agotado"; its `effectiveAllergens` are theirs. The `extras` list replaces the extras, which are rebuilt on every save: an extra sent without this field (or with null) keeps the ingredients the current extra with the same name (ignoring case, accents and spacing) lists, or none when there is no such extra; [] clears them; a list replaces them
+             * @example [
+             *       {
+             *         "ingredientId": 7,
+             *         "quantity": 0.05
+             *       }
+             *     ]
+             */
+            ingredients?: components["schemas"]["IngredientAmountInputDto"][] | null;
         };
         /**
          * @description How the group is presented: `SIZE` (sizes), `EXTRA` (paid add-ons), `REMOVAL` (ingredients to leave out, always free), `CHOICE` (pick among options) or `COMBO` (combo components, each choice linked to an item)
@@ -11853,6 +12317,16 @@ export interface components {
              * @example 42
              */
             linkedItemId?: number | null;
+            /**
+             * @description Ingredients of the group's establishment this choice adds to the dish (a preparation counts, with what it is made of), each once per choice. Only on `SIZE`, `EXTRA` and `CHOICE` groups (400 `OPTION_INGREDIENTS_NOT_ALLOWED` on `REMOVAL` and `COMBO`). While any of them is unavailable the choice cannot be ordered ("Agotado"); its `effectiveAllergens` are theirs. On create, omitted, null or [] means none. On `PUT /option-groups/{id}`, a choice that keeps its `id` keeps its current ingredients when this is omitted or null, [] clears them and a list replaces them; a new choice gets the ones sent. In the `inlineOptionGroups` of an item, which are rebuilt on every save and have no ids, omitted or null means none: send the full list every time
+             * @example [
+             *       {
+             *         "ingredientId": 7,
+             *         "quantity": 0.05
+             *       }
+             *     ]
+             */
+            ingredients?: components["schemas"]["IngredientAmountInputDto"][] | null;
         };
         CreateOptionGroupDto: {
             /** @example Tamaño */
@@ -12147,7 +12621,7 @@ export interface components {
              */
             available: boolean;
             /**
-             * @description Names of the ingredients that ran out ("agotado") and keep this choice from being ordered: the extra or "pick one" option named after the ingredient, or the combo option that stands for a dish that depends on it. Empty otherwise. It is worked out when the dish is read, and only filled in the dish responses (`/items`): `available` stays the flag the owner set by hand, and the choice cannot be ordered while this is not empty
+             * @description Names of the ingredients that ran out ("agotado") and keep this choice from being ordered: the extra or "pick one" option named after the ingredient, an option that lists it (or a preparation made of it, named here) among its `ingredients`, or the combo option that stands for a dish that depends on it. Empty otherwise. It is worked out when the dish is read, and only filled in the dish responses (`/items`): `available` stays the flag the owner set by hand, and the choice cannot be ordered while this is not empty
              * @default []
              * @example [
              *       "Cheddar"
@@ -12155,10 +12629,37 @@ export interface components {
              */
             outOfStockIngredients: string[];
             /**
-             * @description Only set on the extras of a dish. true: if the ingredient the extra is named after runs out ("agotado"), the dish stops being sold too, not only the extra. false: only the extra shows "Agotado"
+             * @description Only set on the extras of a dish. true: if the extra goes "Agotado" (the ingredient it is named after, or one of its `ingredients`, runs out), the dish stops being sold too, not only the extra. false: only the extra shows "Agotado"
              * @example false
              */
             critical: boolean;
+            /**
+             * @description Ingredients this choice adds to the dish, in the order they were saved. Empty when it lists none (only `SIZE`, `EXTRA` and `CHOICE` choices can)
+             * @default []
+             * @example [
+             *       {
+             *         "ingredientId": 7,
+             *         "name": "Salsa de tomate",
+             *         "unit": "L",
+             *         "quantity": 0.05
+             *       }
+             *     ]
+             */
+            ingredients: components["schemas"]["IngredientAmountResponseDto"][];
+            /**
+             * @description Allergens of `ingredients` in effect (their own plus those of what a preparation is made of, at any depth), in the order of the `Allergen` enum. Only this choice carries them: they are never merged into the dish's `effectiveAllergens`, because picking the choice is optional. Empty when it lists no ingredients
+             * @default []
+             * @example [
+             *       "GLUTEN"
+             *     ]
+             */
+            effectiveAllergens: components["schemas"]["Allergen"][];
+            /**
+             * @description Why `ingredients` keep the choice from being ordered: the ingredients marked out by hand among them and everything they are made of. Sorted by name; empty while all of them are available. A choice blocked only because it is NAMED after an ingredient that is out shows that in `outOfStockIngredients`, not here
+             * @default []
+             * @example []
+             */
+            blockedBy: components["schemas"]["IngredientRefDto"][];
             /**
              * @description Position within the group; choices are sorted by it, then by id
              * @example 0
@@ -12559,7 +13060,7 @@ export interface components {
              */
             displayOrder?: number;
             /**
-             * @description Complete replacement set (at least one). A choice whose `id` matches a current choice updates it in place — fields left out reset to their defaults — any other entry is inserted, and current choices not referenced are deleted. Omit to keep the choices untouched
+             * @description Complete replacement set (at least one). A choice whose `id` matches a current choice updates it in place — fields left out reset to their defaults, except `ingredients`, which it keeps when left out or null — any other entry is inserted, and current choices not referenced are deleted. Omit to keep the choices untouched
              * @example [
              *       {
              *         "id": 1,
@@ -12898,6 +13399,12 @@ export interface components {
              * @example 42
              */
             linkedItemId: number | null;
+            /**
+             * @description Allergens of the ingredients this choice adds (the extra sauce's, including what a preparation is made of), in the order of the `Allergen` enum. Only this choice carries them: they are not in the dish's `effectiveAllergens`, because picking the choice is optional. Empty when the choice lists no ingredients
+             * @default []
+             * @example []
+             */
+            effectiveAllergens: components["schemas"]["Allergen"][];
         };
         MenuCardOptionGroupDto: {
             /** @example 12 */
@@ -13044,7 +13551,10 @@ export interface components {
             id: number;
             /** @example Lunch Menu */
             name: string;
-            /** @example Available every day from 12:00 to 16:00 */
+            /**
+             * @description Empty string when the menu has no description
+             * @example Available every day from 12:00 to 16:00
+             */
             description: string;
             /**
              * @description Icon identifier the apps map to an icon
@@ -14633,7 +15143,7 @@ export interface components {
             /** @description Phone and address of a delivery order, taken by phone. **Required for a delivery order** */
             delivery?: components["schemas"]["DeliveryOrderDetailsDto"];
             /**
-             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. A `DELIVERY` order goes straight to the kitchen like any staff order and is paid to the courier in cash (or collected at the cashier from "Por cobrar")
+             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. A `DELIVERY` order goes straight to the kitchen like any staff order and is paid to the courier in cash (or collected at the cashier from "Por cobrar"). Staff can load it by hand even when the establishment does not offer delivery to diners (the plan has no delivery, or the owner turned `deliveryOrdersEnabled` off): neither the plan nor the switch stops it
              * @example DINE_IN
              */
             channel?: components["schemas"]["MenuChannel"];
@@ -19054,7 +19564,7 @@ export interface components {
              */
             maxPromotions: number;
             /**
-             * @description Whether the plan allows delivery orders
+             * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled: boolean;
@@ -19297,7 +19807,7 @@ export interface components {
              */
             maxPromotions: number;
             /**
-             * @description Whether the plan allows delivery orders
+             * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled: boolean;
@@ -19448,6 +19958,768 @@ export interface components {
              */
             planType: components["schemas"]["PlanType"];
         };
+        /**
+         * @description What a grant of the super admin gives
+         * @enum {string}
+         */
+        SubscriptionGrantType: "FREE_PERIOD" | "PERCENT_DISCOUNT";
+        /**
+         * @description A plan tier that costs money: FREE is not one of them
+         * @enum {string}
+         */
+        BillablePlanType: "BASIC" | "PRO" | "ENTERPRISE";
+        /**
+         * @description Where a grant stands now, worked out from its dates and its revocation
+         * @enum {string}
+         */
+        SubscriptionGrantState: "SCHEDULED" | "ACTIVE" | "ENDED" | "REVOKED";
+        SubscriptionGrantDto: {
+            /**
+             * Format: uuid
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            id: string;
+            /** @example 12 */
+            establishmentId: number;
+            /** @example La Parrilla */
+            establishmentName: string;
+            /**
+             * Format: uuid
+             * @description The owner of the restaurant
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            ownerUserId: string;
+            /** @example juan@laparrilla.com */
+            ownerEmail: string;
+            /**
+             * @description FREE_PERIOD: the restaurant has `planType` for free while the grant lasts. PERCENT_DISCOUNT: `percent` off what it is charged; it gives no access by itself
+             * @example FREE_PERIOD
+             */
+            type: components["schemas"]["SubscriptionGrantType"];
+            /**
+             * @description The plan given for free. null for a PERCENT_DISCOUNT
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description Percent off, 1 to 99. null for a FREE_PERIOD (100% off is a FREE_PERIOD)
+             * @example null
+             */
+            percent: number | null;
+            /**
+             * Format: date-time
+             * @description First instant the grant applies
+             * @example 2026-12-05T00:00:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description First instant the grant no longer applies, as it was set: the period is half-open. See `effectiveEnd` for a grant that was revoked
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            endsAt: string;
+            /**
+             * Format: date-time
+             * @description When the grant stopped applying, or will: `endsAt`, or `revokedAt` when the grant was revoked before it. A grant revoked before it started has an `effectiveEnd` before its `startsAt`
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            effectiveEnd: string;
+            /**
+             * @description Worked out at the moment of the request, never stored. REVOKED wins over everything: a grant revoked before it started, or after it ended, is REVOKED
+             * @example ACTIVE
+             */
+            state: components["schemas"]["SubscriptionGrantState"];
+            /**
+             * @description Why it was given. Written for the restaurant: its administrators see it in their billing view (`GET /establishments/{establishmentId}/billing` and its history).
+             * @example Launch partner: three months on the house
+             */
+            reason: string;
+            /**
+             * @description Email of the super admin who gave it. null when that account was deleted since
+             * @example root@ordernow.com
+             */
+            grantedByEmail: string | null;
+            /**
+             * Format: date-time
+             * @description When it was revoked. null while it is not revoked
+             * @example null
+             */
+            revokedAt: string | null;
+            /**
+             * @description Email of the super admin who revoked it. null while it is not revoked, or when that account was deleted since
+             * @example null
+             */
+            revokedByEmail: string | null;
+            /**
+             * @description Why it was revoked. null while it is not revoked
+             * @example null
+             */
+            revokeReason: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-12-04T15:20:00.000Z
+             */
+            createdAt: string;
+        };
+        CreateSubscriptionGrantsDto: {
+            /**
+             * @description Restaurants that each get their own grant: 1 to 50 ids, no repeats. All or none: when one of them cannot get it (it does not exist, it is billed by a provider, it already has an overlapping grant of that type) nothing is created
+             * @example [
+             *       12,
+             *       15
+             *     ]
+             */
+            establishmentIds: number[];
+            /**
+             * @description FREE_PERIOD: the restaurants have `planType` for free (needs `planType`, takes no `percent`). PERCENT_DISCOUNT: `percent` off what they are charged (needs `percent`, takes no `planType`); it gives no access by itself
+             * @example FREE_PERIOD
+             */
+            type: components["schemas"]["SubscriptionGrantType"];
+            /**
+             * @description The plan given for free. Required for FREE_PERIOD, refused for PERCENT_DISCOUNT. A paid plan: FREE is not allowed (no restaurant is free). The plan must exist and be active
+             * @example PRO
+             */
+            planType?: components["schemas"]["BillablePlanType"];
+            /**
+             * @description Percent off, an integer from 1 to 99. Required for PERCENT_DISCOUNT, refused for FREE_PERIOD. 100% is a FREE_PERIOD
+             * @example 30
+             */
+            percent?: number;
+            /**
+             * Format: date-time
+             * @description First instant the grant applies. With a time zone. Default: now. It may be in the past only when the grant has not ended yet (`endsAt` ahead). In the future the grant is SCHEDULED until then
+             * @example 2026-12-05T00:00:00Z
+             */
+            startsAt?: string;
+            /**
+             * @description How long the grant lasts, counted from `startsAt`: 1 to 36 calendar months (the day of the month is kept, or clamped to the last day of a shorter month). Send exactly one of `months` and `endsAt`
+             * @example 3
+             */
+            months?: number;
+            /**
+             * Format: date-time
+             * @description First instant the grant no longer applies (the period is half-open). With a time zone; it must be after `startsAt` and in the future. Send exactly one of `months` and `endsAt`
+             * @example 2027-03-05T00:00:00Z
+             */
+            endsAt?: string;
+            /**
+             * @description Why it is given, 1 to 255 characters. The restaurant's administrators read it in their billing view (`GET /establishments/{establishmentId}/billing` and its history), so write it for them
+             * @example Launch partner: three months on the house
+             */
+            reason: string;
+        };
+        RevokeSubscriptionGrantDto: {
+            /**
+             * @description Why the grant is taken back, 1 to 255 characters. Kept with who revoked it and when
+             * @example Given to the wrong restaurant
+             */
+            reason: string;
+        };
+        /**
+         * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+         * @enum {string}
+         */
+        EntitlementState: "ACTIVE" | "GRACE" | "ENDING" | "BONIFIED" | "LOCKED";
+        /**
+         * @description What entitles the restaurant: a provider subscription, a manual payment or a free-period grant. null when LOCKED
+         * @enum {string}
+         */
+        EntitlementSource: "SUBSCRIPTION" | "MANUAL_PAYMENT" | "GRANT";
+        EstablishmentEntitlementDto: {
+            /**
+             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @example BONIFIED
+             */
+            state: components["schemas"]["EntitlementState"];
+            /**
+             * @description What entitles the restaurant: a provider subscription, a manual payment or a free-period grant. null when LOCKED
+             * @example GRANT
+             */
+            source: (string & components["schemas"]["EntitlementSource"]) | null;
+            /**
+             * @description The plan the restaurant has right now. null when LOCKED
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * Format: date-time
+             * @description Until when that plan is covered, following the renewals registered in advance. null when LOCKED, or when nothing says it ends (a subscription a provider keeps renewing)
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            coveredUntil: string | null;
+            /**
+             * Format: uuid
+             * @description The provider subscription, when that is the source
+             * @example null
+             */
+            subscriptionId: string | null;
+            /**
+             * Format: uuid
+             * @description The manual payment, when that is the source
+             * @example null
+             */
+            paymentId: string | null;
+            /**
+             * Format: uuid
+             * @description The free-period grant, when that is the source
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            grantId: string | null;
+        };
+        /**
+         * @description Who took the money of a payment: a provider, or a person at OrderNow who registered it by hand
+         * @enum {string}
+         */
+        SubscriptionPaymentSource: "STRIPE" | "MERCADO_PAGO" | "MANUAL";
+        /**
+         * @description How the money of a manual payment arrived
+         * @enum {string}
+         */
+        ManualPaymentMethod: "BANK_TRANSFER" | "CASH" | "MERCADO_PAGO_LINK" | "OTHER";
+        /**
+         * @description Why a manual payment was charged less than the list price
+         * @enum {string}
+         */
+        PaymentDiscountSource: "MULTI_LOCATION" | "GRANT";
+        PaymentReceiptDto: {
+            /**
+             * @description The name of the file as it was sent, cleaned (no path, no control characters, at most 120). Only for showing: the download names the file by itself
+             * @example transferencia-diciembre.pdf
+             */
+            fileName: string;
+            /**
+             * @description What the CONTENT of the file is, detected from its first bytes (never the type the client declared): application/pdf, image/jpeg, image/png or image/webp
+             * @example application/pdf
+             */
+            contentType: string;
+            /** @example 184320 */
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
+        BillingPaymentDto: {
+            /**
+             * Format: uuid
+             * @example 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+             */
+            id: string;
+            /**
+             * @description The restaurant the payment is for. null on a Stripe or Mercado Pago payment, which is recorded for the owner's subscription and names no restaurant
+             * @example 12
+             */
+            establishmentId: number | null;
+            /**
+             * @description null when `establishmentId` is
+             * @example La Parrilla
+             */
+            establishmentName: string | null;
+            /**
+             * Format: uuid
+             * @description The owner who paid, as they were when the payment was registered. null on a Stripe or Mercado Pago payment, and when the account was deleted
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            ownerUserId: string | null;
+            /**
+             * @description The email of that owner at the time, kept even if the account changes or goes
+             * @example juan@laparrilla.com
+             */
+            ownerEmail: string | null;
+            /**
+             * @description Who took the money: MANUAL (registered by hand by a super admin), MERCADO_PAGO or STRIPE
+             * @example MANUAL
+             */
+            source: components["schemas"]["SubscriptionPaymentSource"];
+            /**
+             * @description COMPLETED: paid and counting. VOIDED: a manual payment registered by mistake, which pays for nothing and stays as the trail. FAILED, PENDING and REFUNDED are provider states
+             * @example COMPLETED
+             */
+            status: components["schemas"]["SubscriptionPaymentStatus"];
+            /**
+             * @description How the money arrived. null on a Stripe or Mercado Pago payment
+             * @example BANK_TRANSFER
+             */
+            method: (string & components["schemas"]["ManualPaymentMethod"]) | null;
+            /**
+             * @description What was charged: for a manual payment, the money actually RECEIVED (it may differ from `listAmount` less the discount). For a FAILED provider payment, what was due
+             * @example 126000
+             */
+            amount: number;
+            /**
+             * @description ISO 4217 currency code
+             * @example ARS
+             */
+            currency: string;
+            /**
+             * @description The list price of the months the payment bought, as it was when it was registered (monthly price in ARS times `months`). null on a provider payment
+             * @example 135000
+             */
+            listAmount: number | null;
+            /**
+             * @description Percent off the list price that applied, 1 to 99. null when none
+             * @example 30
+             */
+            discountPercent: number | null;
+            /**
+             * @description Where the discount comes from: GRANT (a PERCENT_DISCOUNT grant of the super admin). MULTI_LOCATION is reserved for a discount for owners of several restaurants and is not applied yet
+             * @example GRANT
+             */
+            discountSource: (string & components["schemas"]["PaymentDiscountSource"]) | null;
+            /**
+             * Format: uuid
+             * @description The grant that gives the discount, when the source is GRANT
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            grantId: string | null;
+            /**
+             * @description The plan the payment bought. null on a provider payment
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * Format: date-time
+             * @description First instant the payment covers
+             * @example 2026-12-04T15:30:00.000Z
+             */
+            periodStart: string | null;
+            /**
+             * Format: date-time
+             * @description First instant the payment no longer covers (the period is half-open)
+             * @example 2027-03-04T15:30:00.000Z
+             */
+            periodEnd: string | null;
+            /**
+             * Format: date-time
+             * @description When the money arrived, as the super admin stated it. null on a provider payment (see `createdAt`)
+             * @example 2026-12-04T15:30:00.000Z
+             */
+            paidAt: string | null;
+            /**
+             * @description The bank reference of a manual payment; for a provider payment, the provider's payment id
+             * @example TRF-0045873
+             */
+            reference: string | null;
+            /**
+             * @description Internal notes. For the super admin only: the owner never sees them
+             * @example Paid at the office by the owner
+             */
+            notes: string | null;
+            /** @description The receipt of a manual payment, or null when it has none (and for every provider payment). The file is read with `GET /subscriptions/admin/payments/{paymentId}/receipt` */
+            receipt: components["schemas"]["PaymentReceiptDto"] | null;
+            /**
+             * @description The super admin who registered the payment. null on a provider payment, and when that account was deleted
+             * @example root@ordernow.com
+             */
+            recordedByEmail: string | null;
+            /**
+             * Format: date-time
+             * @description When the payment was voided. null while it is not
+             * @example null
+             */
+            voidedAt: string | null;
+            /**
+             * @description Why the payment was voided. null while it is not. The restaurant's administrators read it in their billing history
+             * @example null
+             */
+            voidReason: string | null;
+            /**
+             * Format: date-time
+             * @description When the row was written
+             * @example 2026-12-04T15:31:02.000Z
+             */
+            createdAt: string | null;
+        };
+        BillingQuotePriceDto: {
+            /** @example PRO */
+            planType: components["schemas"]["BillablePlanType"];
+            /** @example Pro */
+            displayName: string;
+            /**
+             * @description List price per month in ARS, before any discount. null while the super admin has not set it
+             * @example 45000
+             */
+            monthlyPriceArs: number | null;
+        };
+        BillingQuoteDiscountDto: {
+            /**
+             * @description Percent off the list price, 1 to 99
+             * @example 30
+             */
+            discountPercent: number;
+            /**
+             * @description Where the discount comes from
+             * @example GRANT
+             */
+            discountSource: components["schemas"]["PaymentDiscountSource"];
+            /**
+             * Format: uuid
+             * @description The PERCENT_DISCOUNT grant that gives it
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            grantId: string;
+        };
+        BillingQuoteDto: {
+            /** @description The paid plans (BASIC, PRO, ENTERPRISE; FREE is not sold) that are active, lowest tier first */
+            prices: components["schemas"]["BillingQuotePriceDto"][];
+            /** @description The discount of the ACTIVE PERCENT_DISCOUNT grant of the restaurant, which a payment registered now would get. null when it has none running (a SCHEDULED one does not count yet). It is the only discount there is: the multi-location discount for owners of several restaurants is not applied yet */
+            discount: components["schemas"]["BillingQuoteDiscountDto"] | null;
+            /**
+             * Format: date-time
+             * @description Where a payment registered now starts when `periodStart` is not sent: the later of now and the end of the latest live (not voided) manual payment of the restaurant, so a renewal chains after the coverage that is running
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            nextPeriodStart: string;
+        };
+        EstablishmentBillingDto: {
+            /** @example 12 */
+            establishmentId: number;
+            /** @example La Parrilla */
+            establishmentName: string;
+            /**
+             * Format: uuid
+             * @description The owner of the restaurant
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            ownerUserId: string;
+            /** @example juan@laparrilla.com */
+            ownerEmail: string;
+            entitlement: components["schemas"]["EstablishmentEntitlementDto"];
+            /** @description The grants of the restaurant that are ACTIVE or SCHEDULED, soonest first. The ones that ended or were revoked are in `GET /subscriptions/admin/grants?establishmentId=` */
+            grants: components["schemas"]["SubscriptionGrantDto"][];
+            /** @description The latest 10 payments registered by hand for the restaurant, of every status (a VOIDED one is part of the trail), newest registered first. The whole ledger is in `GET /subscriptions/admin/payments?establishmentId=` */
+            payments: components["schemas"]["BillingPaymentDto"][];
+            quote: components["schemas"]["BillingQuoteDto"];
+        };
+        RegisterManualPaymentDto: {
+            /**
+             * @description The restaurant the payment is for
+             * @example 12
+             */
+            establishmentId: number;
+            /**
+             * @description The plan the payment buys. A paid plan: FREE is not allowed (no restaurant is free). The plan must exist and be active, and have a monthly price in ARS
+             * @example PRO
+             */
+            planType: components["schemas"]["BillablePlanType"];
+            /**
+             * @description How many months the payment pays for, 1 to 12, counted from the start of the period (the day of the month is kept, or clamped to the last day of a shorter month)
+             * @example 3
+             */
+            months: number;
+            /**
+             * Format: date-time
+             * @description First instant the payment covers. With a time zone. Default: the later of now and the end of the latest live (not voided) manual payment of the restaurant, so a renewal registered in advance chains after the coverage that is running. Send it to start earlier or later, for example `now` to change plans right away: the coverage the restaurant already has is not shortened or checked against it. It must be within 365 days of now, before or after: a start further away is refused with 400 as a probable typo
+             * @example 2026-12-05T00:00:00Z
+             */
+            periodStart?: string;
+            /**
+             * @description The money actually RECEIVED, in `currency`, from 0.01 to 9999999999.99 with at most two decimals. It is what the payment is recorded for: it may differ from the list price less the discount (the answer carries both, so a screen can warn), and the service does not refuse a different amount
+             * @example 135000
+             */
+            amount: number;
+            /**
+             * @description ISO 4217 code of the money received. Only ARS today, because the price list is in pesos
+             * @default ARS
+             * @example ARS
+             * @enum {string}
+             */
+            currency: "ARS";
+            /**
+             * @description How the money reached OrderNow. A screen offers BANK_TRANSFER and CASH first
+             * @example BANK_TRANSFER
+             */
+            method: components["schemas"]["ManualPaymentMethod"];
+            /**
+             * Format: date-time
+             * @description When the money arrived, as the super admin states it. With a time zone, not in the future (a few minutes of clock difference are tolerated) and not more than 1825 days (five years) ago: a date outside that is refused with 400
+             * @example 2026-12-04T15:30:00Z
+             */
+            paidAt: string;
+            /**
+             * @description A bank reference, receipt number... whatever identifies the transfer, up to 120 characters. The restaurant's administrators see it in their billing history (not on a payment that is later voided), and the owner reads it in the email that tells them about the payment
+             * @example TRF-0045873
+             */
+            reference?: string;
+            /**
+             * @description Internal notes, up to 500 characters. For the super admin only: the owner never sees them
+             * @example Paid at the office by the owner
+             */
+            notes?: string;
+        };
+        VoidManualPaymentDto: {
+            /**
+             * @description Why the payment is voided, 1 to 255 characters. Kept with who voided it and when. The restaurant's administrators read it in their billing history (`GET /establishments/{establishmentId}/billing/history`), so write it for them; who voided it stays with OrderNow
+             * @example Registered for the wrong restaurant
+             */
+            reason: string;
+        };
+        OwnerEntitlementDto: {
+            /**
+             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @example ACTIVE
+             */
+            state: components["schemas"]["EntitlementState"];
+            /**
+             * @description What entitles the restaurant: a provider subscription, a manual payment or a free-period grant. null when LOCKED
+             * @example MANUAL_PAYMENT
+             */
+            source: (string & components["schemas"]["EntitlementSource"]) | null;
+            /**
+             * @description The plan the restaurant has right now. null when LOCKED
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * Format: date-time
+             * @description Until when that plan is covered, following the renewals already registered. null when LOCKED, or when nothing says it ends (a subscription a provider keeps renewing)
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            coveredUntil: string | null;
+            /**
+             * Format: uuid
+             * @description The payment of this restaurant that gives the plan, when that is the source: an `id` of the history. null otherwise
+             * @example 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+             */
+            paymentId: string | null;
+            /**
+             * Format: uuid
+             * @description The free-period grant of this restaurant that gives the plan, when that is the source: an `id` of the history. null otherwise
+             * @example null
+             */
+            grantId: string | null;
+        };
+        OwnerGrantDto: {
+            /**
+             * Format: uuid
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description FREE_PERIOD: the restaurant has `planType` for free while the grant lasts. PERCENT_DISCOUNT: `percent` off what it pays; it gives no access by itself
+             * @example FREE_PERIOD
+             */
+            type: components["schemas"]["SubscriptionGrantType"];
+            /**
+             * @description The plan given for free. null for a PERCENT_DISCOUNT
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description Percent off, 1 to 99. null for a FREE_PERIOD (100% off is a FREE_PERIOD)
+             * @example null
+             */
+            percent: number | null;
+            /**
+             * Format: date-time
+             * @description First instant the grant applies
+             * @example 2026-12-05T00:00:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description First instant the grant no longer applies, as it was set: the period is half-open. See `effectiveEnd` for a grant that was taken back
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            endsAt: string;
+            /**
+             * Format: date-time
+             * @description When the grant stopped applying, or will: `endsAt`, or the moment OrderNow took it back when that came first. The reason it was taken back is not shown
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            effectiveEnd: string;
+            /**
+             * @description Worked out at the moment of the request, never stored. SCHEDULED: it has not started. ACTIVE: it applies now. ENDED: it ran its course. REVOKED: OrderNow took it back (it wins over everything else)
+             * @example ACTIVE
+             */
+            state: components["schemas"]["SubscriptionGrantState"];
+            /**
+             * @description Why OrderNow gave it. It is written for the restaurant, and this is where its administrators read it
+             * @example Launch partner: three months on the house
+             */
+            reason: string;
+        };
+        OwnerBillingDto: {
+            /** @example 12 */
+            establishmentId: number;
+            entitlement: components["schemas"]["OwnerEntitlementDto"];
+            /** @description The bonifications of this restaurant that are ACTIVE or SCHEDULED, soonest start first. The ones that ended or were taken back are in the history */
+            grants: components["schemas"]["OwnerGrantDto"][];
+            /** @description The discount a payment registered now would get: the percent of the ACTIVE PERCENT_DISCOUNT grant. null when none is running (a SCHEDULED one does not count yet). It is the discount of a payment that is registered from now on: the ones already registered keep theirs, shown in the history */
+            discount: components["schemas"]["BillingQuoteDiscountDto"] | null;
+        };
+        OwnerPaymentReceiptDto: {
+            /**
+             * @description true when the file can be downloaded with `GET /establishments/{establishmentId}/billing/payments/{paymentId}/receipt`. false for a VOIDED payment: its receipt is kept by OrderNow as the trail but is not served
+             * @example true
+             */
+            available: boolean;
+            /**
+             * @description What the file is: application/pdf, image/jpeg, image/png or image/webp
+             * @example application/pdf
+             */
+            contentType: string;
+            /** @example 184320 */
+            sizeBytes: number;
+        };
+        OwnerPaymentHistoryItemDto: {
+            /**
+             * @description Tells a payment from a grant (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "PAYMENT";
+            /**
+             * Format: uuid
+             * @example 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+             */
+            id: string;
+            /**
+             * @description Who took the money: MANUAL (registered by OrderNow after the restaurant paid in cash or by transfer), MERCADO_PAGO or STRIPE. At launch every payment is MANUAL
+             * @example MANUAL
+             */
+            source: components["schemas"]["SubscriptionPaymentSource"];
+            /**
+             * @description COMPLETED: paid and counting. VOIDED: registered by mistake and cancelled by OrderNow: it pays for nothing and stays as the trail (see `voidReason`). At launch only these two occur; PENDING, FAILED and REFUNDED are states of provider payments
+             * @example COMPLETED
+             */
+            status: components["schemas"]["SubscriptionPaymentStatus"];
+            /**
+             * @description How the money arrived. null on a provider payment
+             * @example BANK_TRANSFER
+             */
+            method: (string & components["schemas"]["ManualPaymentMethod"]) | null;
+            /**
+             * @description The money OrderNow received. It may differ from `listAmount` less the discount: it is what was actually paid
+             * @example 94500
+             */
+            amount: number;
+            /**
+             * @description ISO 4217 currency code
+             * @example ARS
+             */
+            currency: string;
+            /**
+             * @description The list price of the months the payment bought, as it was when the payment was registered: a later change of the prices does not rewrite it. null on a provider payment
+             * @example 135000
+             */
+            listAmount: number | null;
+            /**
+             * @description Percent off the list price that was applied when the payment was registered, 1 to 99. null when none. It is the snapshot stored on the payment, never worked out again
+             * @example 30
+             */
+            discountPercent: number | null;
+            /**
+             * @description Where that discount comes from: GRANT (a PERCENT_DISCOUNT bonification, see `grantId`). MULTI_LOCATION is reserved for a discount for owners of several restaurants and is not applied yet
+             * @example GRANT
+             */
+            discountSource: (string & components["schemas"]["PaymentDiscountSource"]) | null;
+            /**
+             * Format: uuid
+             * @description The bonification that gave the discount, when the source is GRANT: an `id` of this history while the grant exists
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            grantId: string | null;
+            /**
+             * @description The plan the payment bought. null on a provider payment
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * Format: date-time
+             * @description First instant the payment covers
+             * @example 2026-12-04T15:30:00.000Z
+             */
+            periodStart: string | null;
+            /**
+             * Format: date-time
+             * @description First instant the payment no longer covers (the period is half-open)
+             * @example 2027-03-04T15:30:00.000Z
+             */
+            periodEnd: string | null;
+            /**
+             * Format: date-time
+             * @description When the money arrived, as OrderNow stated it when registering the payment. null on a provider payment (see `createdAt`)
+             * @example 2026-12-04T11:30:00.000Z
+             */
+            paidAt: string | null;
+            /**
+             * @description The bank reference of the payment, when OrderNow wrote one. null otherwise, and always null on a VOIDED payment: a payment voided for being filed under the wrong restaurant can carry the reference of another restaurant's transfer
+             * @example TRF-0045873
+             */
+            reference: string | null;
+            /** @description The receipt of the payment, or null when it has none. Only what a screen needs to offer the download: not the name the file was sent with, not where it is stored, not its hash */
+            receipt: components["schemas"]["OwnerPaymentReceiptDto"] | null;
+            /**
+             * Format: date-time
+             * @description When the payment was voided. null while it is not
+             * @example null
+             */
+            voidedAt: string | null;
+            /**
+             * @description Why OrderNow voided it, written for the restaurant. null while it is not voided. Who voided it is not shown
+             * @example null
+             */
+            voidReason: string | null;
+            /**
+             * Format: date-time
+             * @description When the row was written. The order of the history uses `paidAt`, or this when there is none
+             * @example 2026-12-04T11:31:02.000Z
+             */
+            createdAt: string | null;
+        };
+        OwnerGrantHistoryItemDto: {
+            /**
+             * Format: uuid
+             * @example 6f1c2b8e-4d3a-4f5b-9c7e-2a1b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description FREE_PERIOD: the restaurant has `planType` for free while the grant lasts. PERCENT_DISCOUNT: `percent` off what it pays; it gives no access by itself
+             * @example FREE_PERIOD
+             */
+            type: components["schemas"]["SubscriptionGrantType"];
+            /**
+             * @description The plan given for free. null for a PERCENT_DISCOUNT
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description Percent off, 1 to 99. null for a FREE_PERIOD (100% off is a FREE_PERIOD)
+             * @example null
+             */
+            percent: number | null;
+            /**
+             * Format: date-time
+             * @description First instant the grant applies
+             * @example 2026-12-05T00:00:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description First instant the grant no longer applies, as it was set: the period is half-open. See `effectiveEnd` for a grant that was taken back
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            endsAt: string;
+            /**
+             * Format: date-time
+             * @description When the grant stopped applying, or will: `endsAt`, or the moment OrderNow took it back when that came first. The reason it was taken back is not shown
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            effectiveEnd: string;
+            /**
+             * @description Worked out at the moment of the request, never stored. SCHEDULED: it has not started. ACTIVE: it applies now. ENDED: it ran its course. REVOKED: OrderNow took it back (it wins over everything else)
+             * @example ACTIVE
+             */
+            state: components["schemas"]["SubscriptionGrantState"];
+            /**
+             * @description Why OrderNow gave it. It is written for the restaurant, and this is where its administrators read it
+             * @example Launch partner: three months on the house
+             */
+            reason: string;
+            /**
+             * @description Tells a grant from a payment (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "GRANT";
+        };
         CreatePlanDto: {
             /**
              * @description Plan tier. Each tier has at most one plan, and all four are seeded, so creating one only succeeds after its plan was deleted
@@ -19495,7 +20767,7 @@ export interface components {
              */
             maxPromotions: number;
             /**
-             * @description Whether the plan allows delivery orders
+             * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled: boolean;
@@ -19568,7 +20840,7 @@ export interface components {
              */
             maxPromotions?: number;
             /**
-             * @description Whether the plan allows delivery orders
+             * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled?: boolean;
@@ -19957,7 +21229,7 @@ export interface components {
              */
             allowSeparateServing: boolean;
             /**
-             * @description Whether the establishment takes orders for delivery
+             * @description Whether the establishment takes the diners' orders for delivery (the owner's switch). The staff can still load a delivery order by hand whatever this says
              * @example false
              */
             deliveryOrdersEnabled: boolean;
@@ -21810,11 +23082,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        /**
-                         * @description Always null for this endpoint
-                         * @example null
-                         */
-                        data: Record<string, never> | null;
+                        data: components["schemas"]["TwoFactorActivatedResponseDto"];
                     };
                 };
             };
@@ -22595,7 +23863,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the permission; ranks at or below one of the user's roles (`You cannot manage a user whose role is equal to or higher than yours`); or the user has no employee record at an establishment the caller has access to (`You can only manage users who work at one of your establishments`); or `role` is one the caller may not grant (`You cannot grant these roles: ...`); or the caller changes its own role (`You cannot change your own role`) */
+            /** @description The caller lacks the permission; ranks at or below one of the user's roles (`You cannot manage a user whose role is equal to or higher than yours`); or the user has no employee record at an establishment the caller has access to (`You can only manage users who work at one of your establishments`); or `role` is one the caller may not grant (`You cannot grant these roles: ...`); or the caller changes its own role (`You cannot change your own role`); or `role` is `ROLE_DELIVERY`, the account does not hold it yet and the plan of the establishment where it works does not include delivery (`PLAN_LIMIT_EXCEEDED`; an account without an active employee record is not checked, and a courier stays editable whatever its plan) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22726,8 +23994,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Invalid credentials (unknown email or wrong password), the account is disabled or locked, or the email is not verified yet (`EMAIL_NOT_VERIFIED`) */
+            /** @description Invalid credentials (unknown email or wrong password), the account is disabled or locked, or the email is not verified yet (`EMAIL_NOT_VERIFIED`). With 2FA on, two more refusals, both of them only after the password was right: `TWO_FACTOR_REQUIRED` (the request carries no trusted `deviceToken`: a 6-digit code was emailed, valid for 3 minutes; repeat the same request with it as `twoFactorCode`; `context` carries `method` (`EMAIL`) and `expiresAt`), and `INVALID_TWO_FACTOR_CODE` (the `twoFactorCode` is wrong, expired or already used; `context.remainingAttempts` is how many tries the code has left, 3 per code, and 0 means it is spent: repeat the request without `twoFactorCode` for a new one) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Other logins of the same browser and IP kept changing its session (opened or revoked it) three times in a row while this one signed in (`The session changed while signing in, try again`); nothing was issued, send the request again */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22783,7 +24060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Invalid credentials (unknown email or wrong password), the account is disabled or locked, or the email is not verified yet (`EMAIL_NOT_VERIFIED`) */
+            /** @description Invalid credentials (unknown email or wrong password), the account is disabled or locked, or the email is not verified yet (`EMAIL_NOT_VERIFIED`). With 2FA on, two more refusals, both of them only after the password was right: `TWO_FACTOR_REQUIRED` (the request carries no trusted `deviceToken`: a 6-digit code was emailed, valid for 3 minutes; repeat the same request with it as `twoFactorCode`; `context` carries `method` (`EMAIL`) and `expiresAt`), and `INVALID_TWO_FACTOR_CODE` (the `twoFactorCode` is wrong, expired or already used; `context.remainingAttempts` is how many tries the code has left, 3 per code, and 0 means it is spent: repeat the request without `twoFactorCode` for a new one) */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22801,7 +24078,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Rate limit exceeded: more than 3 requests per 15 minutes to this endpoint for one email from one client IP address. `code` is "429" */
+            /** @description Other logins of the same browser and IP kept changing its session (opened or revoked it) three times in a row while this one signed in (`The session changed while signing in, try again`); nothing was issued, send the request again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 6 requests per 15 minutes to this endpoint for one email from one client IP address. `code` is "429" */
             429: {
                 headers: {
                     /** @description Seconds until the client may call this endpoint again */
@@ -22840,7 +24126,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed (`details` lists every rejected field), or the email is already in use, `roles` names a role that does not exist (`Unknown roles: <names>`), `establishmentId`, `employeeId` or `department` is sent with a role that is not a staff role, `department` comes without `establishmentId` or together with `employeeId`, an employee with that email already exists (when creating one), or the employee of `employeeId` does not work at `establishmentId` or has an email other than the account's */
+            /** @description Validation failed (`details` lists every rejected field), or the email is already in use, `roles` names a role that does not exist (`Unknown roles: <names>`), `establishmentId`, `employeeId` or `department` is sent with a role that is not a staff role, `department` comes without `establishmentId` or together with `employeeId`, `ticketTypeIds` is sent for a role that is not `ROLE_TICKET_HANDLER`, without `establishmentId`, together with `employeeId` or with an id that is not a ticket type of that establishment, an employee with that email already exists (when creating one), or the employee of `employeeId` does not work at `establishmentId` or has an email other than the account's */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -22858,7 +24144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `user:create`, asks for a role it cannot grant (`You cannot grant these roles: <names>`), has no access to `establishmentId` (also the answer for an id that does not exist) or to the establishment of `employeeId`, or the owner's plan has no room for another employee (`PLAN_LIMIT_EXCEEDED`; not checked with `employeeId`) */
+            /** @description The caller lacks `user:create`, asks for a role it cannot grant (`You cannot grant these roles: <names>`), has no access to `establishmentId` (also the answer for an id that does not exist) or to the establishment of `employeeId`, or the plan of that establishment does not allow it (`PLAN_LIMIT_EXCEEDED`): it has no room for another employee (not checked with `employeeId`), or it does not include delivery and `roles` has `ROLE_DELIVERY` (checked after the access to the establishment, with `establishmentId` or `employeeId`; the plan of a restaurant is never revealed to a caller without access to it) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23058,6 +24344,15 @@ export interface operations {
             };
             /** @description The refresh token is invalid, expired, already used, blacklisted by POST /auth/logout, not a refresh token, has no `uid` claim, its user no longer exists, or the email of the account changed since it was issued (sign in again) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Logins of the same browser and IP kept changing the session three times in a row while this refresh landed on it (`The session changed while signing in, try again`). The submitted refresh token is already blacklisted by then, so the user signs in again */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24688,7 +25983,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The establishment has orders, payments, revenue records, deliveries or stock movements (`ESTABLISHMENT_HAS_HISTORY`) */
+            /** @description The establishment has orders, payments, revenue records, deliveries, stock movements, subscription grants or subscription payments (`ESTABLISHMENT_HAS_HISTORY`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27541,6 +28836,57 @@ export interface operations {
             };
         };
     };
+    TicketsController_getMySectors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fetched your sectors successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["MySectorsDto"];
+                    };
+                };
+            };
+            /** @description The token does not identify the account (it carries no user id) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks `ticket:read`, or their employee record is inactive (`Your employee record is inactive`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No employee record is linked to the caller's account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     TicketsController_getTicketById: {
         parameters: {
             query?: never;
@@ -29260,7 +30606,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed — `details` lists every rejected field */
+            /** @description Validation failed (`details` lists every rejected field: `components[].quantity` must be greater than 0, at most 100 components), or `INVALID_REQUEST_BODY` with a message starting `INGREDIENT_COMPONENT_DUPLICATED` (an ingredient listed twice), `INGREDIENT_COMPONENT_IS_ITSELF` (the preparation in its own `components`) or `INGREDIENT_COMPONENT_CYCLE` (a component that already contains the preparation, at any depth) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29287,7 +30633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description `Establishment not found`: `establishmentId` does not exist. Only super admins get this; for anyone else an unknown establishment answers 403 */
+            /** @description `Establishment not found`: `establishmentId` does not exist. Only super admins get this; for anyone else an unknown establishment answers 403. Also `Ingredient not found with ID: {id}` when a `components[].ingredientId` does not exist or is an ingredient of another establishment (the same answer for both) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29525,7 +30871,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed (`details` lists every rejected field), or `ingredientId` is not an integer */
+            /** @description Validation failed (`details` lists every rejected field: `components[].quantity` must be greater than 0, at most 100 components), or `INVALID_REQUEST_BODY` with a message starting `INGREDIENT_COMPONENT_DUPLICATED` (an ingredient listed twice), `INGREDIENT_COMPONENT_IS_ITSELF` (the preparation in its own `components`) or `INGREDIENT_COMPONENT_CYCLE` (a component that already contains the preparation, at any depth), or `ingredientId` is not an integer */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29552,7 +30898,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description `Ingredient not found with ID: {ingredientId}`: `ingredientId` does not exist */
+            /** @description `Ingredient not found with ID: {ingredientId}`: `ingredientId` does not exist. Also `Ingredient not found with ID: {id}` when a `components[].ingredientId` does not exist or is an ingredient of another establishment (the same answer for both) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29561,7 +30907,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Data integrity violation — `allergens` contains an allergen the ingredient already has (the new rows are inserted before the old ones are removed), or the same allergen twice. Only where `ingredient_allergens` has its primary key (databases created from the migrations); elsewhere the request succeeds, but every allergen kept from the old list is lost although the response still lists it. Also `INGREDIENT_OUT_OF_STOCK` when the ingredient is out ("agotado") and `name` would change: the dishes it keeps off sale are linked by that name, so bring the ingredient back first (a change of case, accents or spacing is fine). The availability fields are never changed by this route, only by `PATCH /ingredients/{id}/availability` */
+            /** @description Data integrity violation — `allergens` contains an allergen the ingredient already has (the new rows are inserted before the old ones are removed), or the same allergen twice. Only where `ingredient_allergens` has its primary key (databases created from the migrations); elsewhere the request succeeds, but every allergen kept from the old list is lost although the response still lists it. Also `INGREDIENT_OUT_OF_STOCK` when the ingredient is out ("agotado"), or is a preparation made of an ingredient that is out (`effectivelyAvailable` false), and `name` would change: the dishes it keeps off sale are linked by that name, so bring the ingredient back first (a change of case, accents or spacing is fine). The availability fields are never changed by this route, only by `PATCH /ingredients/{id}/availability` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29637,7 +30983,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Data integrity violation — an item recipe still uses the ingredient. Also `INGREDIENT_OUT_OF_STOCK` while the ingredient is out ("agotado"): the dishes it keeps off sale would go back on sale, so bring it back first */
+            /** @description `INGREDIENT_IN_USE` while a dish recipe, a preparation (`components`) or an option choice (`ingredients`) uses it; the message names them. `INGREDIENT_OUT_OF_STOCK` while the ingredient is out ("agotado"), or is a preparation made of an ingredient that is out: the dishes it keeps off sale would go back on sale, so bring it back first. A use added at the same moment still fails with `409` `Data integrity violation` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29655,7 +31001,12 @@ export interface operations {
                 page?: number;
                 /** @description Page size */
                 size?: number;
-                /** @description `false` (default): the inbox, without the archived ones. `true`: only the archived ones */
+                /** @description Which tab of the inbox to list. `all` (default): the whole inbox, i.e. everything that is not archived. `unread`: not archived and not read. `read`: not archived and read. `archived`: only the archived ones. Cannot be sent together with the deprecated `archived` */
+                status?: components["schemas"]["NotificationStatus"];
+                /**
+                 * @deprecated
+                 * @description Deprecated: use `status`. `true` is the same as `status=archived`, `false` the same as `status=all`. Sending it together with `status` is a 400
+                 */
                 archived?: boolean;
             };
             header?: never;
@@ -29691,7 +31042,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, or an unknown query parameter was sent */
+            /** @description `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, `status` is not one of `unread`, `read`, `archived`, `all`, `archived` is not `true` or `false` or is sent together with `status`, or an unknown query parameter was sent */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29797,7 +31148,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Unread count retrieved successfully — `data` is the number of unread notifications of the caller */
+            /** @description Unread count retrieved successfully — `data` is the number of unread notifications of the caller in the inbox (the archived ones are never counted) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34270,7 +35621,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first */
+            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first; for a delivery order, the caller has no access to its `establishmentId` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -43497,6 +44848,888 @@ export interface operations {
             };
             /** @description `SUBSCRIPTION_BILLED_BY_PROVIDER`: Stripe or Mercado Pago may still charge the user (`context.paymentProvider` says which); the user has to cancel the subscription first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionGrantsController_findGrants: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                /** @description Only the grants of this restaurant */
+                establishmentId?: number;
+                /** @description Only the grants of the restaurants this user owns */
+                ownerId?: string;
+                /** @description Only grants of this type */
+                type?: components["schemas"]["SubscriptionGrantType"];
+                /** @description Only grants in this state at the moment of the request: SCHEDULED (not revoked, not started), ACTIVE (not revoked, started, not over), ENDED (not revoked, over) or REVOKED */
+                state?: components["schemas"]["SubscriptionGrantState"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grants retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["SubscriptionGrantDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, `establishmentId` is not a positive integer, `ownerId` is not a UUID, `type` or `state` is not one of its values, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionGrantsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSubscriptionGrantsDto"];
+            };
+        };
+        responses: {
+            /** @description Grants created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SubscriptionGrantDto"][];
+                    };
+                };
+            };
+            /** @description Validation failed: `establishmentIds` is empty, has more than 50 ids, repeats one or holds something that is not a positive integer; `type` or `planType` is not one of its values (FREE is not a plan that can be given); `percent` is not an integer from 1 to 99; `months` is not an integer from 1 to 36; a date has no time zone; `reason` is empty or longer than 255 characters; an unknown property was sent. Or a rule among the fields was broken: a FREE_PERIOD without `planType` or with a `percent`, a PERCENT_DISCOUNT without `percent` or with a `planType`, both or neither of `months` and `endsAt`, `endsAt` not after `startsAt`, a grant that would be over already, or an inactive plan */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Some of the `establishmentIds` do not exist (`Establishments not found: 3, 7`), or the plan does not exist (`Plan not found: PRO`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUBSCRIPTION_GRANT_OVERLAP`: a restaurant already has a live grant of that type whose period overlaps; or `SUBSCRIPTION_BILLED_BY_PROVIDER`: a provider may still bill the owner of a restaurant (`context` names it and the provider). Nothing was created */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionGrantsController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The grant to revoke */
+                grantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeSubscriptionGrantDto"];
+            };
+        };
+        responses: {
+            /** @description Grant revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SubscriptionGrantDto"];
+                    };
+                };
+            };
+            /** @description `grantId` is not a UUID, `reason` is empty or longer than 255 characters, or an unknown property was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The grant does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUBSCRIPTION_GRANT_ALREADY_REVOKED`: it was revoked already (the first reason is kept); or `SUBSCRIPTION_GRANT_ENDED`: it ended on its own, so there is nothing left to revoke */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionGrantsController_getBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Establishment billing retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["EstablishmentBillingDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The restaurant does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentsAdminController_findPayments: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                /** @description Only the payments of this restaurant */
+                establishmentId?: number;
+                /** @description Only the payments of the restaurants this user owns */
+                ownerId?: string;
+                /** @description Only the payments taken by this source: MANUAL (registered by hand), MERCADO_PAGO or STRIPE */
+                source?: components["schemas"]["SubscriptionPaymentSource"];
+                /** @description Only the payments in this status */
+                status?: components["schemas"]["SubscriptionPaymentStatus"];
+                /** @description Only the manual payments made this way */
+                method?: components["schemas"]["ManualPaymentMethod"];
+                /** @description Only the payments made at or after this instant (inclusive). With a time zone. It is compared with `paidAt`, and with `createdAt` for the payments that have no `paidAt` (the ones a provider recorded) */
+                from?: string;
+                /** @description Only the payments made before this instant (exclusive), by the same date as `from`. With a time zone */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payments retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["BillingPaymentDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, `establishmentId` is not a positive integer, `ownerId` is not a UUID, `source`, `status` or `method` is not one of its values, a date has no time zone, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentsAdminController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterManualPaymentDto"];
+            };
+        };
+        responses: {
+            /** @description Payment registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingPaymentDto"];
+                    };
+                };
+            };
+            /** @description Validation failed: `establishmentId` is not a positive integer; `planType` is not BASIC, PRO or ENTERPRISE; `months` is not an integer from 1 to 12; `amount` is not a number from 0.01 with at most two decimals; `currency` is not ARS; `method` is not one of its values; a date has no time zone; `reference` is longer than 120 characters or `notes` than 500; an unknown property was sent. Or a rule among the fields was broken: `paidAt` is in the future, or the plan is inactive */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The restaurant or the plan does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUBSCRIPTION_BILLED_BY_PROVIDER`: a provider may still bill the owner of the restaurant (`context` names it and the provider); or `PLAN_PRICE_NOT_CONFIGURED`: the plan has no monthly price in ARS yet. Nothing was recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentsAdminController_downloadReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The payment */
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt, with the `Content-Type` of what it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description `paymentId` is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist or has no receipt, or its file is gone from the bucket */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PRIVATE_STORAGE_NOT_CONFIGURED` or `PRIVATE_STORAGE_UNAVAILABLE`: the private bucket is not there */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentsAdminController_storeReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The payment */
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The receipt (PDF, JPEG, PNG or WebP, up to 10 MB)
+                     */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingPaymentDto"];
+                    };
+                };
+            };
+            /** @description `paymentId` is not a UUID; no file was sent in `receipt`, it is empty, there is more than one file or another part, or its content is not a PDF, JPEG, PNG or WebP (`INVALID_FILE`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUBSCRIPTION_PAYMENT_NOT_MANUAL`: it is a Stripe or Mercado Pago payment; or `SUBSCRIPTION_PAYMENT_VOIDED`: it was voided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The file is bigger than 10 MB (`FILE_TOO_LARGE`) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PRIVATE_STORAGE_NOT_CONFIGURED`: this server has no private bucket (`S3_PRIVATE_BUCKET`), or `PRIVATE_STORAGE_UNAVAILABLE`: the bucket did not answer. Only the receipts are affected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentsAdminController_voidPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The payment */
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidManualPaymentDto"];
+            };
+        };
+        responses: {
+            /** @description Payment voided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingPaymentDto"];
+                    };
+                };
+            };
+            /** @description `paymentId` is not a UUID, `reason` is empty or longer than 255 characters, or an unknown property was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUBSCRIPTION_PAYMENT_ALREADY_VOIDED`: it was voided already (the first reason is kept); or `SUBSCRIPTION_PAYMENT_NOT_MANUAL`: it is a Stripe or Mercado Pago payment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerBillingController_getBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Billing retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OwnerBillingDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerBillingController_getHistory: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Billing history retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: (components["schemas"]["OwnerPaymentHistoryItemDto"] | components["schemas"]["OwnerGrantHistoryItemDto"])[];
+                            /** @description Rows of the history of the restaurant across all pages: its payments plus its grants */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerBillingController_downloadReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+                /** @description A payment of the history of the restaurant */
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt, with the `Content-Type` of what it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description `establishmentId` is not a positive integer or `paymentId` is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist, or it is not a payment of THIS restaurant (the same answer for both), or it has no receipt, or it is VOIDED (a voided payment does not serve its receipt), or the file is gone from the bucket */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PRIVATE_STORAGE_NOT_CONFIGURED` or `PRIVATE_STORAGE_UNAVAILABLE`: the private bucket is not there. Only the receipts are affected */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

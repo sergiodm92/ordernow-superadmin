@@ -36,9 +36,26 @@ describe("NAV_SECTIONS", () => {
       "/dashboard/permissions",
       "/dashboard/plans",
       "/dashboard/payment-methods",
+      "/dashboard/payments",
+      "/dashboard/grants",
       "/dashboard/notifications",
       "/dashboard/settings",
     ]);
+  });
+
+  it("Pagos y Bonificaciones cuelgan de Facturación, junto a Planes y Métodos de pago", () => {
+    const billing = NAV_SECTIONS.find((section) => section.label === "Facturación");
+    expect(billing?.items.map((item) => item.href)).toEqual([
+      "/dashboard/plans",
+      "/dashboard/payment-methods",
+      "/dashboard/payments",
+      "/dashboard/grants",
+    ]);
+  });
+
+  it("Pagos no se activa con Métodos de pago aunque las rutas compartan prefijo", () => {
+    expect(isNavItemActive("/dashboard/payment-methods", "/dashboard/payments")).toBe(false);
+    expect(isNavItemActive("/dashboard/payments", "/dashboard/payments")).toBe(true);
   });
 
   it("el chat va en 'Plataforma' y es el único item con contador en vivo", () => {
@@ -58,6 +75,8 @@ describe("NAV_SECTIONS", () => {
       "Permisos",
       "Planes",
       "Métodos de pago",
+      "Pagos",
+      "Bonificaciones",
       "Notificaciones",
       "Configuración",
     ]);
