@@ -115,6 +115,7 @@ export const makeBilling = (overrides: Partial<EstablishmentBilling> = {}): Esta
     discount: null,
     nextPeriodStart: "2027-03-05T03:00:00.000Z",
   },
+  cancellation: null,
   ...overrides,
 });
 
