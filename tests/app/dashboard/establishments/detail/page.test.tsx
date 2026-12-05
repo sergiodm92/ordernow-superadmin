@@ -320,7 +320,7 @@ describe("EstablishmentDetailPage: Resumen", () => {
     expect(plan.getByText("Profesional")).toBeInTheDocument();
     expect(plan.getByText("Activo")).toBeInTheDocument();
     expect(plan.getByText("Mercado Pago")).toBeInTheDocument();
-    expect(plan.queryByText(/El plan venció/)).not.toBeInTheDocument();
+    expect(plan.queryByText(/rigen los límites/)).not.toBeInTheDocument();
   });
 
   it("el uso frente a los límites son barras de progreso accesibles con «usado / límite»", async () => {
@@ -345,10 +345,14 @@ describe("EstablishmentDetailPage: Resumen", () => {
     expect(usage.queryByRole("progressbar", { name: "Categorías" })).not.toBeInTheDocument();
   });
 
-  it("avisa que el uso es del dueño y suma todos sus establecimientos", async () => {
+  it("avisa que el uso y los límites son de este establecimiento, no la suma de los del dueño", async () => {
     await renderLoaded();
 
-    expect(screen.getByText("Uso del dueño: suma todos sus establecimientos.")).toBeInTheDocument();
+    expect(screen.getByText("Uso de este establecimiento: los límites se aplican a cada uno por separado.")).toBeInTheDocument();
+    expect(screen.queryByText(/suma todos sus establecimientos/)).not.toBeInTheDocument();
+    const plan = within(card("Dueño y plan"));
+    expect(plan.getByText("Plan del dueño")).toBeInTheDocument();
+    expect(plan.getByText("Delivery en este establecimiento")).toBeInTheDocument();
   });
 
   it("desde el 80 % avisa «Cerca del límite» y desde el 100 % «Límite alcanzado» o «superado»", async () => {
@@ -375,7 +379,7 @@ describe("EstablishmentDetailPage: Resumen", () => {
     expect(over).toHaveAttribute("aria-valuetext", "31 de 30 (100 %)");
   });
 
-  it("si el plan venció avisa que rigen los límites del plan efectivo", async () => {
+  it("si nada cubre a este establecimiento (bloqueado) avisa que rigen los límites de Free", async () => {
     await renderLoaded(
       makePlatformDetail({
         plan: makeDetailPlan({ planType: "PRO", status: "PAST_DUE", effectivePlanType: "FREE", paymentProvider: null }),
@@ -383,9 +387,18 @@ describe("EstablishmentDetailPage: Resumen", () => {
     );
     const plan = within(card("Dueño y plan"));
 
-    expect(plan.getByText("El plan venció: rigen los límites del plan Free.")).toBeInTheDocument();
+    expect(plan.getByText("Nada cubre a este establecimiento (está bloqueado): rigen los límites del plan Free.")).toBeInTheDocument();
     expect(plan.getByText("Pago vencido")).toBeInTheDocument();
     expect(plan.getByText("Sin cobro")).toBeInTheDocument();
+  });
+
+  it("si este establecimiento tiene otro plan que el del dueño (sus pagos o meses gratis) lo dice", async () => {
+    await renderLoaded(
+      makePlatformDetail({ plan: makeDetailPlan({ planType: "FREE", displayName: "Free", effectivePlanType: "PRO", paymentProvider: null }) })
+    );
+    const plan = within(card("Dueño y plan"));
+
+    expect(plan.getByText("Este establecimiento tiene el plan Pro, distinto del plan del dueño: rigen los límites de ese plan.")).toBeInTheDocument();
   });
 
   it("«Actividad» muestra el último pedido (relativo y con fecha), las ventanas móviles y los importes con la moneda", async () => {

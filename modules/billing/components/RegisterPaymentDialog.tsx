@@ -108,7 +108,7 @@ export function RegisterPaymentDialog({ open, onOpenChange, initialEstablishment
   };
 
   // Without a restaurant the button stays on, so that submitting says what is missing.
-  const submitDisabled = terms.planWithoutPrice || (establishmentId !== null && billingQuery.isPending);
+  const submitDisabled = terms.planWithoutPrice || terms.planMissing || (establishmentId !== null && billingQuery.isPending);
 
   return (
     <FormDialog

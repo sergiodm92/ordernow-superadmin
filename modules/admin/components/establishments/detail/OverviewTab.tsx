@@ -204,28 +204,33 @@ function OwnerBlock({ owner }: { owner: PlatformDetailOwner }) {
 function PlanBlock({ plan }: { plan: PlatformDetailPlan }) {
   const planTone: StatusPillTone = plan.status !== "ACTIVE" ? "warning" : plan.planType === "FREE" ? "neutral" : "info";
   const billing = plan.paymentProvider ? providerLabel(plan.paymentProvider) : plan.planType !== "FREE" ? "Sin cobro" : null;
-  const lapsed = plan.effectivePlanType !== plan.planType;
+  // `planType` is the owner's; `effectivePlanType`, `limits`, `usage` and `deliveryEnabled` are THIS establishment's (its
+  // own payments and free periods count, FREE when it is locked). They differ either way: another establishment of the
+  // same owner can read another tier.
+  const differs = plan.effectivePlanType !== plan.planType;
 
   const items: KeyValueItem[] = [
-    { label: "Plan", value: <StatusPill tone={planTone}>{plan.displayName}</StatusPill> },
+    { label: "Plan del dueño", value: <StatusPill tone={planTone}>{plan.displayName}</StatusPill> },
     { label: "Estado", value: <StatusPill tone={subscriptionStatusTone(plan.status)}>{statusLabel(plan.status)}</StatusPill> },
     { label: "Cobra", value: billing },
-    { label: "Delivery en el plan", value: yesNo(plan.deliveryEnabled) },
+    { label: "Delivery en este establecimiento", value: yesNo(plan.deliveryEnabled) },
   ];
 
   return (
     <div className="space-y-4">
       <KeyValueList items={items} />
 
-      {lapsed && (
+      {differs && (
         <InlineNotice tone="warning" role="note">
-          El plan venció: rigen los límites del plan {planTypeLabel(plan.effectivePlanType)}.
+          {plan.effectivePlanType === "FREE"
+            ? "Nada cubre a este establecimiento (está bloqueado): rigen los límites del plan Free."
+            : `Este establecimiento tiene el plan ${planTypeLabel(plan.effectivePlanType)}, distinto del plan del dueño: rigen los límites de ese plan.`}
         </InlineNotice>
       )}
 
       <div className="space-y-3">
         <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Uso frente a los límites</h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">Uso del dueño: suma todos sus establecimientos.</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">Uso de este establecimiento: los límites se aplican a cada uno por separado.</p>
         <ul className="space-y-3" aria-label="Uso del plan">
           {PLAN_USAGE_KEYS.map((key) => (
             <UsageBar key={key} label={PLAN_USAGE_LABELS[key]} used={plan.usage[key]} limit={plan.limits[key]} />

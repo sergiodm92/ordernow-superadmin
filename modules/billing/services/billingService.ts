@@ -145,8 +145,10 @@ export const revokeGrantService = async (grantId: string, reason: string): Promi
 // ---- Payment claims (the receipts of transfers the restaurants send) ----
 
 /**
- * One page of the receipts the restaurants sent (0-based, newest first). `silent`: the caller only shows something
- * when there is a receipt (the notice of the subscription tab), so a failure must not toast.
+ * One page of the receipts the restaurants sent (0-based). Order is the server's: PENDING oldest sent first (their 5 days
+ * of grace run out first), CONFIRMED, REJECTED and ALL newest first; the panel never re-sorts it. `silent`: the caller
+ * only shows something when there is a receipt (the notices of the subscription tab and "Registrar pago"), so a
+ * failure must not toast.
  */
 export const getPaymentClaimsPageService = async (
   query: PaymentClaimsQuery,

@@ -78,7 +78,7 @@ export function ConfirmPaymentClaimDialog({ claim, open, onOpenChange }: Confirm
     handleOpenChange(false);
   };
 
-  const submitDisabled = !claim || claimClosed || terms.planWithoutPrice || billingQuery.isPending;
+  const submitDisabled = !claim || claimClosed || terms.planWithoutPrice || terms.planMissing || billingQuery.isPending;
 
   return (
     <FormDialog
@@ -102,7 +102,12 @@ export function ConfirmPaymentClaimDialog({ claim, open, onOpenChange }: Confirm
       </InlineNotice>
 
       {claim && (
-        <PaymentClaimSummary claim={claim} entitlementState={billing?.entitlement.state} onViewReceipt={() => setReceiptOpen(true)} />
+        <PaymentClaimSummary
+          claim={claim}
+          entitlementState={billing?.entitlement.state}
+          lastPlanType={billing?.entitlement.lastPlanType}
+          onViewReceipt={() => setReceiptOpen(true)}
+        />
       )}
       {establishmentId !== null && <QuoteLoadStatus query={billingQuery} />}
 

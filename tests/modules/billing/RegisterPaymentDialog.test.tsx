@@ -488,14 +488,40 @@ describe("RegisterPaymentDialog: comprobante", () => {
 });
 
 describe("RegisterPaymentDialog: restaurante bloqueado", () => {
-  it("el plan que sugiere es el primero con precio, no uno sin precio", async () => {
-    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+  it("sugiere el último plan del local (el que le cotiza su pantalla de bloqueo), no el más barato", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling({}, "PRO"));
     renderDialog();
     await ready();
 
-    expect(planField().value).toBe("BASIC");
-    expect(amountField().value).toBe("20000");
+    expect(planField().value).toBe("PRO");
+    expect(amountField().value).toBe("50000");
+    expect(submit()).not.toBeDisabled();
+  });
+
+  it("sin último plan no sugiere ninguno: el botón queda apagado hasta elegirlo, y lo explica", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+    const ui = renderDialog();
+    await ready();
+
+    expect(planField().value).toBe("");
+    expect(amountField().value).toBe("");
     const options = within(planField()).getAllByRole("option").map((option) => option.textContent);
-    expect(options).toEqual(["Basic · $ 20.000,00 por mes", "Pro · $ 50.000,00 por mes", "Enterprise · sin precio"]);
+    expect(options).toEqual(["Elige el plan", "Basic · $ 20.000,00 por mes", "Pro · $ 50.000,00 por mes", "Enterprise · sin precio"]);
+    expect(screen.getByText(/Elige el plan a propósito: este local está bloqueado/)).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+
+    await ui.selectOptions(planField(), "BASIC");
+
+    expect(amountField().value).toBe("20000");
+    expect(submit()).not.toBeDisabled();
+    expect(screen.queryByText(/Elige el plan a propósito/)).not.toBeInTheDocument();
+  });
+
+  it("un local que no está bloqueado sigue sugiriendo el plan que tiene", async () => {
+    renderDialog();
+    await ready();
+
+    expect(planField().value).toBe("PRO");
+    expect(screen.queryByText(/Elige el plan a propósito/)).not.toBeInTheDocument();
   });
 });

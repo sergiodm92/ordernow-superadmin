@@ -166,15 +166,50 @@ describe("ConfirmPaymentClaimDialog", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
-  it("un restaurante bloqueado se puede confirmar, y el resumen dice que está bloqueado", async () => {
-    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+  it("un restaurante bloqueado se confirma con su último plan (el que cotizó el dueño), y el resumen lo muestra", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling({}, "PRO"));
     const ui = open();
     await ready();
 
     expect(screen.getByText("Bloqueado")).toBeInTheDocument();
+    expect(screen.getByText("Último plan del local", { selector: "dt" }).nextElementSibling).toHaveTextContent("Pro");
+    expect(planField().value).toBe("PRO");
+    expect(amountField().value).toBe("50000");
     await ui.click(submitConfirm());
 
     await waitFor(() => expect(billing.confirmPaymentClaimService).toHaveBeenCalledTimes(1));
+    expect(billing.confirmPaymentClaimService.mock.calls[0][1]).toMatchObject({ planType: "PRO", amount: 50000 });
+  });
+
+  it("bloqueado y sin último plan: no preselecciona ninguno, explica por qué y no deja confirmar hasta elegir", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+    const ui = open();
+    await ready();
+
+    expect(planField().value).toBe("");
+    expect(screen.queryByText("Último plan del local")).not.toBeInTheDocument();
+    expect(screen.getByText(/Elige el plan a propósito: este local está bloqueado/)).toBeInTheDocument();
+    expect(submitConfirm()).toBeDisabled();
+
+    await ui.selectOptions(planField(), "PRO");
+    expect(submitConfirm()).not.toBeDisabled();
+    await ui.click(submitConfirm());
+
+    await waitFor(() => expect(billing.confirmPaymentClaimService).toHaveBeenCalledTimes(1));
+    expect(billing.confirmPaymentClaimService.mock.calls[0][1]).toMatchObject({ planType: "PRO", amount: 50000 });
+  });
+
+  it("no bloqueado: sugiere el plan que tiene, sin «Último plan del local»", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ entitlement: { ...makeBilling().entitlement, state: "GRACE", planType: "BASIC" } })
+    );
+    open();
+    await ready();
+
+    expect(planField().value).toBe("BASIC");
+    expect(amountField().value).toBe("20000");
+    expect(screen.queryByText("Último plan del local")).not.toBeInTheDocument();
+    expect(submitConfirm()).not.toBeDisabled();
   });
 
   it("con una cancelación pendiente, avisa lo mismo que «Registrar pago»", async () => {

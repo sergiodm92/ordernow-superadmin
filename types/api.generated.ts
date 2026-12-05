@@ -1096,7 +1096,7 @@ export interface paths {
         post?: never;
         /**
          * Delete establishment
-         * @description Refused with 409 `ESTABLISHMENT_HAS_HISTORY` when the establishment has any orders, payments on its tables, revenue records, deliveries, stock movements, subscription grants (free periods and discounts given by the super admin) or subscription payments (registered by hand by the super admin); the message lists what was found, e.g. `Establishment has history and can't be deleted (3 orders, 1 revenue records)`, and nothing is deleted.
+         * @description Refused with 409 `ESTABLISHMENT_HAS_HISTORY` when the establishment has any orders, payments on its tables, revenue records, deliveries, stock movements, subscription grants (free periods and discounts given by the super admin), subscription payments (registered by hand by the super admin) or subscription payment claims (receipts of transfers its administrators sent, PENDING, CONFIRMED or REJECTED alike: a receipt is evidence of money sent, so even a rejected one keeps the restaurant; a PENDING one can be withdrawn first); the message lists what was found, e.g. `Establishment has history and can't be deleted (3 orders, 1 revenue records)`, and nothing is deleted.
          *
          *     Otherwise it deletes, in one transaction, the establishment and everything that belongs to it: tickets and their items, option groups, promotions, items (with their allergens, recipes and category/menu links), categories, menus, cards, tables, ticket types, ingredients, payment methods, employees, notifications, settings and operating days. Users linked to it are kept and only unlinked. Images in object storage are not deleted. The response echoes the deleted establishment without its `id`.
          *
@@ -6915,7 +6915,7 @@ export interface paths {
         get?: never;
         /**
          * Assign a plan to a user
-         * @description Only `ROLE_SUPER_ADMIN`. Grants the plan to the user with no charge behind it, and the plan is the one every limit reads: the establishments the user owns, and everybody who works in them, are limited by it from this moment. The subscription becomes ACTIVE with no payment provider (its stored period is 100 years long, like FREE, but that end is never read). For the billing of the restaurants of the user it covers ONE month from now, like a period paid by hand: then 5 days of grace, and every restaurant of the user that nothing else covers is LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt for it (a courtesy that never ends is a FREE_PERIOD grant with no end, not this). Assigning it again starts a new month for every restaurant of the user. It is created when the user had none. Assigning FREE takes a granted plan back. It never calls Stripe or Mercado Pago. While one of them may still charge the user (the subscription names a provider and is not CANCELED) it answers 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` and changes nothing: the user cancels it first (POST /subscriptions/cancel), and then the plan can be assigned. A CANCELED subscription is replaced and the provider ids it kept are cleared. The plan must exist and be active.
+         * @description Only `ROLE_SUPER_ADMIN`. Grants the plan to the user with no charge behind it, and the plan is the one every limit reads: the establishments the user owns, and everybody who works in them, are limited by it from this moment. The subscription becomes ACTIVE with no payment provider (its stored period is 100 years long, like FREE, but that end is never read). For the billing of the restaurants of the user it covers ONE month from now, like a period paid by hand: then 5 days of grace, and every restaurant of the user that nothing else covers is LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt for it (a courtesy that never ends is a FREE_PERIOD grant with no end, not this). A change of tier of a plan already assigned (BASIC, PRO or ENTERPRISE with no provider) KEEPS the day its month counts from (`currentPeriodStart`): it gives no month away and unlocks no restaurant (to unlock one, register a payment, give a free period or confirm a receipt). The month starts now only when the user had nothing, a provider plan or FREE. It is created when the user had none. Assigning FREE takes a granted plan back. It never calls Stripe or Mercado Pago. While one of them may still charge the user (the subscription names a provider and is not CANCELED) it answers 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` and changes nothing: the user cancels it first (POST /subscriptions/cancel), and then the plan can be assigned. A CANCELED subscription is replaced and the provider ids it kept are cleared. The plan must exist and be active.
          *
          *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -6988,7 +6988,7 @@ export interface paths {
         };
         /**
          * Billing summary of a restaurant (super admin)
-         * @description What entitles the restaurant to a plan right now (`entitlement`: `state` ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, its `source`, the `planType` it has and until when it is covered), its grants that are ACTIVE or SCHEDULED, its latest 10 manual `payments` (of every status, newest registered first), and a `quote`: the list monthly price in ARS of every active paid plan, the percent off that a payment registered now would get from the ACTIVE PERCENT_DISCOUNT grant (`discount`, null when there is none) and where such a payment would start (`nextPeriodStart`).
+         * @description What entitles the restaurant to a plan right now (`entitlement`: `state` ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, its `source`, the `planType` it has and until when it is covered; when LOCKED, `lastPlanType`: the plan of its last coverage, the one the lock screen of the owner quotes and so the one to confirm a receipt for by default), its grants that are ACTIVE or SCHEDULED, its latest 10 manual `payments` (of every status, newest registered first), and a `quote`: the list monthly price in ARS of every active paid plan, the percent off that a payment registered now would get from the ACTIVE PERCENT_DISCOUNT grant (`discount`, null when there is none) and where such a payment would start (`nextPeriodStart`).
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7098,7 +7098,7 @@ export interface paths {
         };
         /**
          * List the receipts the restaurants sent (super admin)
-         * @description A 0-based page of the receipts of transfers the administrators of the restaurants sent, newest first, each with its restaurant, its CURRENT owner (name and email), who sent it, when, its note, its `status`, the receipt (name, type, size) and, once reviewed, who and when, the `rejectReason` or the `paymentId` registered. `status` filters by status: PENDING by default (the queue to review), CONFIRMED, REJECTED or ALL. `establishmentId` narrows it to one restaurant.
+         * @description A 0-based page of the receipts of transfers the administrators of the restaurants sent, each with its restaurant, its CURRENT owner (name and email), who sent it, when, its note, its `status`, the receipt (name, type, size) and, once reviewed, who and when, the `rejectReason` or the `paymentId` registered. `status` filters by status: PENDING by default (the queue to review), CONFIRMED, REJECTED or ALL. `establishmentId` narrows it to one restaurant. Order: with PENDING (or no status), OLDEST sent first, since the oldest are the ones whose 5 days of grace run out first; with CONFIRMED, REJECTED or ALL, newest sent first.
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7372,7 +7372,7 @@ export interface paths {
         };
         /**
          * Whether a restaurant is locked (anybody who works there)
-         * @description For ANY account with access to the restaurant (its owner, any of its active employees whatever the role: waiter, cook, cashier..., a super admin): `locked` is true when nothing entitles the restaurant to a plan (the entitlement is LOCKED), with `reason` CANCELLED, UNPAID or NO_PLAN. Nothing about money: the administrators read why and how to pay in `GET /establishments/{establishmentId}/billing`. A screen shows "restaurant suspended" instead of failing. Cheap: one read of the entitlement, and of the history only when it is LOCKED.
+         * @description For ANY account with access to the restaurant (its owner, any of its active employees whatever the role: waiter, cook, cashier..., a super admin): `locked` is true when nothing entitles the restaurant to a plan (the entitlement is LOCKED), with `reason` CANCELLED, UNPAID or NO_PLAN. A restaurant whose owner is a super admin (nothing limits it) is never locked here. Nothing about money: the administrators read why and how to pay in `GET /establishments/{establishmentId}/billing`. A screen shows "restaurant suspended" instead of failing. Cheap: one read of the entitlement, and of the history only when it is LOCKED.
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
@@ -7538,13 +7538,13 @@ export interface paths {
         };
         /**
          * Platform detail of one establishment
-         * @description Everything the super admin panel shows on the page of ONE establishment, in one round trip: the establishment (the fields of `GET /establishments/{id}` plus `createdAt`), its `owner`, the `counts` of what it holds, its `members` (the same shape and order as `GET /establishments/overview?includeMembers=true`), the `plan` of the owner, the operating `settings`, the online `payments` gateways and the recent `activity`. Unlike `GET /establishments/{id}` it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`.
+         * @description Everything the super admin panel shows on the page of ONE establishment, in one round trip: the establishment (the fields of `GET /establishments/{id}` plus `createdAt`), its `owner`, the `counts` of what it holds, its `members` (the same shape and order as `GET /establishments/overview?includeMembers=true`), its `plan`, the operating `settings`, the online `payments` gateways and the recent `activity`. Unlike `GET /establishments/{id}` it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`.
          *
          *     `establishment`, `owner` and `members` are always present. Every other block is read on its own and is `null` when its source fails or takes more than 6 seconds, and `warnings` then names it (e.g. `payments: unavailable`): the answer is still a 200, so one broken source never takes the page down.
          *
          *     `counts` are live rows: `users` is the ACTIVE employees linked to a user account (the owner is not counted), `tables`, `products` (every `items` row, available or not), `menus` and `categories` as in the overview, `optionGroups` the library groups, `promotions`, and `diners` the distinct accounts with an order here (only the number).
          *
-         *     `plan` belongs to the OWNER account, so `plan.usage` is summed over ALL the establishments of the owner, not over this one, and `plan.limits` are the maxima of the plan in effect (`-1` is unlimited). `plan.planType` is what the owner holds and `plan.effectivePlanType` the tier whose limits apply now.
+         *     `plan.planType` is what the OWNER account holds; `plan.effectivePlanType` is the tier THIS establishment is entitled to now (its own payments and free periods count, FREE when it is LOCKED), the one its limits are enforced with: `plan.usage` is what this establishment uses and `plan.limits` the maxima of that tier (`-1` is unlimited), as is `plan.deliveryEnabled`. Another establishment of the same owner can read another tier.
          *
          *     `activity` uses ROLLING windows counted back from the request (last 24 hours, last 30 days), not calendar days: orders exclude the canceled ones and sales are the dashboard ones (approved payments minus approved refunds).
          *
@@ -20640,6 +20640,11 @@ export interface components {
              */
             planType: (string & components["schemas"]["BillablePlanType"]) | null;
             /**
+             * @description Only when LOCKED: the plan of the last coverage the restaurant had (a manual payment, a free period, or its owner's paid subscription; a cancelled one included). It is the plan the owner's lock screen quotes (`renewalQuote.planType` of `GET /establishments/:establishmentId/billing`), so it is the one to confirm a receipt or register a payment for by default. null when the restaurant is not LOCKED, or when nothing ever covered it (`lockedReason` NO_PLAN)
+             * @example null
+             */
+            lastPlanType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
              * Format: date-time
              * @description Until when that plan is covered, following the renewals registered in advance. null when LOCKED, or when nothing says it ends (a subscription a provider keeps renewing)
              * @example 2027-03-05T00:00:00.000Z
@@ -21153,7 +21158,7 @@ export interface components {
             endsAt: string;
         };
         /**
-         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended, with nothing after it. UNPAID: it had a coverage (a payment, a free period, a plan of its owner) that ran out, its grace included. NO_PLAN: nothing ever covered it
+         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out)
          * @enum {string}
          */
         LockedReason: "CANCELLED" | "UNPAID" | "NO_PLAN";
@@ -21239,7 +21244,7 @@ export interface components {
             /** @description The cancellation the administrators asked for that is PENDING: the restaurant keeps its plan until `endsAt` and is LOCKED from then on. While it is pending the `state` is ENDING, `coveredUntil` is `endsAt`, `paymentMode` is NONE and nothing is due (`nextPaymentAt` and `nextPaymentQuote` null). A manual payment or a free period OrderNow registers that covers past `endsAt` takes it back (the owner paid to stay). null when there is none, when it was taken back, and once it ended: then the restaurant is LOCKED, unless something registered to start at `endsAt` or later covers it (ACTIVE again). ALWAYS present (null or an object): a client tells a server that supports cancelling by the presence of the key. Only a restaurant paid by hand (`paymentMode` MANUAL, `state` ACTIVE or GRACE) can be cancelled (`POST /establishments/{establishmentId}/billing/cancellation`) */
             cancellation: components["schemas"]["OwnerCancellationDto"] | null;
             /**
-             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended, with nothing after it. UNPAID: it had a coverage (a payment, a free period, a plan of its owner) that ran out, its grace included. NO_PLAN: nothing ever covered it. null unless `state` is LOCKED. ALWAYS present (null or a value): a client tells a server that explains the lock by the presence of the key. A LOCKED restaurant comes back only when OrderNow registers a payment, gives a free period or confirms a receipt it sent (`POST /establishments/{establishmentId}/billing/payment-claims`)
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null unless `state` is LOCKED. ALWAYS present (null or a value): a client tells a server that explains the lock by the presence of the key. A LOCKED restaurant comes back only when OrderNow registers a payment, gives a free period or confirms a receipt it sent (`POST /establishments/{establishmentId}/billing/payment-claims`)
              * @example null
              */
             lockedReason: (string & components["schemas"]["LockedReason"]) | null;
@@ -21548,12 +21553,12 @@ export interface components {
         };
         BillingAccessDto: {
             /**
-             * @description true when the restaurant is LOCKED: nothing entitles it to a plan. Its administrators see why and how to pay in `GET /establishments/{establishmentId}/billing`
+             * @description true when the restaurant is LOCKED: nothing entitles it to a plan. Its administrators see why and how to pay in `GET /establishments/{establishmentId}/billing`. Always false for a restaurant whose owner is a super admin (nothing limits it)
              * @example false
              */
             locked: boolean;
             /**
-             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended, with nothing after it. UNPAID: it had a coverage (a payment, a free period, a plan of its owner) that ran out, its grace included. NO_PLAN: nothing ever covered it. null when it is not locked
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null when it is not locked
              * @example null
              */
             reason: (string & components["schemas"]["LockedReason"]) | null;
@@ -22021,18 +22026,18 @@ export interface components {
              */
             paymentProvider: "STRIPE" | "MERCADO_PAGO" | null;
             /**
-             * @description The tier whose limits apply now. It differs from `planType` when the stored paid plan is no longer entitled (a `PAST_DUE` one past its grace, `SUSPENDED`, `EXPIRED`): the owner then gets the FREE limits
+             * @description The tier whose limits apply to THIS establishment now: the plan it is entitled to (its manual payments, its free periods, or its owner subscription), FREE when nothing entitles it (LOCKED). It may differ from `planType` either way: a paid plan of the owner that no longer covers it (its month or its grace is over, `PAST_DUE` past its grace, `SUSPENDED`, `EXPIRED`) leaves it on FREE, and a payment or a free period of the establishment gives it a paid tier while the owner holds FREE. Another establishment of the same owner can read another tier
              * @example FREE
              */
             effectivePlanType: components["schemas"]["PlanType"];
             /**
-             * @description Whether the plan in effect allows delivery orders
+             * @description Whether the plan in effect for this establishment allows delivery orders
              * @example true
              */
             deliveryEnabled: boolean;
-            /** @description What the owner uses, summed over ALL the establishments of the owner, not over this one: it is the figure the plan limits compare with */
+            /** @description What THIS establishment uses: the figure its plan limits compare with (limits are enforced per establishment) */
             usage: components["schemas"]["PlatformEstablishmentDetailPlanUsageDto"];
-            /** @description The maxima of the plan in effect; `-1` is unlimited */
+            /** @description The maxima of the plan in effect for this establishment (`effectivePlanType`); `-1` is unlimited */
             limits: components["schemas"]["PlatformEstablishmentDetailPlanLimitsDto"];
         };
         PlatformEstablishmentDetailSettingsDto: {
@@ -26821,7 +26826,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The establishment has orders, payments, revenue records, deliveries, stock movements, subscription grants or subscription payments (`ESTABLISHMENT_HAS_HISTORY`) */
+            /** @description The establishment has orders, payments, revenue records, deliveries, stock movements, subscription grants, subscription payments or subscription payment claims, of any status (`ESTABLISHMENT_HAS_HISTORY`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46650,7 +46655,7 @@ export interface operations {
                 page?: number;
                 /** @description Page size */
                 size?: number;
-                /** @description Only the claims in this status. Default PENDING: the queue to review. ALL: every status */
+                /** @description Only the claims in this status. Default PENDING: the queue to review, oldest sent first. ALL: every status. CONFIRMED, REJECTED and ALL come newest sent first */
                 status?: "PENDING" | "CONFIRMED" | "REJECTED" | "ALL";
                 /** @description Only the claims of this restaurant */
                 establishmentId?: number;

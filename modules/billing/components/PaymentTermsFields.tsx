@@ -59,7 +59,8 @@ interface PaymentTermsFieldsProps {
  * not the quote. Shared by "Registrar pago" and "Confirmar pago".
  */
 export function PaymentTermsFields({ terms, idPrefix, establishmentId, billing, disabled, paidAtHint }: PaymentTermsFieldsProps) {
-  const { form, errors, clearError, quote, planType, paymentQuote, typedAmount, amountIsOffQuote, planWithoutPrice, preview, now } = terms;
+  const { form, errors, clearError, quote, planType, paymentQuote, typedAmount, amountIsOffQuote, planWithoutPrice, planMissing, preview, now } =
+    terms;
   const id = (field: string) => `${idPrefix}-${field}`;
   const planOptions = quote?.prices ?? [];
 
@@ -84,13 +85,18 @@ export function PaymentTermsFields({ terms, idPrefix, establishmentId, billing, 
             value={planType}
             disabled={disabled || planOptions.length === 0}
             aria-invalid={errors.planType ? true : undefined}
-            aria-describedby={errors.planType ? id("plan-error") : undefined}
+            aria-describedby={[planMissing ? id("plan-missing") : null, errors.planType ? id("plan-error") : null].filter(Boolean).join(" ") || undefined}
             onChange={(event) => {
               terms.setPlanChoice(event.target.value as BillablePlanType);
               clearError("planType");
             }}
           >
             {planOptions.length === 0 && <option value="">{establishmentId === null ? "Elige primero el restaurante" : "Sin planes"}</option>}
+            {planOptions.length > 0 && !planType && (
+              <option value="" disabled>
+                Elige el plan
+              </option>
+            )}
             {planOptions.map((price) => (
               <option key={price.planType} value={price.planType}>
                 {price.displayName || planTypeLabel(price.planType)} ·{" "}
@@ -120,6 +126,14 @@ export function PaymentTermsFields({ terms, idPrefix, establishmentId, billing, 
           />
         </FormField>
       </div>
+
+      {planMissing && (
+        <InlineNotice tone="warning" role="status">
+          <p id={id("plan-missing")}>
+            Elige el plan a propósito: este local está bloqueado y no tiene un plan anterior para sugerir. El botón se habilita cuando lo elijas.
+          </p>
+        </InlineNotice>
+      )}
 
       {planWithoutPrice && (
         <InlineNotice tone="warning" role="alert">

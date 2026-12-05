@@ -12,14 +12,26 @@ import {
 } from "../validations/registerPaymentValidation";
 
 /**
- * The plan a payment is for until the admin picks one: the plan the restaurant has now when it is paid (a
- * renewal), else the first plan of the price list that has a price.
+ * The plan a payment is for until the admin picks one.
+ *
+ * - A LOCKED restaurant has no plan now: it comes back with `lastPlanType`, the plan of its last coverage. It is the
+ *   one its owner's lock screen quotes, so the one a transfer was made for. When there is none (nothing ever covered
+ *   it, or a backend that does not send it) NOTHING is suggested: the admin picks the plan on purpose, never the
+ *   cheapest by accident.
+ * - Otherwise, the plan the restaurant has now (a renewal), else the first plan of the price list that has a price.
  */
 export const defaultPlanType = (billing: EstablishmentBilling | undefined): BillablePlanType | "" => {
   if (!billing) return "";
   const prices = billing.quote.prices;
+  const isOffered = (plan: BillablePlanType | null | undefined): plan is BillablePlanType =>
+    !!plan && prices.some((price) => price.planType === plan);
+
+  if (billing.entitlement.state === "LOCKED") {
+    const last = billing.entitlement.lastPlanType;
+    return isOffered(last) ? last : "";
+  }
   const current = billing.entitlement.planType;
-  if (current && prices.some((price) => price.planType === current)) return current;
+  if (isOffered(current)) return current;
   return (prices.find((price) => price.monthlyPriceArs != null) ?? prices[0])?.planType ?? "";
 };
 
@@ -57,6 +69,9 @@ export const usePaymentForm = (establishmentId: number | null, billing: Establis
   const typedAmount = parseAmountInput(amount);
   const amountIsOffQuote = paymentQuote !== null && typedAmount !== undefined && amountDiffersFromQuote(typedAmount, paymentQuote);
   const planWithoutPrice = !!quote && !!planType && findQuotePrice(quote, planType)?.monthlyPriceArs == null;
+  // The quote is there but no plan was suggested (a LOCKED restaurant with no last plan): the admin has to pick one
+  // before anything can be sent.
+  const planMissing = !!quote && quote.prices.length > 0 && !planType;
 
   const form: RegisterPaymentForm = {
     establishmentId,
@@ -113,6 +128,7 @@ export const usePaymentForm = (establishmentId: number | null, billing: Establis
     typedAmount,
     amountIsOffQuote,
     planWithoutPrice,
+    planMissing,
     preview,
     billedByProvider,
     setPlanChoice,

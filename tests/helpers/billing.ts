@@ -100,6 +100,7 @@ export const makeBilling = (overrides: Partial<EstablishmentBilling> = {}): Esta
     state: "ACTIVE",
     source: "MANUAL_PAYMENT",
     planType: "PRO",
+    lastPlanType: null,
     coveredUntil: "2027-03-05T03:00:00.000Z",
     subscriptionId: null,
     paymentId: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
@@ -120,10 +121,13 @@ export const makeBilling = (overrides: Partial<EstablishmentBilling> = {}): Esta
   ...overrides,
 });
 
-/** The billing of a restaurant nothing covers: LOCKED, no plan, no coverage. */
-export const makeLockedBilling = (overrides: Partial<EstablishmentBilling> = {}): EstablishmentBilling =>
+/**
+ * The billing of a restaurant nothing covers: LOCKED, no plan, no coverage. `lastPlanType` null by default (nothing ever
+ * covered it); pass the plan of its last coverage for one that ran out.
+ */
+export const makeLockedBilling = (overrides: Partial<EstablishmentBilling> = {}, lastPlanType: EstablishmentBilling["entitlement"]["lastPlanType"] = null): EstablishmentBilling =>
   makeBilling({
-    entitlement: { state: "LOCKED", source: null, planType: null, coveredUntil: null, subscriptionId: null, paymentId: null, grantId: null },
+    entitlement: { state: "LOCKED", source: null, planType: null, lastPlanType, coveredUntil: null, subscriptionId: null, paymentId: null, grantId: null },
     quote: {
       prices: [
         { planType: "BASIC", displayName: "Basic", monthlyPriceArs: 20000 },

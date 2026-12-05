@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/modules/admin/components/establishments/detail/DetailCard";
 import type { EntitlementState, PaymentClaim } from "../types/billing";
 import { claimEstablishmentName, formatDateTime, personLabel } from "../utils/billingFormat";
+import { planTypeLabel } from "../utils/billingLabels";
 import { formatFileSize } from "../utils/receiptFile";
 import { EntitlementPill } from "./BillingPills";
 
@@ -14,13 +15,15 @@ interface PaymentClaimSummaryProps {
   onViewReceipt: () => void;
   /** Where the restaurant stands now, once its billing loaded (a LOCKED one is unlocked by confirming). */
   entitlementState?: EntitlementState;
+  /** A LOCKED restaurant: the plan of its last coverage, the one its owner's lock screen quoted for the transfer. */
+  lastPlanType?: string | null;
 }
 
 /**
  * What a restaurant sent, at the top of the confirm and reject dialogs: who, when, its note and its receipt. The note
  * is the restaurant's own text (often the bank, the months, the plan it means to pay), so it is shown as written.
  */
-export function PaymentClaimSummary({ claim, onViewReceipt, entitlementState }: PaymentClaimSummaryProps) {
+export function PaymentClaimSummary({ claim, onViewReceipt, entitlementState, lastPlanType }: PaymentClaimSummaryProps) {
   const owner = personLabel(claim.ownerName, claim.ownerEmail);
   const sender = personLabel(claim.submittedByName, claim.submittedByEmail);
   // The owner sends it most of the time; an employee with an admin role can too, and then it is worth saying.
@@ -42,6 +45,7 @@ export function PaymentClaimSummary({ claim, onViewReceipt, entitlementState }: 
             value: claim.note?.trim() ? claim.note : <span className="text-zinc-500 dark:text-zinc-400">No dejó ninguna nota.</span>,
             multiline: true,
           },
+          ...(lastPlanType ? [{ label: "Último plan del local", value: planTypeLabel(lastPlanType) }] : []),
           {
             label: "Comprobante",
             value: (
