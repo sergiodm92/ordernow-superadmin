@@ -9,6 +9,7 @@ configure({ asyncUtilTimeout: 5000 });
 
 const billing = vi.hoisted(() => ({
   createGrantsService: vi.fn(),
+  getEstablishmentBillingService: vi.fn(),
   BILLING_PAGE_SIZE: 20,
   RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
 }));
@@ -28,7 +29,7 @@ vi.mock("sonner", () => ({ toast }));
 
 import { CreateGrantDialog } from "@/modules/billing/components/CreateGrantDialog";
 import { makeCodedAxiosError } from "../../helpers/rbac";
-import { makeGrant } from "../../helpers/billing";
+import { makeBilling, makeGrant } from "../../helpers/billing";
 import { makeOverview, makeOverviewOwner } from "../../helpers/establishments";
 import { makeAdminUser } from "../../helpers/users";
 
@@ -57,12 +58,52 @@ const waitForChip = async (name = "La Parrilla · La Plata") => {
 beforeEach(() => {
   vi.clearAllMocks();
   billing.createGrantsService.mockResolvedValue([makeGrant()]);
+  billing.getEstablishmentBillingService.mockImplementation(async (id: number) =>
+    makeBilling({ establishmentId: id, establishmentName: `Restaurante ${id}` })
+  );
   establishments.getEstablishmentsOverviewService.mockResolvedValue([
     makeOverview({ id: 12, name: "La Parrilla" }),
     makeOverview({ id: 15, name: "La Pizzería", owner: makeOverviewOwner({ id: "owner-ana", email: "ana@example.com" }) }),
     makeOverview({ id: 16, name: "La Cantina", owner: makeOverviewOwner({ id: "owner-ana", email: "ana@example.com" }) }),
   ]);
   users.getUsersPageService.mockResolvedValue({ data: [ana], total: 1, page: 1, size: 20 });
+});
+
+describe("CreateGrantDialog: restaurantes con la suscripción cancelada", () => {
+  const cancelled = (id: number) =>
+    makeBilling({
+      establishmentId: id,
+      cancellation: { requestedAt: "2026-12-05T15:30:00.000Z", endsAt: "2027-01-04T15:00:00.000Z" },
+    });
+
+  it("avisa que una bonificación que cubra después del día en que termina anula la cancelación", async () => {
+    billing.getEstablishmentBillingService.mockImplementation(async (id: number) => cancelled(id));
+    renderDialog();
+
+    expect(
+      await screen.findByText(
+        "Este local tiene una suscripción cancelada que termina el 4 de enero de 2027. Si registrás un pago o una bonificación que cubra después de esa fecha, la cancelación se anula."
+      )
+    ).toBeInTheDocument();
+    expect(billing.getEstablishmentBillingService).toHaveBeenCalledWith(12);
+  });
+
+  it("con varios restaurantes nombra los que tienen una cancelación pendiente", async () => {
+    billing.getEstablishmentBillingService.mockImplementation(async (id: number) =>
+      id === 15 ? cancelled(id) : makeBilling({ establishmentId: id })
+    );
+    renderDialog({ initialEstablishmentIds: [12, 15] });
+
+    expect(await screen.findByText(/La Pizzería.* tiene una suscripción cancelada que termina el 4 de enero de 2027\./)).toBeInTheDocument();
+    expect(screen.queryByText(/La Parrilla.* tiene una suscripción cancelada/)).not.toBeInTheDocument();
+  });
+
+  it("no dice nada cuando ningún restaurante elegido tiene una", async () => {
+    renderDialog();
+    await waitForChip();
+
+    expect(screen.queryByText(/suscripción cancelada/)).not.toBeInTheDocument();
+  });
 });
 
 describe("CreateGrantDialog: meses gratis", () => {

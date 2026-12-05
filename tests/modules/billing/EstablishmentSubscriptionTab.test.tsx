@@ -86,6 +86,33 @@ describe("EstablishmentSubscriptionTab: estado de la suscripción", () => {
     expect(valueOf("Plan")).toHaveTextContent("—");
   });
 
+  it("dice que la suscripción está cancelada y el día en que termina, mientras la cancelación está pendiente", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({
+        entitlement: { ...makeBilling().entitlement, state: "ENDING", coveredUntil: "2027-01-04T15:00:00.000Z" },
+        cancellation: { requestedAt: "2026-12-05T15:30:00.000Z", endsAt: "2027-01-04T15:00:00.000Z" },
+      })
+    );
+    renderTab();
+
+    expect(await screen.findByText("Por terminar")).toBeInTheDocument();
+    const notice = screen.getByRole("note");
+    expect(notice).toHaveTextContent("La suscripción está cancelada. Termina el 4 de enero de 2027.");
+    expect(notice).toHaveTextContent("El dueño puede volver a suscribirse desde su panel antes de esa fecha");
+    expect(notice).toHaveTextContent("si registrás un pago o una bonificación que cubra después de esa fecha, la cancelación se anula");
+  });
+
+  it.each([
+    ["sin cancelación", null],
+    ["con un backend que todavía no manda la cancelación", undefined],
+  ])("no dice nada de una cancelación %s", async (_case, cancellation) => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeBilling({ cancellation: cancellation as never }));
+    renderTab();
+
+    await screen.findByText("Activo");
+    expect(screen.queryByText(/La suscripción está cancelada/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ["GRACE", "En gracia"],
     ["ENDING", "Por terminar"],

@@ -68,6 +68,29 @@ beforeEach(() => {
   ]);
 });
 
+describe("RegisterPaymentDialog: un restaurante con la suscripción cancelada", () => {
+  it("avisa que un pago que cubra después del día en que termina anula la cancelación", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ cancellation: { requestedAt: "2026-12-05T15:30:00.000Z", endsAt: "2027-01-04T15:00:00.000Z" } })
+    );
+    renderDialog();
+    await ready();
+
+    expect(
+      screen.getByText(
+        "Este local tiene una suscripción cancelada que termina el 4 de enero de 2027. Si registrás un pago o una bonificación que cubra después de esa fecha, la cancelación se anula."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("no dice nada de una cancelación cuando el restaurante no tiene una", async () => {
+    renderDialog();
+    await ready();
+
+    expect(screen.queryByText(/suscripción cancelada/)).not.toBeInTheDocument();
+  });
+});
+
 describe("RegisterPaymentDialog: la cotización llena el monto", () => {
   it("con el restaurante ya elegido, el plan es el que tiene y el monto es el precio de lista por los meses", async () => {
     const ui = renderDialog();

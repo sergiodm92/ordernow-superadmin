@@ -8,6 +8,7 @@ import { InlineNotice } from "@/components/common/InlineNotice";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useEstablishmentBilling, useRegisterPayment, useUploadReceipt } from "../hooks/useBilling";
+import { PendingCancellationNotice } from "./PendingCancellationNotice";
 import type { BillablePlanType, BillingPayment, EstablishmentBilling, ManualPaymentMethod } from "../types/billing";
 import { parseDateInput, startOfDayInstant, toDateInputValue } from "../utils/billingDates";
 import { billingErrorMessage } from "../utils/billingErrors";
@@ -247,6 +248,10 @@ export function RegisterPaymentDialog({ open, onOpenChange, initialEstablishment
           </p>
         )}
       </FormField>
+
+      {establishmentId !== null && billing?.cancellation && (
+        <PendingCancellationNotice cancellations={[{ establishmentId, endsAt: billing.cancellation.endsAt }]} />
+      )}
 
       {billedByProvider && (
         <InlineNotice tone="warning" role="alert">

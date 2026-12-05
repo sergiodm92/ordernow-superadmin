@@ -9,7 +9,8 @@ import { InlineNotice } from "@/components/common/InlineNotice";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
-import { useCreateGrants } from "../hooks/useBilling";
+import { useCreateGrants, useEstablishmentsBilling } from "../hooks/useBilling";
+import { PendingCancellationNotice } from "./PendingCancellationNotice";
 import type { BillablePlanType, SubscriptionGrantType } from "../types/billing";
 import { billingErrorMessage } from "../utils/billingErrors";
 import { BILLABLE_PLAN_TYPES, grantTypeLabel, planTypeLabel } from "../utils/billingLabels";
@@ -80,6 +81,18 @@ export function CreateGrantDialog({ open, onOpenChange, initialEstablishmentIds 
   const establishmentIds = chosenIds ?? initialEstablishmentIds ?? [];
   const { options } = useEstablishmentOptions(open);
   const names = new Map(options.map((establishment) => [Number(establishment.id), establishmentLabel(establishment)]));
+  // The chosen restaurants whose cancellation is pending: a free period that covers past its end takes it back
+  const pendingCancellations = useEstablishmentsBilling(establishmentIds, open).flatMap((billing) =>
+    billing.cancellation
+      ? [
+          {
+            establishmentId: Number(billing.establishmentId),
+            name: establishmentIds.length > 1 ? (names.get(Number(billing.establishmentId)) ?? billing.establishmentName) : undefined,
+            endsAt: billing.cancellation.endsAt,
+          },
+        ]
+      : []
+  );
 
   const set = <K extends keyof CreateGrantForm>(key: K, value: CreateGrantForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -149,6 +162,8 @@ export function CreateGrantDialog({ open, onOpenChange, initialEstablishmentIds 
           <p className="text-xs text-zinc-500 dark:text-zinc-400">Todas con las mismas condiciones. Si una no se puede, no se crea ninguna.</p>
         )}
       </FormField>
+
+      <PendingCancellationNotice cancellations={pendingCancellations} />
 
       <FormField label="Tipo de bonificación" labelId={TYPE_LABEL_ID}>
         <RadioGroup

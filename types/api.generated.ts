@@ -1379,7 +1379,7 @@ export interface paths {
         put?: never;
         /**
          * Create ticket type
-         * @description Creates a non-default ticket type (sector) in `establishmentId`. Answers 200, not 201.
+         * @description Creates a non-default ticket type (sector) in `establishmentId`. `name` and `imageURL` are required; `description` is optional and answers null when omitted or blank. Answers 200, not 201.
          */
         post: operations["TicketTypeController_createTicketType"];
         delete?: never;
@@ -4678,6 +4678,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/establishments/{establishmentId}/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the setup checklist of an establishment
+         * @description The eleven steps of the dashboard checklist, in four blocks, each with its EFFECTIVE status: what the real data shows (a dish exists, a table exists, the online menu has a banner...) beats what the user stored, which beats `pending`. So a dish created from the menu screen completes its step with nobody writing to the checklist, and a step heals itself if the data is deleted. Also: the step to continue at, the progress count, whether the user hid the checklist or finished it, the facts behind the steps, the plan limits of THIS establishment (`max: null` = no limit or unreadable plan, never a made-up number) and `defaultsReady`.
+         *
+         *     The first visit of a new establishment creates its row. Establishments that existed before the checklist start dismissed and completed. When a default area, category or menu is missing from an establishment older than 30 seconds (a background listener failed), this call creates it. Needs `establishment:update`.
+         *
+         *     **Required permission** (any of): `establishment:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["OnboardingController_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/onboarding/steps/{stepId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Write what the user did with one step
+         * @description Stores `status` (and the `meta` the client keeps with the step) for step `stepId`, 0 to 10, in one atomic write; answers the checklist as `GET` does. Idempotent: the same call twice leaves the same state (only `updatedAt` moves).
+         *
+         *     - Touching any step after the welcome also marks the welcome step `completed` (the user is past it).
+         *     - `in_progress` opens the step: it becomes the current step while it is not done.
+         *     - `skipped` is refused (400 `STEP_NOT_SKIPPABLE`) for steps 0, 1 and 10.
+         *     - Completing step 10 finishes the checklist, like `POST .../onboarding/complete`.
+         *     - A step the data already completed stays `completed` in the answer, whatever is written (the stored status is kept for when the data goes away).
+         *     - `meta` REPLACES the stored one; leave it out (or `null`) to store none. At most 2000 characters of JSON.
+         *
+         *     Needs `establishment:update`.
+         *
+         *     **Required permission** (any of): `establishment:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["OnboardingController_updateStep"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/onboarding/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide or show the setup checklist
+         * @description `dismissed: true` hides the checklist (the user minimised it, or finished and no longer needs it); `false` shows it again. Idempotent. Answers the checklist as `GET` does. Needs `establishment:update`.
+         *
+         *     **Required permission** (any of): `establishment:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["OnboardingController_dismiss"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/onboarding/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the setup checklist
+         * @description Stamps `completedAt` with the database clock, only while it is `null`: the first stamp wins, a second call (or a race) changes nothing and answers the first moment. Idempotent, no body. Answers the checklist as `GET` does. It does not hide the checklist: that is `PUT .../onboarding/dismiss`. Needs `establishment:update`.
+         *
+         *     **Required permission** (any of): `establishment:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["OnboardingController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cash-register/establishment/{establishmentId}/balance": {
         parameters: {
             query?: never;
@@ -6991,9 +7098,9 @@ export interface paths {
         };
         /**
          * Where a restaurant stands with its plan (administrators)
-         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. The `entitlement` (ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, what gives it, the plan it has and `coveredUntil`), the `grants` (bonifications) that are running or coming, each with its `reason` (written for the restaurant), and the `discount` a payment registered now would get, from the ACTIVE PERCENT_DISCOUNT grant (null when none).
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. The `entitlement` (ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, what gives it, the plan it has and `coveredUntil`, when and how it pays next, the monthly price in pesos of its plan, `monthlyPriceArs`, and, when OrderNow registers the next payment by hand, what one month of the plan that payment is for comes to, `nextPaymentQuote`), the `grants` (bonifications) that are running or coming, each with its `reason` (written for the restaurant), and the `discount` a payment registered now would get, from the ACTIVE PERCENT_DISCOUNT grant (null when none).
          *
-         *     The response does NOT include: the internal notes of OrderNow, who registered a payment or gave a grant, the price list, the email of any account, provider ids or a checkout (nothing is billed by a provider at launch, so there is no such block). The payments and the receipts are in `/billing/history`.
+         *     The response does NOT include: the internal notes of OrderNow, who registered a payment or gave a grant, the price list (the prices of the plans the restaurant does not have, the yearly and USD prices: only the monthly price in pesos of its own plan and of the plan its next payment is for), the email of any account, provider ids or price ids, or a checkout (nothing is billed by a provider at launch, so there is no such block). The payments and the receipts are in `/billing/history`.
          *
          *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
          *
@@ -7003,6 +7110,40 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the subscription of a restaurant: do not renew it (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. "No renovar": the restaurant keeps everything until where what is already paid or covered ends and is LOCKED from then on, with no grace. Only for a restaurant paid BY HAND: `paymentMode` MANUAL and `state` ACTIVE or GRACE (manual payments, or a plan OrderNow assigned with no end). The end (`entitlement.cancellation.endsAt`) is the `nextPaymentAt` the restaurant had: the end of the paid period or of what is already registered to carry it on (a renewal, a free period), the end of the grace when it is in GRACE, or the next monthly anniversary of an assigned plan. It is THIS restaurant's: the subscription of the owner, shared by their other restaurants, and any payment provider are not touched (that is `POST /subscriptions/cancel`).
+         *
+         *     From then on, until `endsAt`: `state` ENDING, `coveredUntil` that end, `paymentMode` NONE with nothing due, and no reminder emails. After it: LOCKED. A manual payment or a free period OrderNow registers that covers past `endsAt` takes the cancellation back in the same transaction (the owner paid to stay); once it ended, what OrderNow registers to start then or later covers the restaurant again: that is how it comes back. Idempotent: when a cancellation is pending already it is answered again, unchanged (a double click writes one). Answers the billing, as `GET /establishments/{establishmentId}/billing` does.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["OwnerBillingController_cancel"];
+        /**
+         * Take back the cancellation of a restaurant: resubscribe (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. "Volver a suscribirme" while the cancellation is pending: it is undone right away and completely, as if it had never been asked (the restaurant renews as before: its next payment, its grace, its reminders). Idempotent: with no cancellation pending (none, taken back already, or ENDED) nothing changes and the billing is answered as it is. A cancellation that ENDED cannot be taken back: the restaurant is LOCKED and comes back when OrderNow registers a payment for it. Answers the billing, as `GET /establishments/{establishmentId}/billing` does.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        delete: operations["OwnerBillingController_revokeCancellation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9643,10 +9784,10 @@ export interface components {
              */
             name: string;
             /**
-             * @description Required, not empty
+             * @description Optional description. Omitted, null, empty or blank is stored as null; any other text is trimmed
              * @example Desserts station
              */
-            description: string;
+            description?: string | null;
             /**
              * @description Image of the sector. Required, not empty; stored as sent
              * @example https://cdn.ordernow.app/ticket-types/pastry.png
@@ -16537,6 +16678,179 @@ export interface components {
             /** @description Approve only: how the money was given back. Defaults to the method of the payment of the order. The cash register (arqueo) takes a cash refund out of the cash the drawer should hold, whatever the diner paid with. Ignored when rejecting. */
             refundMethod?: components["schemas"]["PaymentMethod"];
         };
+        OnboardingStepDto: {
+            /**
+             * @description The id of the step, 0 to 10. The order of the checklist
+             * @example 5
+             */
+            id: number;
+            /**
+             * @description `welcome`, `local`, `hours`, `categories`, `menus`, `dishes`, `ingredients`, `areas`, `tables`, `payment` or `summary`. Stable: clients identify a step by it
+             * @example dishes
+             * @enum {string}
+             */
+            key: "welcome" | "local" | "hours" | "categories" | "menus" | "dishes" | "ingredients" | "areas" | "tables" | "payment" | "summary";
+            /**
+             * @description The block it belongs to: 1 base of the local (steps 0 to 2), 2 menu and offer (3 to 6), 3 operation and floor (7 to 9), 4 closing (10)
+             * @example 2
+             */
+            block: number;
+            /**
+             * @description The EFFECTIVE status. What the real data shows (a dish exists, a table exists...) beats what the user stored, which beats `pending`
+             * @example completed
+             * @enum {string}
+             */
+            status: "pending" | "in_progress" | "completed" | "skipped";
+            /** @description Whether the step can be marked `skipped`. The welcome, the local and the summary cannot */
+            skippable: boolean;
+            /**
+             * @description `derived`: the status comes from the data of the establishment. `stored`: it is what the user last did with the step (`pending` when they never touched it)
+             * @enum {string}
+             */
+            source: "derived" | "stored";
+            /**
+             * Format: date-time
+             * @description When the user last wrote the step (ISO 8601, UTC); `null` if they never did. For the summary, the completion stamp when nothing else was stored
+             * @example 2026-12-03T14:25:31.000Z
+             */
+            updatedAt: string | null;
+            /**
+             * @description What the client stored with the step (the sub-step it was on, the choice it confirmed); `null` when there is none
+             * @example {
+             *       "choice": "PRE_PAID"
+             *     }
+             */
+            meta: {
+                [key: string]: unknown;
+            } | null;
+        };
+        OnboardingFactsDto: {
+            /**
+             * @description Every category of the establishment, the seeded default `General` included: what the plan counts
+             * @example 1
+             */
+            categoryCount: number;
+            /**
+             * @description The categories that are not the seeded default
+             * @example 0
+             */
+            customCategoryCount: number;
+            /** @example 1 */
+            menuCount: number;
+            /**
+             * @description The menus that are not the seeded default `Carta principal`
+             * @example 0
+             */
+            customMenuCount: number;
+            /**
+             * @description Dishes (items)
+             * @example 0
+             */
+            itemCount: number;
+            /** @example 0 */
+            tableCount: number;
+            /**
+             * @description Production areas; a new establishment has `Cocina` and `Barra`
+             * @example 2
+             */
+            areaCount: number;
+            /**
+             * @description Areas with an image
+             * @example 0
+             */
+            areaWithImageCount: number;
+            /**
+             * @description Areas whose name is neither `Cocina` nor `Barra`
+             * @example 0
+             */
+            areaCustomNameCount: number;
+            /** @description The online menu has a banner (`menu_banner_url`, set by `PUT /establishments/{id}/menu-banner`) */
+            hasBanner: boolean;
+            /** @description `openingHours` of the establishment holds something other than blank */
+            hasOpeningHours: boolean;
+            /**
+             * @description `NONE`, `BASIC` or `FULL`; `null` when the establishment has no settings row yet
+             * @example NONE
+             */
+            ingredientMode: string | null;
+            /**
+             * @description `PRE_PAID` (the default) or `POST_PAID`
+             * @example PRE_PAID
+             */
+            checkoutMode: string;
+        };
+        LimitUsageDto: {
+            /**
+             * @description What the establishment uses
+             * @example 3
+             */
+            current: number;
+            /**
+             * @description The maximum of the plan the establishment is entitled to. `null` = no limit (unlimited plan) or the plan could not be read: never a made-up number
+             * @example 5
+             */
+            max: number | null;
+        };
+        OnboardingLimitsDto: {
+            categories: components["schemas"]["LimitUsageDto"];
+            /** @description Dishes */
+            menuItems: components["schemas"]["LimitUsageDto"];
+            tables: components["schemas"]["LimitUsageDto"];
+        };
+        OnboardingStateDto: {
+            /** @description The eleven steps, in order, with their effective status */
+            steps: components["schemas"]["OnboardingStepDto"][];
+            /**
+             * @description The step the "continue" button opens: the one the user opened last while it is still in progress, else the first step that is neither completed nor skipped (the summary when all are done)
+             * @example 5
+             */
+            currentStep: number;
+            /**
+             * @description Steps `completed` or `skipped`: what the progress bar counts
+             * @example 4
+             */
+            doneCount: number;
+            /** @example 11 */
+            totalSteps: number;
+            /** @description The user hid the checklist. Establishments that existed before the checklist start dismissed */
+            isDismissed: boolean;
+            /**
+             * Format: date-time
+             * @description When the user finished the checklist (ISO 8601, UTC); `null` while it is open. The first stamp is kept
+             * @example 2026-12-03T14:25:31.000Z
+             */
+            completedAt: string | null;
+            /** @description What the data of the establishment says right now */
+            facts: components["schemas"]["OnboardingFactsDto"];
+            /** @description What this ONE establishment uses of the limits of its plan that the setup can reach */
+            limits: components["schemas"]["OnboardingLimitsDto"];
+            /** @description The settings, the default area, the default category and the default menu exist. They are created in the background right after `POST /establishments`: `false` means they are still being created (or failed to be) */
+            defaultsReady: boolean;
+        };
+        UpdateOnboardingStepDto: {
+            /**
+             * @description What the user did with the step. `skipped` is refused (400) for the welcome, the local and the summary
+             * @example in_progress
+             * @enum {string}
+             */
+            status: "pending" | "in_progress" | "completed" | "skipped";
+            /**
+             * @description What the client keeps with the step (the sub-step it was on, the choice it confirmed): a JSON object of at most 2000 characters. It REPLACES the meta stored for the step; leaving it out (or `null`) stores none
+             * @example {
+             *       "choice": "PRE_PAID"
+             *     }
+             */
+            meta?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        DismissOnboardingDto: {
+            /**
+             * @description `true` hides the checklist, `false` shows it again. Idempotent: the same value twice changes nothing
+             * @example true
+             */
+            dismissed: boolean;
+        };
         BalanceSalesDto: {
             /** @description APPROVED payments whose money came in during the range */
             gross: number;
@@ -20116,7 +20430,7 @@ export interface components {
             reason: string;
         };
         /**
-         * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+         * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
          * @enum {string}
          */
         EntitlementState: "ACTIVE" | "GRACE" | "ENDING" | "BONIFIED" | "LOCKED";
@@ -20127,7 +20441,7 @@ export interface components {
         EntitlementSource: "SUBSCRIPTION" | "MANUAL_PAYMENT" | "GRANT";
         EstablishmentEntitlementDto: {
             /**
-             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
              * @example BONIFIED
              */
             state: components["schemas"]["EntitlementState"];
@@ -20369,6 +20683,20 @@ export interface components {
              */
             nextPeriodStart: string;
         };
+        EstablishmentCancellationDto: {
+            /**
+             * Format: date-time
+             * @description When it was asked for
+             * @example 2026-12-05T15:30:00.000Z
+             */
+            requestedAt: string;
+            /**
+             * Format: date-time
+             * @description The first instant the restaurant is no longer covered: it is LOCKED from then on, with no grace, unless the cancellation is taken back before. An exclusive end. It is taken back by its administrators ("volver a suscribirme"), and by what OrderNow registers that covers past it: a manual payment or a free period that ends after it revokes the cancellation in the same transaction (the owner paid to stay). Once it ended, what is registered to start then or later covers the restaurant again; what started before it is cut there
+             * @example 2027-01-04T15:30:00.000Z
+             */
+            endsAt: string;
+        };
         EstablishmentBillingDto: {
             /** @example 12 */
             establishmentId: number;
@@ -20388,6 +20716,8 @@ export interface components {
             /** @description The latest 10 payments registered by hand for the restaurant, of every status (a VOIDED one is part of the trail), newest registered first. The whole ledger is in `GET /subscriptions/admin/payments?establishmentId=` */
             payments: components["schemas"]["BillingPaymentDto"][];
             quote: components["schemas"]["BillingQuoteDto"];
+            /** @description The cancellation the administrators of the restaurant asked for that is PENDING (the `entitlement` reads ENDING until its `endsAt`). null when there is none, including once it ended or was taken back */
+            cancellation: components["schemas"]["EstablishmentCancellationDto"] | null;
         };
         RegisterManualPaymentDto: {
             /**
@@ -20452,9 +20782,50 @@ export interface components {
              */
             reason: string;
         };
+        /**
+         * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash), after a paid period, a free period, or a cancelled subscription that payments by hand carry on, and every month for a plan OrderNow assigned with no end (also one that takes over later; that one only informs: not paying it never locks the plan). NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), an assigned plan with no day to count its months from, or LOCKED
+         * @enum {string}
+         */
+        PaymentMode: "AUTOMATIC" | "MANUAL" | "NONE";
+        OwnerNextPaymentQuoteDto: {
+            /**
+             * @description The plan the payment is for: the plan of the coverage that reaches `nextPaymentAt`. It may differ from the `planType` of the entitlement when a change of plan is already registered (a Basic payment that follows the Pro one running now)
+             * @example PRO
+             */
+            planType: components["schemas"]["BillablePlanType"];
+            /**
+             * @description The monthly list price of that plan, in pesos (ARS): what one month costs before any discount
+             * @example 135000
+             */
+            listAmount: number;
+            /**
+             * @description Percent off the list price, 1 to 99: the PERCENT_DISCOUNT bonification ACTIVE at `nextPaymentAt` (the discount of a payment follows the day its money arrives, so one that starts later or ends by then does not count). null when none applies
+             * @example 30
+             */
+            discountPercent: number | null;
+            /**
+             * @description What is left to pay for that month, in pesos (ARS): `listAmount` less the discount, to the cent (the discount is rounded half up on whole cents). Equal to `listAmount` when there is no discount
+             * @example 94500
+             */
+            amount: number;
+        };
+        OwnerCancellationDto: {
+            /**
+             * Format: date-time
+             * @description When it was asked for
+             * @example 2026-12-05T15:30:00.000Z
+             */
+            requestedAt: string;
+            /**
+             * Format: date-time
+             * @description The first instant the restaurant is no longer covered: it is LOCKED from then on, with no grace, unless the cancellation is taken back before (`DELETE /establishments/{establishmentId}/billing/cancellation`, or a payment or a free period OrderNow registers that covers past it). It is where what was already paid or covered ran out when it was asked: the end of the paid period (or of what was already registered to carry it on), the end of the grace when it was asked in GRACE, or the next monthly anniversary of a plan OrderNow assigned. An exclusive end, like `coveredUntil`: the last day of use is the day before
+             * @example 2027-01-04T15:30:00.000Z
+             */
+            endsAt: string;
+        };
         OwnerEntitlementDto: {
             /**
-             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
              * @example ACTIVE
              */
             state: components["schemas"]["EntitlementState"];
@@ -20470,7 +20841,7 @@ export interface components {
             planType: (string & components["schemas"]["BillablePlanType"]) | null;
             /**
              * Format: date-time
-             * @description Until when that plan is covered, following the renewals already registered. null when LOCKED, or when nothing says it ends (a subscription a provider keeps renewing)
+             * @description Until when that plan is covered, following the renewals already registered. In GRACE it is the end of the grace. null when LOCKED, or when nothing says it ends: a subscription a provider keeps renewing, or a plan OrderNow assigned with no end (it is stored with a date a century away, which is never shown)
              * @example 2027-03-05T00:00:00.000Z
              */
             coveredUntil: string | null;
@@ -20486,6 +20857,31 @@ export interface components {
              * @example null
              */
             grantId: string | null;
+            /**
+             * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash), after a paid period, a free period, or a cancelled subscription that payments by hand carry on, and every month for a plan OrderNow assigned with no end (also one that takes over later; that one only informs: not paying it never locks the plan). NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), an assigned plan with no day to count its months from, or LOCKED
+             * @example MANUAL
+             */
+            paymentMode: components["schemas"]["PaymentMode"];
+            /**
+             * Format: date-time
+             * @description When the restaurant pays next. AUTOMATIC: when the provider charges (the end of the period), or, in GRACE, the end of the grace while it retries. MANUAL: the date from which the next payment is due: where nothing but a grace covers the restaurant any more, following whatever is already registered after the current coverage, of any plan (a renewal, a change of plan paid in advance, a free period); in GRACE with nothing registered after it, the last day to register the late payment. For a plan OrderNow assigned with no end, the next monthly anniversary of the day it was given that is after now and that no payment or free period already registered covers (given on the 31st: the last day of a shorter month, and the 31st again after it). null when `paymentMode` is NONE, or when a provider renewal is pending and its date is not known yet
+             * @example 2027-03-05T00:00:00.000Z
+             */
+            nextPaymentAt: string | null;
+            /**
+             * @description MANUAL only: the days the plan is kept after `nextPaymentAt` while the payment is registered late. 7 when a paid period ends there; 0 when the restaurant is locked right there (a free period ends with nothing after it: without the payment the plan is locked that day) and in GRACE with nothing registered after it (`nextPaymentAt` already is the last day). null for the monthly payment of a plan OrderNow assigned (nothing locks it, so there is no grace to promise), and when `paymentMode` is AUTOMATIC (the provider follows its own retries) or NONE
+             * @example 7
+             */
+            nextPaymentGraceDays: number | null;
+            /**
+             * @description The monthly list price, in pesos (ARS), of the plan the restaurant has now (`planType`), whatever pays for it: shown also when nothing is due (NONE) or a provider charges (AUTOMATIC), where it is the list price and not necessarily what the provider charges. null when LOCKED, or when OrderNow has not set a price in pesos for the plan yet (never 0, never a USD price). Only this plan: the prices of the other plans are not shown
+             * @example 135000
+             */
+            monthlyPriceArs: number | null;
+            /** @description MANUAL only: what the next payment comes to, for ONE month of the plan it is for, with the discount that applies on `nextPaymentAt`. null when `paymentMode` is AUTOMATIC (the provider charges its own price) or NONE (nothing is due), when `nextPaymentAt` is null, and when that plan has no price in pesos yet or is no longer sold (the amount is not known: ask OrderNow) */
+            nextPaymentQuote: components["schemas"]["OwnerNextPaymentQuoteDto"] | null;
+            /** @description The cancellation the administrators asked for that is PENDING: the restaurant keeps its plan until `endsAt` and is LOCKED from then on. While it is pending the `state` is ENDING, `coveredUntil` is `endsAt`, `paymentMode` is NONE and nothing is due (`nextPaymentAt` and `nextPaymentQuote` null). A manual payment or a free period OrderNow registers that covers past `endsAt` takes it back (the owner paid to stay). null when there is none, when it was taken back, and once it ended: then the restaurant is LOCKED, unless something registered to start at `endsAt` or later covers it (ACTIVE again). ALWAYS present (null or an object): a client tells a server that supports cancelling by the presence of the key. Only a restaurant paid by hand (`paymentMode` MANUAL, `state` ACTIVE or GRACE) can be cancelled (`POST /establishments/{establishmentId}/billing/cancellation`) */
+            cancellation: components["schemas"]["OwnerCancellationDto"] | null;
         };
         OwnerGrantDto: {
             /**
@@ -38291,6 +38687,268 @@ export interface operations {
             };
         };
     };
+    OnboardingController_find: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setup checklist as it stands after the call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OnboardingStateDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks `establishment:update`, or has no access to the establishment. An establishment that does not exist is also a 403 for everybody but a super admin (the access check cannot tell it from a foreign one) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment does not exist (only a super admin gets here for an id that is not theirs to see). Nothing is written */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OnboardingController_updateStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Step id, 0 to 10 */
+                stepId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOnboardingStepDto"];
+            };
+        };
+        responses: {
+            /** @description The setup checklist as it stands after the call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OnboardingStateDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer or `stepId` is not a whole number; `status` is not one of `pending`, `in_progress`, `completed`, `skipped`; `meta` is not an object; or the code says why: `STEP_OUT_OF_RANGE` (not 0 to 10), `STEP_NOT_SKIPPABLE`, `STEP_META_INVALID`, `STEP_META_TOO_LARGE` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks `establishment:update`, or has no access to the establishment. An establishment that does not exist is also a 403 for everybody but a super admin (the access check cannot tell it from a foreign one) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment does not exist (only a super admin gets here for an id that is not theirs to see). Nothing is written */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OnboardingController_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissOnboardingDto"];
+            };
+        };
+        responses: {
+            /** @description The setup checklist as it stands after the call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OnboardingStateDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer, or `dismissed` is missing or not a boolean */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks `establishment:update`, or has no access to the establishment. An establishment that does not exist is also a 403 for everybody but a super admin (the access check cannot tell it from a foreign one) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment does not exist (only a super admin gets here for an id that is not theirs to see). Nothing is written */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OnboardingController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setup checklist as it stands after the call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OnboardingStateDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks `establishment:update`, or has no access to the establishment. An establishment that does not exist is also a 403 for everybody but a super admin (the access check cannot tell it from a foreign one) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment does not exist (only a super admin gets here for an id that is not theirs to see). Nothing is written */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     CashBalanceController_balance: {
         parameters: {
             query: {
@@ -45556,6 +46214,123 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Billing retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OwnerBillingDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerBillingController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscription cancelled: the billing, with `entitlement.cancellation` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OwnerBillingDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SUBSCRIPTION_NOT_CANCELLABLE`: the restaurant is not paid by hand, with `context.reason`: LOCKED (nothing to cancel), BONIFIED (a free period that ends on its own), ENDING (it is ending already), AUTOMATIC (a provider charges the plan of the owner: OrderNow handles it) or NOTHING_DUE (`paymentMode` NONE). The message is written for the person using the app. Nothing was recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerBillingController_revokeCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscription resumed: the billing, with `entitlement.cancellation` null */
             200: {
                 headers: {
                     [name: string]: unknown;
