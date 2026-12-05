@@ -4,6 +4,7 @@ import {
   toCreateGrantsBody,
   validateCreateGrant,
   validateReason,
+  CLAIM_REJECT_REASON_MAX_LENGTH,
   type CreateGrantForm,
 } from "@/modules/billing/validations/grantValidation";
 
@@ -163,5 +164,10 @@ describe("validateReason", () => {
     expect(validateReason("   ")).toMatch(/obligatorio/);
     expect(validateReason("x".repeat(256))).toMatch(/255/);
     expect(validateReason("Se registró dos veces")).toBeUndefined();
+  });
+
+  it("el motivo de rechazar un comprobante admite hasta 500", () => {
+    expect(validateReason("x".repeat(500), CLAIM_REJECT_REASON_MAX_LENGTH)).toBeUndefined();
+    expect(validateReason("x".repeat(501), CLAIM_REJECT_REASON_MAX_LENGTH)).toBe("El motivo admite hasta 500 caracteres.");
   });
 });

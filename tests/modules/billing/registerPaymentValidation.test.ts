@@ -4,6 +4,7 @@ import {
   PAYMENT_NOTES_MAX_LENGTH,
   PAYMENT_REFERENCE_MAX_LENGTH,
   parseMonths,
+  toConfirmPaymentClaimBody,
   toRegisterPaymentBody,
   validateRegisterPayment,
   type RegisterPaymentForm,
@@ -115,5 +116,18 @@ describe("toRegisterPaymentBody", () => {
 
   it("un inicio de período de hoy empieza ahora", () => {
     expect(toRegisterPaymentBody(validForm({ periodStart: "2026-12-04" }), now).periodStart).toBe(now.toISOString());
+  });
+});
+
+describe("toConfirmPaymentClaimBody", () => {
+  it("es el cuerpo de «Registrar pago» SIN establishmentId (el backend lo rechaza: el restaurante sale del comprobante)", () => {
+    const form = validForm({ reference: " OP-9 ", periodStart: "2026-12-10" });
+    const body = toConfirmPaymentClaimBody(form, now);
+    const { establishmentId, ...rest } = toRegisterPaymentBody(form, now);
+
+    expect(establishmentId).toBe(12);
+    expect(body).not.toHaveProperty("establishmentId");
+    expect(body).toEqual(rest);
+    expect(body).toMatchObject({ planType: "PRO", months: 3, amount: 150000, currency: "ARS", method: "BANK_TRANSFER", reference: "OP-9" });
   });
 });

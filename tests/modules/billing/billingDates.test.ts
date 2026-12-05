@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addMonths,
+  dayNotAfterToday,
   daysBetween,
   endOfDayExclusive,
   paidAtInstant,
@@ -46,5 +47,19 @@ describe("instantes de los formularios", () => {
   it("addMonths conserva el día o lo lleva al último del mes más corto", () => {
     expect(addMonths(new Date(2026, 7, 31), 1)).toEqual(new Date(2026, 8, 30));
     expect(addMonths(new Date(2026, 11, 4), 3)).toEqual(new Date(2027, 2, 4));
+  });
+});
+
+describe("dayNotAfterToday", () => {
+  const today = new Date(2026, 11, 5, 18, 0);
+
+  it("el día (en la zona del navegador) en que el restaurante mandó el comprobante", () => {
+    expect(dayNotAfterToday(new Date(2026, 11, 3, 10, 0).toISOString(), today)).toBe("2026-12-03");
+  });
+
+  it("nunca después de hoy (un reloj adelantado), y vacío sin una fecha válida", () => {
+    expect(dayNotAfterToday(new Date(2026, 11, 6, 1, 0).toISOString(), today)).toBe("2026-12-05");
+    expect(dayNotAfterToday("no es una fecha", today)).toBe("");
+    expect(dayNotAfterToday(null, today)).toBe("");
   });
 });

@@ -1,7 +1,7 @@
-import { formatDate, formatMoney } from "@/modules/admin/utils/establishmentDetail";
-import type { BillingPayment } from "../types/billing";
+import { formatDate, formatDateTime, formatMoney } from "@/modules/admin/utils/establishmentDetail";
+import type { BillingPayment, PaymentClaim } from "../types/billing";
 
-export { formatDate, formatMoney };
+export { formatDate, formatDateTime, formatMoney };
 
 /** "04/12/2026" in the browser's time zone, or "—" without a (valid) date. Short, for table cells. */
 export const formatDay = (iso: string | null | undefined): string => {
@@ -23,4 +23,16 @@ export const paymentDate = (payment: Pick<BillingPayment, "paidAt" | "createdAt"
 export const describePayment = (payment: Pick<BillingPayment, "amount" | "currency" | "establishmentName">): string => {
   const amount = formatMoney(payment.amount, payment.currency);
   return payment.establishmentName ? `Pago de ${amount} de ${payment.establishmentName}` : `Pago de ${amount}`;
+};
+
+/** The restaurant of a receipt it sent, or "Restaurante 12" when the backend could not read its name. */
+export const claimEstablishmentName = (claim: Pick<PaymentClaim, "establishmentId" | "establishmentName">): string =>
+  claim.establishmentName?.trim() || `Restaurante ${claim.establishmentId}`;
+
+/** "Juan Pérez (juan@laparrilla.com)", only one of the two when the other is missing, or null without either. */
+export const personLabel = (name: string | null | undefined, email: string | null | undefined): string | null => {
+  const cleanName = name?.trim();
+  const cleanEmail = email?.trim();
+  if (cleanName && cleanEmail) return `${cleanName} (${cleanEmail})`;
+  return cleanName || cleanEmail || null;
 };

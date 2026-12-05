@@ -82,8 +82,8 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
         <DialogHeader>
           <DialogTitle>Cambiar plan de {name}</DialogTitle>
           <DialogDescription>
-            Se asigna a mano, sin ningún cobro. Rige para el dueño y para todos los usuarios de sus
-            establecimientos, y dura hasta que lo cambies o el usuario contrate uno.
+            Se asigna a mano, sin ningún cobro, y rige para todos los restaurantes del dueño. Cubre un mes
+            desde hoy: después tienen 5 días de gracia y, si no se registra un pago, quedan bloqueados.
           </DialogDescription>
         </DialogHeader>
 

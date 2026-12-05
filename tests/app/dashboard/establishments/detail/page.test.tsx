@@ -37,6 +37,7 @@ const billing = vi.hoisted(() => ({
   voidPaymentService: vi.fn(),
   createGrantsService: vi.fn(),
   revokeGrantService: vi.fn(),
+  getPaymentClaimsPageService: vi.fn(),
   BILLING_PAGE_SIZE: 20,
   RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
 }));
@@ -75,7 +76,7 @@ import {
   makeOwnerMember,
   makePlatformDetail,
 } from "../../../../helpers/establishments";
-import { makeBilling } from "../../../../helpers/billing";
+import { makeBilling, makePage } from "../../../../helpers/billing";
 import { makeAxiosError, makeCodedAxiosError } from "../../../../helpers/rbac";
 import { makeAdminUser } from "../../../../helpers/users";
 
@@ -117,6 +118,7 @@ beforeEach(() => {
   service.deleteEstablishmentService.mockResolvedValue(undefined);
   service.updateEstablishmentService.mockResolvedValue(makeDetailEstablishment());
   billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
+  billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
 });
 
 describe("EstablishmentDetailPage: carga", () => {

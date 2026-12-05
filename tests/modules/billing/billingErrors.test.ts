@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { AxiosError } from "axios";
-import { billingErrorMessage, isWordedBillingError, receiptDownloadErrorMessage } from "@/modules/billing/utils/billingErrors";
+import {
+  billingErrorMessage,
+  isPaymentClaimClosedError,
+  isWordedBillingError,
+  isWordedPaymentClaimError,
+  paymentClaimErrorMessage,
+  receiptDownloadErrorMessage,
+} from "@/modules/billing/utils/billingErrors";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
 
 describe("billingErrorMessage: los 409 del backend, en español", () => {
@@ -76,5 +83,40 @@ describe("receiptDownloadErrorMessage", () => {
     expect(receiptDownloadErrorMessage(makeAxiosError(503, "x"))).toMatch(/almacenamiento/);
     expect(receiptDownloadErrorMessage(makeAxiosError(500, "x"))).toMatch(/No se pudo abrir/);
     expect(receiptDownloadErrorMessage(new AxiosError("Network Error", "ERR_NETWORK"))).toMatch(/conectar/);
+  });
+});
+
+describe("comprobantes: confirmar y rechazar", () => {
+  it("PAYMENT_CLAIM_NOT_PENDING dice qué pasó según context.status, y que no se registró otro pago", () => {
+    expect(billingErrorMessage(makeCodedAxiosError(409, "PAYMENT_CLAIM_NOT_PENDING", "x", { status: "CONFIRMED" }))).toBe(
+      "Este comprobante ya estaba confirmado (quizás por otro administrador): su pago ya está registrado. No se registró otro."
+    );
+    expect(billingErrorMessage(makeCodedAxiosError(409, "PAYMENT_CLAIM_NOT_PENDING", "x", { status: "REJECTED" }))).toMatch(/ya estaba rechazado/);
+    expect(billingErrorMessage(makeCodedAxiosError(409, "PAYMENT_CLAIM_NOT_PENDING", "x"))).toMatch(/ya no está pendiente/);
+  });
+
+  it("un 404 al confirmar o rechazar es un comprobante que el restaurante retiró", () => {
+    expect(paymentClaimErrorMessage(makeAxiosError(404, "Payment claim not found"))).toMatch(/puede que el restaurante lo haya retirado/);
+    expect(isWordedPaymentClaimError(makeAxiosError(404, "x"))).toBe(true);
+    // Elsewhere a 404 keeps its own wording (the interceptor's).
+    expect(billingErrorMessage(makeAxiosError(404, "x"))).toBeUndefined();
+  });
+
+  it("los rechazos del registro (proveedor, plan sin precio) se dicen igual que en «Registrar pago»", () => {
+    expect(paymentClaimErrorMessage(makeCodedAxiosError(409, "PLAN_PRICE_NOT_CONFIGURED", "x"))).toMatch(/no tiene precio mensual/);
+    expect(paymentClaimErrorMessage(makeCodedAxiosError(409, "SUBSCRIPTION_BILLED_BY_PROVIDER", "x"))).toMatch(/cobra con un proveedor/);
+    expect(paymentClaimErrorMessage(makeAxiosError(400, "reason must be shorter"))).toBeUndefined();
+  });
+
+  it("solo «ya no está pendiente» y «ya no existe» cierran el comprobante: un 409 del registro deja corregir", () => {
+    expect(isPaymentClaimClosedError(makeCodedAxiosError(409, "PAYMENT_CLAIM_NOT_PENDING", "x"))).toBe(true);
+    expect(isPaymentClaimClosedError(makeAxiosError(404, "x"))).toBe(true);
+    expect(isPaymentClaimClosedError(makeCodedAxiosError(409, "SUBSCRIPTION_BILLED_BY_PROVIDER", "x"))).toBe(false);
+    expect(isPaymentClaimClosedError(makeCodedAxiosError(409, "PLAN_PRICE_NOT_CONFIGURED", "x"))).toBe(false);
+  });
+
+  it("el 404 al abrir el archivo de un comprobante habla del comprobante, no de un pago", () => {
+    expect(receiptDownloadErrorMessage(makeAxiosError(404, "x"), "claim")).toBe("Este comprobante ya no existe: puede que el restaurante lo haya retirado.");
+    expect(receiptDownloadErrorMessage(makeAxiosError(404, "x"))).toBe("Este pago no tiene comprobante, o ya no existe.");
   });
 });

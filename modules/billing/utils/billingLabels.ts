@@ -5,6 +5,7 @@ import type {
   EntitlementSource,
   EntitlementState,
   ManualPaymentMethod,
+  PaymentClaimStatus,
   PaymentDiscountSource,
   SubscriptionGrantState,
   SubscriptionGrantType,
@@ -107,6 +108,32 @@ export const grantBenefitLabel = (grant: { type: string; planType?: string | nul
   return grant.percent != null ? `${grant.percent} % de descuento` : "Descuento";
 };
 
+// ---- Payment claims (receipts the restaurants send) ----
+
+const PAYMENT_CLAIM_STATUS_LABELS: Record<PaymentClaimStatus, string> = {
+  PENDING: "Pendiente",
+  CONFIRMED: "Confirmado",
+  REJECTED: "Rechazado",
+};
+
+export const paymentClaimStatusLabel = (status: string): string => PAYMENT_CLAIM_STATUS_LABELS[status as PaymentClaimStatus] ?? status;
+
+const PAYMENT_CLAIM_STATUS_TONES: Record<PaymentClaimStatus, StatusPillTone> = {
+  PENDING: "warning",
+  CONFIRMED: "success",
+  REJECTED: "danger",
+};
+
+export const paymentClaimStatusTone = (status: string): StatusPillTone => PAYMENT_CLAIM_STATUS_TONES[status as PaymentClaimStatus] ?? "neutral";
+
+/** The status filter of the receipts page, in the order it is shown: the queue to review first. */
+export const PAYMENT_CLAIMS_STATUS_FILTERS: readonly { value: PaymentClaimStatus | "ALL"; label: string }[] = [
+  { value: "PENDING", label: "Pendientes" },
+  { value: "CONFIRMED", label: "Confirmados" },
+  { value: "REJECTED", label: "Rechazados" },
+  { value: "ALL", label: "Todos" },
+];
+
 // ---- Entitlement of a restaurant ----
 
 const ENTITLEMENT_STATE_LABELS: Record<EntitlementState, string> = {
@@ -130,8 +157,10 @@ const ENTITLEMENT_STATE_TONES: Record<EntitlementState, StatusPillTone> = {
 export const entitlementStateTone = (state: string): StatusPillTone => ENTITLEMENT_STATE_TONES[state as EntitlementState] ?? "neutral";
 
 const ENTITLEMENT_STATE_HELP: Record<EntitlementState, string> = {
-  ACTIVE: "Tiene un plan pago en vigencia: una suscripción al día o un pago manual cuyo período está corriendo.",
-  GRACE: "El pago está atrasado pero se tolera unos días: sigue con su plan.",
+  ACTIVE:
+    "Tiene un plan pago en vigencia: una suscripción al día, el mes de un plan que asignó OrderNow o un pago registrado a mano cuyo período está corriendo.",
+  GRACE:
+    "El pago está atrasado pero se tolera unos días: sigue con su plan. Si lo cubría un pago registrado a mano o el mes de un plan asignado por OrderNow, son 5 días desde que terminó; después queda bloqueado.",
   ENDING: "Canceló su suscripción pero ya pagó hasta el fin del período: sigue con su plan hasta esa fecha.",
   BONIFIED: "Tiene un período gratis otorgado por OrderNow.",
   LOCKED: "Nada le da derecho a un plan: no tiene pagos, suscripción ni bonificación vigentes. El restaurante está bloqueado.",
@@ -140,7 +169,7 @@ const ENTITLEMENT_STATE_HELP: Record<EntitlementState, string> = {
 export const entitlementStateHelp = (state: string): string => ENTITLEMENT_STATE_HELP[state as EntitlementState] ?? "";
 
 const ENTITLEMENT_SOURCE_LABELS: Record<EntitlementSource, string> = {
-  SUBSCRIPTION: "Suscripción con un proveedor (Stripe o Mercado Pago)",
+  SUBSCRIPTION: "Suscripción del dueño (la cobra Stripe o Mercado Pago, o es un plan asignado por OrderNow)",
   MANUAL_PAYMENT: "Pago registrado a mano",
   GRANT: "Bonificación de meses gratis",
 };

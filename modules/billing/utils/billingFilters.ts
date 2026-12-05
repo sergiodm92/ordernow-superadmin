@@ -1,4 +1,11 @@
-import type { ManualPaymentMethod, SubscriptionGrantState, SubscriptionGrantType, SubscriptionPaymentSource, SubscriptionPaymentStatus } from "../types/billing";
+import type {
+  ManualPaymentMethod,
+  PaymentClaimStatus,
+  SubscriptionGrantState,
+  SubscriptionGrantType,
+  SubscriptionPaymentSource,
+  SubscriptionPaymentStatus,
+} from "../types/billing";
 import { parseDateInput } from "./billingDates";
 
 // What the filter bars hold, and the query the list endpoints take. The selects use "" for "all".
@@ -97,6 +104,48 @@ export const toGrantsQuery = (filters: GrantsFilters, page: number, size: number
   if (filters.state) query.state = filters.state;
   return query;
 };
+
+// ---- Payment claims ----
+
+/** The status filter of the receipts: one status, or ALL. The backend's default (and the page's) is PENDING, the queue to review. */
+export type PaymentClaimsStatusFilter = PaymentClaimStatus | "ALL";
+
+export interface PaymentClaimsFilters {
+  status: PaymentClaimsStatusFilter;
+  /** null = every restaurant. */
+  establishmentId: number | null;
+}
+
+export const DEFAULT_PAYMENT_CLAIMS_FILTERS: PaymentClaimsFilters = { status: "PENDING", establishmentId: null };
+
+/** Anything but the default queue (PENDING of every restaurant) counts as filtered. */
+export const hasActivePaymentClaimsFilters = (filters: PaymentClaimsFilters): boolean =>
+  filters.status !== DEFAULT_PAYMENT_CLAIMS_FILTERS.status || filters.establishmentId !== null;
+
+/** The query of GET /subscriptions/admin/payment-claims. `status` is always sent, so the URL says what the list holds. */
+export interface PaymentClaimsQuery {
+  /** 0-based. */
+  page: number;
+  size: number;
+  status: PaymentClaimsStatusFilter;
+  establishmentId?: number;
+}
+
+export const toPaymentClaimsQuery = (filters: PaymentClaimsFilters, page: number, size: number): PaymentClaimsQuery => {
+  const query: PaymentClaimsQuery = { page, size, status: filters.status };
+  if (filters.establishmentId !== null) query.establishmentId = filters.establishmentId;
+  return query;
+};
+
+/** The page of the receipts the restaurants send (the "Comprobantes" item of the sidebar). */
+export const PAYMENT_CLAIMS_PATH = "/dashboard/payment-claims";
+
+/** The query parameter that opens that page filtered by one restaurant (the same name the chat uses). */
+export const PAYMENT_CLAIMS_RESTAURANT_PARAM = "restaurante";
+
+/** "/dashboard/payment-claims?restaurante=12": the queue of one restaurant (its PENDING receipt, if it has one). */
+export const paymentClaimsPath = (establishmentId?: number | null): string =>
+  establishmentId == null ? PAYMENT_CLAIMS_PATH : `${PAYMENT_CLAIMS_PATH}?${PAYMENT_CLAIMS_RESTAURANT_PARAM}=${establishmentId}`;
 
 /** The range is empty when "hasta" is before "desde": the backend would answer an empty list without saying why. */
 export const isDateRangeInverted = (from: string, to: string): boolean => {

@@ -27,6 +27,12 @@ vi.mock("@/modules/support-chat/hooks/useSupportQueries", () => ({
   useAdminUnreadRows: () => ({ data: undefined }),
 }));
 
+// The receipts counter polls the backend through react-query (covered in tests/modules/billing): here it is a variable.
+const claims = vi.hoisted(() => ({ pending: 0 }));
+vi.mock("@/modules/billing/hooks/useBilling", () => ({
+  usePendingPaymentClaimsCount: () => ({ data: claims.pending }),
+}));
+
 // Like the real Link, it forwards its ref (Radix tooltips need it when the sidebar is folded).
 vi.mock("next/link", () => ({
   default: forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>(
@@ -72,6 +78,7 @@ beforeEach(() => {
   clearSession();
   nav.pathname = "/dashboard/users/user-1";
   chat.unread = 0;
+  claims.pending = 0;
   useAuthStore.getState().login("access-1", "refresh-1", 3600, makeUser());
 });
 
@@ -80,7 +87,7 @@ describe("Sidebar", () => {
     renderShell();
     const sidebar = desktopSidebar();
 
-    ["Inicio", "Usuarios", "Establecimientos", "Empleados", "Chat con restaurantes", "Roles", "Permisos", "Planes", "Métodos de pago", "Notificaciones", "Configuración"].forEach(
+    ["Inicio", "Usuarios", "Establecimientos", "Empleados", "Chat con restaurantes", "Roles", "Permisos", "Planes", "Métodos de pago", "Pagos", "Comprobantes", "Bonificaciones", "Notificaciones", "Configuración"].forEach(
       (label) => expect(sidebar.getByRole("link", { name: label })).toBeInTheDocument()
     );
     expect(sidebar.getByRole("link", { name: "Usuarios" })).toHaveAttribute("aria-current", "page");
@@ -100,6 +107,38 @@ describe("Sidebar", () => {
     chat.unread = 0;
     renderShell();
     expect(desktopSidebar().getByRole("link", { name: "Chat con restaurantes" })).not.toHaveTextContent(/\d/);
+  });
+
+  it("Comprobantes muestra cuántos esperan revisión, con 99+ arriba de 99, y sin ninguno no dibuja el contador", () => {
+    claims.pending = 3;
+    const { unmount } = renderShell();
+    const link = desktopSidebar().getByRole("link", { name: /Comprobantes/ });
+    expect(link).toHaveAttribute("href", "/dashboard/payment-claims");
+    expect(link).toHaveTextContent("3 comprobantes por revisar");
+    unmount();
+
+    claims.pending = 1;
+    const single = renderShell();
+    expect(desktopSidebar().getByRole("link", { name: /Comprobantes/ })).toHaveTextContent("1 comprobante por revisar");
+    single.unmount();
+
+    claims.pending = 150;
+    const many = renderShell();
+    expect(desktopSidebar().getByRole("link", { name: /Comprobantes/ })).toHaveTextContent("99+");
+    many.unmount();
+
+    claims.pending = 0;
+    renderShell();
+    expect(desktopSidebar().getByRole("link", { name: "Comprobantes" })).not.toHaveTextContent(/\d/);
+  });
+
+  it("plegado, el nombre accesible de Comprobantes suma cuántos esperan revisión", async () => {
+    claims.pending = 2;
+    renderShell();
+
+    await userEvent.click(desktopSidebar().getByRole("button", { name: "Menú lateral" }));
+
+    expect(desktopSidebar().getByRole("link", { name: "Comprobantes, 2 comprobantes por revisar" })).toBeInTheDocument();
   });
 
   it("muestra al usuario con su rol y la campana de notificaciones en el pie", () => {

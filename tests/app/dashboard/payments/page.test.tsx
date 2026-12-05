@@ -14,6 +14,7 @@ const billing = vi.hoisted(() => ({
   uploadReceiptService: vi.fn(),
   getReceiptService: vi.fn(),
   voidPaymentService: vi.fn(),
+  getPaymentClaimsPageService: vi.fn(),
   BILLING_PAGE_SIZE: 20,
   RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
 }));
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   billing.getPaymentsPageService.mockResolvedValue(makePage([makePayment()]));
   billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
+  billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
   establishments.getEstablishmentsOverviewService.mockResolvedValue([
     makeOverview({ id: 12, name: "La Parrilla" }),
     makeOverview({ id: 15, name: "La Pizzería" }),
