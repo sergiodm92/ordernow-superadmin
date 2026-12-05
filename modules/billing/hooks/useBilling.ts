@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createGrantsService,
   getEstablishmentBillingService,
@@ -37,6 +37,20 @@ export const useEstablishmentBilling = (establishmentId: number | null, enabled 
     queryKey: [BILLING_QUERY_KEY, "establishment", establishmentId],
     queryFn: () => getEstablishmentBillingService(establishmentId as number),
     enabled: enabled && establishmentId !== null,
+  });
+
+/**
+ * The billing of several restaurants at once (the ones chosen in a dialog), from the same cache as
+ * `useEstablishmentBilling`. One that fails or is still loading is simply not in the list.
+ */
+export const useEstablishmentsBilling = (establishmentIds: readonly number[], enabled = true) =>
+  useQueries({
+    queries: establishmentIds.map((establishmentId) => ({
+      queryKey: [BILLING_QUERY_KEY, "establishment", establishmentId],
+      queryFn: () => getEstablishmentBillingService(establishmentId),
+      enabled,
+    })),
+    combine: (results) => results.flatMap((result) => (result.data ? [result.data] : [])),
   });
 
 /**

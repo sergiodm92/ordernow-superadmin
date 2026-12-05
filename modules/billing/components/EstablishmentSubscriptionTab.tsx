@@ -47,8 +47,8 @@ interface EstablishmentSubscriptionTabProps {
  * "Suscripción": where ONE restaurant stands with its plan (the entitlement and until when it is covered), its
  * running and scheduled grants, what a payment registered now would cost and its latest payments, with shortcuts
  * to register a payment or give a grant with this restaurant already chosen. It is the restaurant's own
- * subscription, apart from "Configuración y pagos" (the online payment gateways of its orders). When its owner cancelled
- * it ("no renovar", from the owner app) and it has not ended, the card says so with the day it ends: the exclusive end,
+ * subscription, apart from "Configuración y pagos" (the online payment gateways of its orders). When it is cancelled
+ * ("no renovar", from the owner app) and it has not ended, the card says so with the day it ends: the exclusive end,
  * the day it locks, printed like every other date of the billing. A backend that does not send `cancellation` shows
  * nothing about it.
  */
@@ -103,10 +103,10 @@ export function EstablishmentSubscriptionTab({ establishmentId }: EstablishmentS
         </div>
         {cancellation && (
           <InlineNotice tone="warning" role="note" icon={CalendarX2}>
-            <p className="font-medium">El dueño canceló la suscripción. Termina el {formatDate(cancellation.endsAt)}.</p>
+            <p className="font-medium">La suscripción está cancelada. Termina el {formatDate(cancellation.endsAt)}.</p>
             <p>
-              Hasta entonces no se le pide ningún pago. Puede volver a suscribirse desde su panel antes de esa fecha; un pago que
-              registres para que empiece ese día o después también lo mantiene activo.
+              Hasta entonces no se le pide ningún pago. El dueño puede volver a suscribirse desde su panel antes de esa fecha; si registrás un pago o
+              una bonificación que cubra después de esa fecha, la cancelación se anula.
             </p>
           </InlineNotice>
         )}
