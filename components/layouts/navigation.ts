@@ -2,6 +2,7 @@ import {
   Bell,
   CreditCard,
   Crown,
+  FileCheck2,
   Gift,
   Home,
   Lock,
@@ -20,7 +21,7 @@ export interface NavItem {
   href: string;
   icon: LucideIcon;
   /** The item carries a live counter (its component asks the backend); the sidebar draws it. */
-  badge?: "support-chat";
+  badge?: "support-chat" | "payment-claims";
 }
 
 export interface NavSection {
@@ -53,6 +54,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Planes", href: "/dashboard/plans", icon: Crown },
       { label: "Métodos de pago", href: "/dashboard/payment-methods", icon: CreditCard },
       { label: "Pagos", href: "/dashboard/payments", icon: Receipt },
+      { label: "Comprobantes", href: "/dashboard/payment-claims", icon: FileCheck2, badge: "payment-claims" },
       { label: "Bonificaciones", href: "/dashboard/grants", icon: Gift },
     ],
   },

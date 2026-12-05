@@ -24,6 +24,24 @@ import { mayStillBeBilledByProvider, providerLabel, statusLabel } from "../../ut
 
 const formatLimit = (value: number) => (value === -1 ? "Ilimitado" : String(value));
 
+/**
+ * Qué hace la asignación con la facturación de los restaurantes del dueño (el backend la cuenta por restaurante):
+ * - FREE no cubre a ninguno.
+ * - Cambiar de nivel un plan pago ya asignado (sin proveedor) conserva el inicio del mes en curso: no suma días ni
+ *   desbloquea restaurantes.
+ * - Desde nada, FREE o un plan de un proveedor, empieza un mes nuevo desde ahora.
+ */
+const billingEffect = (selectedType: string, subscription?: SubscriptionSummary): string => {
+  if (selectedType === "FREE") {
+    return "Free no cubre a ningún restaurante: los que no tengan un pago o meses gratis vigentes quedan bloqueados.";
+  }
+  const assignedPaidPlan = !!subscription && !subscription.paymentProvider && subscription.plan.planType !== "FREE";
+  if (assignedPaidPlan) {
+    return "Ya tiene un plan asignado: cambiarlo conserva el mes en curso, no suma días ni desbloquea restaurantes. Para desbloquear uno, registra un pago, da meses gratis o confirma un comprobante.";
+  }
+  return "Cubre un mes desde ahora; después hay 5 días de gracia y los restaurantes que nada más cubra quedan bloqueados.";
+};
+
 interface ChangePlanDialogProps {
   user: Pick<IUser, "id" | "firstName" | "lastName">;
   /** Los planes que se pueden asignar (los activos). */
@@ -81,10 +99,7 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
       <DialogContent className="sm:max-w-[460px]">
         <DialogHeader>
           <DialogTitle>Cambiar plan de {name}</DialogTitle>
-          <DialogDescription>
-            Se asigna a mano, sin ningún cobro. Rige para el dueño y para todos los usuarios de sus
-            establecimientos, y dura hasta que lo cambies o el usuario contrate uno.
-          </DialogDescription>
+          <DialogDescription>Se asigna a mano, sin ningún cobro, y rige para todos los restaurantes del dueño.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -123,6 +138,7 @@ export function ChangePlanDialog({ user, plans, subscription }: ChangePlanDialog
                 </option>
               ))}
             </select>
+            <p className="text-xs text-muted-foreground">{billingEffect(selectedType, subscription)}</p>
             {selectedPlan && (
               <p className="text-xs text-muted-foreground">
                 Platos: {formatLimit(selectedPlan.maxMenuItems)} · Mesas: {formatLimit(selectedPlan.maxTables)} ·

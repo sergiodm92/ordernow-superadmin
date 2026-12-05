@@ -13,14 +13,25 @@ const billing = vi.hoisted(() => ({
   voidPaymentService: vi.fn(),
   createGrantsService: vi.fn(),
   revokeGrantService: vi.fn(),
+  getPaymentClaimsPageService: vi.fn(),
+  getPendingPaymentClaimsCountService: vi.fn(),
+  getPaymentClaimReceiptService: vi.fn(),
+  confirmPaymentClaimService: vi.fn(),
+  rejectPaymentClaimService: vi.fn(),
 }));
 vi.mock("@/modules/billing/services/billingService", () => billing);
 
 import {
   BILLING_QUERY_KEY,
+  PENDING_CLAIMS_POLL_MS,
+  useConfirmPaymentClaim,
   useCreateGrants,
   useEstablishmentBilling,
+  useEstablishmentPendingClaim,
+  usePaymentClaimsPage,
   usePaymentsPage,
+  usePendingPaymentClaimsCount,
+  useRejectPaymentClaim,
   useReceipt,
   useRegisterPayment,
   useRevokeGrant,
@@ -28,7 +39,7 @@ import {
   useVoidPayment,
 } from "@/modules/billing/hooks/useBilling";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
-import { makeBilling, makePage, makePayment } from "../../helpers/billing";
+import { makeBilling, makePage, makePayment, makePaymentClaim } from "../../helpers/billing";
 
 const setup = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -62,6 +73,18 @@ const MUTATIONS = [
     use: useRevokeGrant,
     service: billing.revokeGrantService,
     run: (m: ReturnType<typeof useRevokeGrant>) => m.mutateAsync({ grantId: "g1", reason: "Error" }),
+  },
+  {
+    name: "confirmar un comprobante",
+    use: useConfirmPaymentClaim,
+    service: billing.confirmPaymentClaimService,
+    run: (m: ReturnType<typeof useConfirmPaymentClaim>) => m.mutateAsync({ claimId: "c1", body: {} as never }),
+  },
+  {
+    name: "rechazar un comprobante",
+    use: useRejectPaymentClaim,
+    service: billing.rejectPaymentClaimService,
+    run: (m: ReturnType<typeof useRejectPaymentClaim>) => m.mutateAsync({ claimId: "c1", reason: "No coincide" }),
   },
 ] as const;
 
@@ -176,5 +199,120 @@ describe("useReceipt", () => {
     await waitFor(() => expect(second.result.current.data).toBeDefined());
 
     expect(billing.getReceiptService).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("comprobantes: la bandeja y su contador", () => {
+  it("confirmar refresca la bandeja, el contador y la facturación del restaurante (todo cuelga de la misma clave)", async () => {
+    billing.getPaymentClaimsPageService.mockResolvedValue(makePage([makePaymentClaim()]));
+    billing.getPendingPaymentClaimsCountService.mockResolvedValue(1);
+    billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
+    billing.confirmPaymentClaimService.mockResolvedValue({ claim: makePaymentClaim({ status: "CONFIRMED" }), payment: makePayment() });
+    const { wrapper } = setup();
+    const { result } = renderHook(
+      () => ({
+        list: usePaymentClaimsPage({ page: 0, size: 20, status: "PENDING" }),
+        count: usePendingPaymentClaimsCount(),
+        billing: useEstablishmentBilling(12),
+        confirm: useConfirmPaymentClaim(),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.count.data).toBe(1));
+    await waitFor(() => expect(result.current.billing.data).toBeDefined());
+    billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
+    billing.getPendingPaymentClaimsCountService.mockResolvedValue(0);
+
+    await act(async () => {
+      await result.current.confirm.mutateAsync({ claimId: "c1", body: {} as never });
+    });
+
+    await waitFor(() => expect(result.current.count.data).toBe(0));
+    await waitFor(() => expect(result.current.list.data?.content).toEqual([]));
+    expect(billing.getEstablishmentBillingService).toHaveBeenCalledTimes(2);
+  });
+
+  it("el contador se vuelve a pedir cada minuto y al recuperar el foco", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      billing.getPendingPaymentClaimsCountService.mockResolvedValue(2);
+      const { wrapper } = setup();
+      const { result } = renderHook(() => usePendingPaymentClaimsCount(), { wrapper });
+      await waitFor(() => expect(result.current.data).toBe(2));
+      expect(billing.getPendingPaymentClaimsCountService).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PENDING_CLAIMS_POLL_MS);
+      });
+      await waitFor(() => expect(billing.getPendingPaymentClaimsCountService).toHaveBeenCalledTimes(2));
+
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(billing.getPendingPaymentClaimsCountService).toHaveBeenCalledTimes(3));
+    } finally {
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
+
+  it("un backend sin la ruta (404) no rompe: no hay número y deja de preguntar, ni con el tiempo ni con el foco", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      billing.getPendingPaymentClaimsCountService.mockRejectedValue(makeAxiosError(404, "Cannot GET"));
+      const { wrapper } = setup();
+      const { result } = renderHook(() => usePendingPaymentClaimsCount(), { wrapper });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.data).toBeUndefined();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PENDING_CLAIMS_POLL_MS * 3);
+      });
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+
+      expect(billing.getPendingPaymentClaimsCountService).toHaveBeenCalledTimes(1);
+    } finally {
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
+
+  it("un error pasajero (500) sigue preguntando al minuto", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      billing.getPendingPaymentClaimsCountService.mockRejectedValueOnce(makeAxiosError(500, "boom")).mockResolvedValue(4);
+      const { wrapper } = setup();
+      const { result } = renderHook(() => usePendingPaymentClaimsCount(), { wrapper });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PENDING_CLAIMS_POLL_MS);
+      });
+
+      await waitFor(() => expect(result.current.data).toBe(4));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("el comprobante pendiente de un restaurante: pide en silencio de a uno y devuelve el primero o null; sin restaurante no pide", async () => {
+    billing.getPaymentClaimsPageService.mockResolvedValue(makePage([makePaymentClaim()]));
+    const { wrapper } = setup();
+    renderHook(() => useEstablishmentPendingClaim(null), { wrapper });
+    renderHook(() => useEstablishmentPendingClaim(12, false), { wrapper });
+    expect(billing.getPaymentClaimsPageService).not.toHaveBeenCalled();
+
+    const { result } = renderHook(() => useEstablishmentPendingClaim(12), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.id).toBe(makePaymentClaim().id));
+    expect(billing.getPaymentClaimsPageService).toHaveBeenCalledWith({ page: 0, size: 1, status: "PENDING", establishmentId: 12 }, { silent: true });
+
+    billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
+    const none = renderHook(() => useEstablishmentPendingClaim(15), { wrapper });
+    await waitFor(() => expect(none.result.current.data).toBeNull());
   });
 });

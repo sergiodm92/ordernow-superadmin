@@ -37,20 +37,28 @@ describe("NAV_SECTIONS", () => {
       "/dashboard/plans",
       "/dashboard/payment-methods",
       "/dashboard/payments",
+      "/dashboard/payment-claims",
       "/dashboard/grants",
       "/dashboard/notifications",
       "/dashboard/settings",
     ]);
   });
 
-  it("Pagos y Bonificaciones cuelgan de Facturación, junto a Planes y Métodos de pago", () => {
+  it("Pagos, Comprobantes y Bonificaciones cuelgan de Facturación, junto a Planes y Métodos de pago", () => {
     const billing = NAV_SECTIONS.find((section) => section.label === "Facturación");
     expect(billing?.items.map((item) => item.href)).toEqual([
       "/dashboard/plans",
       "/dashboard/payment-methods",
       "/dashboard/payments",
+      "/dashboard/payment-claims",
       "/dashboard/grants",
     ]);
+  });
+
+  it("Pagos no se activa con Comprobantes (ni al revés) aunque las rutas compartan prefijo", () => {
+    expect(isNavItemActive("/dashboard/payment-claims", "/dashboard/payments")).toBe(false);
+    expect(isNavItemActive("/dashboard/payments", "/dashboard/payment-claims")).toBe(false);
+    expect(isNavItemActive("/dashboard/payment-claims", "/dashboard/payment-claims")).toBe(true);
   });
 
   it("Pagos no se activa con Métodos de pago aunque las rutas compartan prefijo", () => {
@@ -58,10 +66,13 @@ describe("NAV_SECTIONS", () => {
     expect(isNavItemActive("/dashboard/payments", "/dashboard/payments")).toBe(true);
   });
 
-  it("el chat va en 'Plataforma' y es el único item con contador en vivo", () => {
+  it("el chat va en 'Plataforma'; él y los comprobantes son los únicos items con contador en vivo", () => {
     const platform = NAV_SECTIONS.find((section) => section.label === "Plataforma");
     expect(platform?.items.map((item) => item.href)).toContain("/dashboard/chat");
-    expect(items.filter((item) => item.badge).map((item) => item.href)).toEqual(["/dashboard/chat"]);
+    expect(items.filter((item) => item.badge).map((item) => [item.href, item.badge])).toEqual([
+      ["/dashboard/chat", "support-chat"],
+      ["/dashboard/payment-claims", "payment-claims"],
+    ]);
   });
 
   it("las etiquetas están en español", () => {
@@ -76,6 +87,7 @@ describe("NAV_SECTIONS", () => {
       "Planes",
       "Métodos de pago",
       "Pagos",
+      "Comprobantes",
       "Bonificaciones",
       "Notificaciones",
       "Configuración",

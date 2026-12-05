@@ -15,6 +15,7 @@ const billing = vi.hoisted(() => ({
   voidPaymentService: vi.fn(),
   createGrantsService: vi.fn(),
   revokeGrantService: vi.fn(),
+  getPaymentClaimsPageService: vi.fn(),
   BILLING_PAGE_SIZE: 20,
   RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
 }));
@@ -33,7 +34,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { EstablishmentSubscriptionTab } from "@/modules/billing/components/EstablishmentSubscriptionTab";
 import { makeAxiosError } from "../../helpers/rbac";
-import { makeBilling, makeGrant, makeLockedBilling, makePayment, makeReceipt } from "../../helpers/billing";
+import { makeBilling, makeGrant, makeLockedBilling, makePage, makePayment, makePaymentClaim, makeReceipt } from "../../helpers/billing";
 import { makeOverview } from "../../helpers/establishments";
 
 const renderTab = (establishmentId = 12) => {
@@ -49,6 +50,7 @@ const renderTab = (establishmentId = 12) => {
 beforeEach(() => {
   vi.clearAllMocks();
   billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
+  billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
   establishments.getEstablishmentsOverviewService.mockResolvedValue([makeOverview({ id: 12, name: "La Parrilla" })]);
   users.getUsersPageService.mockResolvedValue({ data: [], total: 0, page: 1, size: 20 });
 });
@@ -81,7 +83,7 @@ describe("EstablishmentSubscriptionTab: estado de la suscripción", () => {
     renderTab();
 
     expect(await screen.findByText("Bloqueado")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Sigue bloqueado hasta que registres un pago o le des meses gratis");
+    expect(screen.getByRole("note")).toHaveTextContent("Sigue bloqueado hasta que registres un pago, confirmes un comprobante que mande o le des meses gratis");
     expect(valueOf("Cubierto hasta")).toHaveTextContent("—");
     expect(valueOf("Plan")).toHaveTextContent("—");
   });
@@ -133,7 +135,53 @@ describe("EstablishmentSubscriptionTab: estado de la suscripción", () => {
     renderTab();
 
     expect(await screen.findByText("Sin fecha de fin (lo renueva un proveedor)")).toBeInTheDocument();
-    expect(screen.getByText("Suscripción con un proveedor (Stripe o Mercado Pago)")).toBeInTheDocument();
+    expect(screen.getByText("Suscripción del dueño (la cobra Stripe o Mercado Pago, o es un plan asignado por OrderNow)")).toBeInTheDocument();
+  });
+
+  it("un plan asignado por OrderNow vence por ciclo: muestra hasta cuándo cubre, y la gracia dice que son 5 días", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({ entitlement: { ...makeBilling().entitlement, state: "GRACE", source: "SUBSCRIPTION", coveredUntil: "2027-01-10T15:00:00.000Z" } })
+    );
+    renderTab();
+
+    expect(await screen.findByText("En gracia")).toBeInTheDocument();
+    expect(valueOf("Cubierto hasta")).toHaveTextContent(/de enero de 2027/);
+    expect(screen.getByText(/son 5 días desde que terminó; después queda bloqueado/)).toBeInTheDocument();
+    expect(screen.queryByText(/7 días/)).not.toBeInTheDocument();
+  });
+});
+
+describe("EstablishmentSubscriptionTab: comprobante pendiente", () => {
+  it("pide en silencio el comprobante PENDING de ESTE restaurante (página 0, de a uno)", async () => {
+    renderTab(12);
+
+    await screen.findByText("Estado de la suscripción");
+    await waitFor(() =>
+      expect(billing.getPaymentClaimsPageService).toHaveBeenCalledWith({ page: 0, size: 1, status: "PENDING", establishmentId: 12 }, { silent: true })
+    );
+  });
+
+  it("si el restaurante mandó uno, lo avisa con un enlace a Comprobantes filtrado por el restaurante", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+    billing.getPaymentClaimsPageService.mockResolvedValue(makePage([makePaymentClaim()]));
+    renderTab(12);
+
+    const notice = await screen.findByText(/mandó un comprobante de transferencia el/);
+    expect(notice).toHaveTextContent("03/12/2026");
+    expect(screen.getByRole("link", { name: "Revisar el comprobante" })).toHaveAttribute("href", "/dashboard/payment-claims?restaurante=12");
+    expect(screen.getByText(/Si registras el pago a mano, quedaría duplicado/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["sin comprobante pendiente", () => billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]))],
+    ["con un backend que no tiene la ruta (404)", () => billing.getPaymentClaimsPageService.mockRejectedValue(makeAxiosError(404, "Cannot GET"))],
+  ])("no dice nada %s", async (_case, arrange) => {
+    arrange();
+    renderTab();
+
+    await screen.findByText("Activo");
+    await waitFor(() => expect(billing.getPaymentClaimsPageService).toHaveBeenCalled());
+    expect(screen.queryByText(/mandó un comprobante/)).not.toBeInTheDocument();
   });
 });
 

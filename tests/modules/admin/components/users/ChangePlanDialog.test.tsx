@@ -174,4 +174,42 @@ describe("ChangePlanDialog", () => {
 
     expect(selector().value).toBe("FREE");
   });
+
+  describe("qué hace con la facturación de sus restaurantes", () => {
+    it("desde FREE (o sin plan) cubre un mes desde ahora, con 5 días de gracia después", async () => {
+      const ui = renderDialog();
+      await open(ui);
+      await ui.selectOptions(selector(), "PRO");
+
+      expect(screen.getByText(/rige para todos los restaurantes del dueño/)).toBeInTheDocument();
+      expect(screen.getByText("Cubre un mes desde ahora; después hay 5 días de gracia y los restaurantes que nada más cubra quedan bloqueados.")).toBeInTheDocument();
+      expect(screen.queryByText(/dura hasta que lo cambies/)).not.toBeInTheDocument();
+    });
+
+    it("cambiar de nivel un plan ya asignado conserva el mes en curso y no desbloquea: dice cómo desbloquear", async () => {
+      const ui = renderDialog(makeSubscription({ plan: pro, paymentProvider: null, status: "ACTIVE" }));
+      await open(ui);
+      await ui.selectOptions(selector(), "ENTERPRISE");
+
+      expect(screen.getByText(/Ya tiene un plan asignado: cambiarlo conserva el mes en curso, no suma días ni desbloquea restaurantes/)).toBeInTheDocument();
+      expect(screen.getByText(/registra un pago, da meses gratis o confirma un comprobante/)).toBeInTheDocument();
+      expect(screen.queryByText(/Cubre un mes desde ahora/)).not.toBeInTheDocument();
+    });
+
+    it("desde un plan de un proveedor ya cancelado empieza un mes nuevo", async () => {
+      const ui = renderDialog(makeSubscription({ plan: pro, paymentProvider: "MERCADO_PAGO", status: "CANCELED" }));
+      await open(ui);
+      await ui.selectOptions(selector(), "ENTERPRISE");
+
+      expect(screen.getByText(/Cubre un mes desde ahora/)).toBeInTheDocument();
+    });
+
+    it("Free no cubre a ningún restaurante", async () => {
+      const ui = renderDialog(makeSubscription({ plan: pro, paymentProvider: null, status: "ACTIVE" }));
+      await open(ui);
+      await ui.selectOptions(selector(), "FREE");
+
+      expect(screen.getByText(/Free no cubre a ningún restaurante/)).toBeInTheDocument();
+    });
+  });
 });

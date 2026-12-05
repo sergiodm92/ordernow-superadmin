@@ -21,6 +21,19 @@ export const parseDateInput = (text: string): Date | null => {
 const isSameDay = (a: Date, b: Date) => toDateInputValue(a) === toDateInputValue(b);
 
 /**
+ * The day of an instant ("YYYY-MM-DD", browser's time zone), never after today (a clock ahead of the browser's could
+ * put it tomorrow). "" for an instant that is not a date. Where "Fecha del pago" starts when a receipt is confirmed:
+ * the day the restaurant sent it.
+ */
+export const dayNotAfterToday = (iso: string | null | undefined, now: Date): string => {
+  const date = iso ? new Date(iso) : null;
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const day = toDateInputValue(date);
+  const today = toDateInputValue(now);
+  return day < today ? day : today;
+};
+
+/**
  * Where a period that "starts on" a day begins: the very start of that day, except today, which is
  * now (so a payment or a grant that starts today covers the present moment, whatever the hour).
  */

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarX2, Gift, Plus, Receipt, Tag, WalletCards } from "lucide-react";
+import { CalendarX2, FileClock, Gift, Plus, Receipt, Tag, WalletCards } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { InlineNotice } from "@/components/common/InlineNotice";
@@ -10,9 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailCard, KeyValueList } from "@/modules/admin/components/establishments/detail/DetailCard";
 import { getApiErrorStatus } from "@/modules/admin/utils/apiError";
-import { useEstablishmentBilling } from "../hooks/useBilling";
+import { useEstablishmentBilling, useEstablishmentPendingClaim } from "../hooks/useBilling";
 import type { SubscriptionGrant } from "../types/billing";
-import { formatDate, formatMoney, formatPeriod } from "../utils/billingFormat";
+import { paymentClaimsPath } from "../utils/billingFilters";
+import { formatDate, formatDateTime, formatMoney, formatPeriod } from "../utils/billingFormat";
 import {
   entitlementSourceLabel,
   entitlementStateHelp,
@@ -50,10 +51,13 @@ interface EstablishmentSubscriptionTabProps {
  * subscription, apart from "Configuración y pagos" (the online payment gateways of its orders). When it is cancelled
  * ("no renovar", from the owner app) and it has not ended, the card says so with the day it ends: the exclusive end,
  * the day it locks, printed like every other date of the billing. A backend that does not send `cancellation` shows
- * nothing about it.
+ * nothing about it. When the restaurant sent the receipt of a transfer that waits for a review, the card says so with a
+ * link to "Comprobantes" (filtered by this restaurant), where it is confirmed or rejected.
  */
 export function EstablishmentSubscriptionTab({ establishmentId }: EstablishmentSubscriptionTabProps) {
   const billingQuery = useEstablishmentBilling(establishmentId);
+  // Silent: a backend without receipts (or a failure) simply shows no notice.
+  const pendingClaim = useEstablishmentPendingClaim(establishmentId).data ?? null;
   const paymentActions = usePaymentActions();
 
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -101,6 +105,20 @@ export function EstablishmentSubscriptionTab({ establishmentId }: EstablishmentS
           <EntitlementPill state={entitlement.state} />
           <span className="text-sm text-zinc-600 dark:text-zinc-400">{entitlementStateHelp(entitlement.state)}</span>
         </div>
+        {pendingClaim && (
+          <InlineNotice tone="warning" role="status" icon={FileClock}>
+            <p className="font-medium">El restaurante mandó un comprobante de transferencia el {formatDateTime(pendingClaim.submittedAt)} que espera revisión.</p>
+            <p>
+              Confírmalo o recházalo desde Comprobantes. Si registras el pago a mano, quedaría duplicado al confirmar el comprobante.{" "}
+              <Link
+                href={paymentClaimsPath(establishmentId)}
+                className="font-medium underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              >
+                Revisar el comprobante
+              </Link>
+            </p>
+          </InlineNotice>
+        )}
         {cancellation && (
           <InlineNotice tone="warning" role="note" icon={CalendarX2}>
             <p className="font-medium">La suscripción está cancelada. Termina el {formatDate(cancellation.endsAt)}.</p>
@@ -112,7 +130,8 @@ export function EstablishmentSubscriptionTab({ establishmentId }: EstablishmentS
         )}
         {locked && (
           <InlineNotice tone="warning" role="note">
-            No tiene pagos, suscripción ni bonificación vigentes. Sigue bloqueado hasta que registres un pago o le des meses gratis.
+            No tiene pagos, suscripción ni bonificación vigentes. Sigue bloqueado hasta que registres un pago, confirmes un comprobante que mande o le
+            des meses gratis.
           </InlineNotice>
         )}
         <KeyValueList

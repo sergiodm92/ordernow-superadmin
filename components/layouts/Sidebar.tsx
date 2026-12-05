@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, type ComponentType } from "react";
 import { usePathname } from "next/navigation";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { InitialsAvatar } from "@/components/common/InitialsAvatar";
@@ -8,12 +8,13 @@ import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useAuthStore } from "@/modules/auth/store/auth";
 import { useLogout } from "@/modules/auth/hooks/useLogout";
+import { PaymentClaimsNavButton } from "@/modules/billing/components/PaymentClaimsNavButton";
 import { NotificationBell } from "@/modules/notifications/components/NotificationBell";
 import { SupportChatNavButton } from "@/modules/support-chat/components/SupportChatNavButton";
 import { SidebarHeader } from "./SidebarHeader";
 import { SidebarLogoutButton } from "./SidebarLogoutButton";
-import { SidebarNavButton } from "./SidebarNavButton";
-import { NAV_SECTIONS, isNavItemActive } from "./navigation";
+import { SidebarNavButton, type SidebarNavButtonProps } from "./SidebarNavButton";
+import { NAV_SECTIONS, isNavItemActive, type NavItem } from "./navigation";
 import { USER_ROLE_LABEL, getUserDisplayName, getUserInitials } from "./sidebarProfile";
 
 interface SidebarProps {
@@ -24,6 +25,12 @@ interface SidebarProps {
   /** The mobile drawer leaves the bell to the mobile header (a popover cannot open sideways there). */
   showNotificationBell?: boolean;
 }
+
+/** The items with a live counter: each badge has its own component, which asks the backend for its number. */
+const BADGE_NAV_BUTTONS: Record<NonNullable<NavItem["badge"]>, ComponentType<Omit<SidebarNavButtonProps, "badge" | "badgeLabel">>> = {
+  "support-chat": SupportChatNavButton,
+  "payment-claims": PaymentClaimsNavButton,
+};
 
 const ICON_BUTTON_CLASS =
   "text-muted-foreground hover:bg-brand/10 hover:text-brand dark:hover:bg-brand/10 dark:hover:text-brand-light";
@@ -62,7 +69,7 @@ export function Sidebar({ onClose, onNavigate, showNotificationBell = true }: Si
               )}
               <ul className="space-y-0.5">
                 {section.items.map((item) => {
-                  const NavButton = item.badge === "support-chat" ? SupportChatNavButton : SidebarNavButton;
+                  const NavButton = item.badge ? BADGE_NAV_BUTTONS[item.badge] : SidebarNavButton;
                   return (
                     <li key={item.href}>
                       <NavButton

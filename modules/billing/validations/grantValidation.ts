@@ -110,10 +110,16 @@ export const toCreateGrantsBody = (form: CreateGrantForm, now: Date = new Date()
   return body;
 };
 
-/** A reason for a void or a revocation: required, trimmed, 1 to 255 characters. Undefined when it is fine. */
-export const validateReason = (reason: string): string | undefined => {
+/** The reason a restaurant reads when its receipt is rejected: up to 500 characters (a void or a revocation takes 255). */
+export const CLAIM_REJECT_REASON_MAX_LENGTH = 500;
+
+/**
+ * A reason for a void, a revocation or a rejection: required, trimmed, 1 to `maxLength` characters (255 by default).
+ * Undefined when it is fine.
+ */
+export const validateReason = (reason: string, maxLength: number = GRANT_REASON_MAX_LENGTH): string | undefined => {
   const text = reason.trim();
   if (!text) return "El motivo es obligatorio.";
-  if (text.length > GRANT_REASON_MAX_LENGTH) return `El motivo admite hasta ${GRANT_REASON_MAX_LENGTH} caracteres.`;
+  if (text.length > maxLength) return `El motivo admite hasta ${maxLength} caracteres.`;
   return undefined;
 };

@@ -1,4 +1,4 @@
-import type { BillablePlanType, ManualPaymentMethod, RegisterManualPaymentBody } from "../types/billing";
+import type { BillablePlanType, ConfirmPaymentClaimBody, ManualPaymentMethod, RegisterManualPaymentBody } from "../types/billing";
 import { daysBetween, paidAtInstant, parseDateInput, startOfDayInstant, toDateInputValue } from "../utils/billingDates";
 import {
   MAX_PAYMENT_AMOUNT,
@@ -109,5 +109,15 @@ export const toRegisterPaymentBody = (form: RegisterPaymentForm, now: Date = new
   if (start) body.periodStart = startOfDayInstant(start, now).toISOString();
   if (form.reference.trim()) body.reference = form.reference.trim();
   if (form.notes.trim()) body.notes = form.notes.trim();
+  return body;
+};
+
+/**
+ * The body of POST /subscriptions/admin/payment-claims/{claimId}/confirm: the same as a registration but WITHOUT
+ * `establishmentId` (the backend answers 400 to it there: the restaurant is the one that sent the receipt).
+ */
+export const toConfirmPaymentClaimBody = (form: RegisterPaymentForm, now: Date = new Date()): ConfirmPaymentClaimBody => {
+  // `establishmentId` is dropped on purpose (forbidNonWhitelisted).
+  const { establishmentId: _fromTheClaim, ...body } = toRegisterPaymentBody(form, now);
   return body;
 };

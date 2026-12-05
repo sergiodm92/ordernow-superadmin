@@ -1096,7 +1096,7 @@ export interface paths {
         post?: never;
         /**
          * Delete establishment
-         * @description Refused with 409 `ESTABLISHMENT_HAS_HISTORY` when the establishment has any orders, payments on its tables, revenue records, deliveries, stock movements, subscription grants (free periods and discounts given by the super admin) or subscription payments (registered by hand by the super admin); the message lists what was found, e.g. `Establishment has history and can't be deleted (3 orders, 1 revenue records)`, and nothing is deleted.
+         * @description Refused with 409 `ESTABLISHMENT_HAS_HISTORY` when the establishment has any orders, payments on its tables, revenue records, deliveries, stock movements, subscription grants (free periods and discounts given by the super admin), subscription payments (registered by hand by the super admin) or subscription payment claims (receipts of transfers its administrators sent, PENDING, CONFIRMED or REJECTED alike: a receipt is evidence of money sent, so even a rejected one keeps the restaurant; a PENDING one can be withdrawn first); the message lists what was found, e.g. `Establishment has history and can't be deleted (3 orders, 1 revenue records)`, and nothing is deleted.
          *
          *     Otherwise it deletes, in one transaction, the establishment and everything that belongs to it: tickets and their items, option groups, promotions, items (with their allergens, recipes and category/menu links), categories, menus, cards, tables, ticket types, ingredients, payment methods, employees, notifications, settings and operating days. Users linked to it are kept and only unlinked. Images in object storage are not deleted. The response echoes the deleted establishment without its `id`.
          *
@@ -6915,7 +6915,7 @@ export interface paths {
         get?: never;
         /**
          * Assign a plan to a user
-         * @description Only `ROLE_SUPER_ADMIN`. Grants the plan to the user with no charge behind it, and the plan is the one every limit reads: the establishments the user owns, and everybody who works in them, are limited by it from this moment. The subscription becomes ACTIVE with no payment provider and a 100-year period (like FREE): nothing ends it by itself, so it stays until a super admin changes it or the user buys a plan, which replaces it. It is created when the user had none. Assigning FREE takes a granted plan back. It never calls Stripe or Mercado Pago. While one of them may still charge the user (the subscription names a provider and is not CANCELED) it answers 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` and changes nothing: the user cancels it first (POST /subscriptions/cancel), and then the plan can be assigned. A CANCELED subscription is replaced and the provider ids it kept are cleared. The plan must exist and be active.
+         * @description Only `ROLE_SUPER_ADMIN`. Grants the plan to the user with no charge behind it, and the plan is the one every limit reads: the establishments the user owns, and everybody who works in them, are limited by it from this moment. The subscription becomes ACTIVE with no payment provider (its stored period is 100 years long, like FREE, but that end is never read). For the billing of the restaurants of the user it covers ONE month from now, like a period paid by hand: then 5 days of grace, and every restaurant of the user that nothing else covers is LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt for it (a courtesy that never ends is a FREE_PERIOD grant with no end, not this). A change of tier of a plan already assigned (BASIC, PRO or ENTERPRISE with no provider) KEEPS the day its month counts from (`currentPeriodStart`): it gives no month away and unlocks no restaurant (to unlock one, register a payment, give a free period or confirm a receipt). The month starts now only when the user had nothing, a provider plan or FREE. It is created when the user had none. Assigning FREE takes a granted plan back. It never calls Stripe or Mercado Pago. While one of them may still charge the user (the subscription names a provider and is not CANCELED) it answers 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` and changes nothing: the user cancels it first (POST /subscriptions/cancel), and then the plan can be assigned. A CANCELED subscription is replaced and the provider ids it kept are cleared. The plan must exist and be active.
          *
          *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -6988,7 +6988,7 @@ export interface paths {
         };
         /**
          * Billing summary of a restaurant (super admin)
-         * @description What entitles the restaurant to a plan right now (`entitlement`: `state` ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, its `source`, the `planType` it has and until when it is covered), its grants that are ACTIVE or SCHEDULED, its latest 10 manual `payments` (of every status, newest registered first), and a `quote`: the list monthly price in ARS of every active paid plan, the percent off that a payment registered now would get from the ACTIVE PERCENT_DISCOUNT grant (`discount`, null when there is none) and where such a payment would start (`nextPeriodStart`).
+         * @description What entitles the restaurant to a plan right now (`entitlement`: `state` ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, its `source`, the `planType` it has and until when it is covered; when LOCKED, `lastPlanType`: the plan of its last coverage, the one the lock screen of the owner quotes and so the one to confirm a receipt for by default), its grants that are ACTIVE or SCHEDULED, its latest 10 manual `payments` (of every status, newest registered first), and a `quote`: the list monthly price in ARS of every active paid plan, the percent off that a payment registered now would get from the ACTIVE PERCENT_DISCOUNT grant (`discount`, null when there is none) and where such a payment would start (`nextPeriodStart`).
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7020,7 +7020,7 @@ export interface paths {
         put?: never;
         /**
          * Register a payment received by hand (super admin)
-         * @description Registers money received in cash or by bank transfer for ONE restaurant, and makes the restaurant covered by `planType` for `months` months from `periodStart` (default: the later of now and the end of its latest live manual payment, so a renewal registered in advance chains after the coverage that is running). A restaurant that was LOCKED is ACTIVE from then on.
+         * @description Registers money received in cash or by bank transfer for ONE restaurant, and makes the restaurant covered by `planType` for `months` months from `periodStart` (default: where its chain of periods paid by hand ends, its live manual payments and the month of a plan OrderNow assigned to its owner, as its cancellations cut them: a renewal registered in advance chains after the coverage that is running, a late one registered while the restaurant is in its 5-day GRACE starts where the paid time ended, and one registered once it is LOCKED starts now). A restaurant that was LOCKED is ACTIVE from then on: nothing else unlocks it.
          *
          *     It is recorded as a snapshot: `listAmount` (the monthly list price of the plan times `months`), the `discountPercent` that applied (the PERCENT_DISCOUNT grant of the restaurant that was ACTIVE at `paidAt`; `discountSource` GRANT and its `grantId`), the owner and the super admin who registered it. `amount` is the money actually RECEIVED and is recorded as it is: it may differ from the list price less the discount, and the service does not refuse a different amount (the answer carries both so a screen can warn). The multi-location discount for owners of several restaurants is not applied yet.
          *
@@ -7089,6 +7089,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscriptions/admin/payment-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the receipts the restaurants sent (super admin)
+         * @description A 0-based page of the receipts of transfers the administrators of the restaurants sent, each with its restaurant, its CURRENT owner (name and email), who sent it, when, its note, its `status`, the receipt (name, type, size) and, once reviewed, who and when, the `rejectReason` or the `paymentId` registered. `status` filters by status: PENDING by default (the queue to review), CONFIRMED, REJECTED or ALL. `establishmentId` narrows it to one restaurant. Order: with PENDING (or no status), OLDEST sent first, since the oldest are the ones whose 5 days of grace run out first; with CONFIRMED, REJECTED or ALL, newest sent first.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionPaymentClaimsAdminController_findClaims"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payment-claims/pending-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many receipts wait for a review (super admin)
+         * @description The number of PENDING receipts of the whole platform, for the badge of the panel. One `COUNT` over an index: cheap enough to poll.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionPaymentClaimsAdminController_countPending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payment-claims/{claimId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the receipt a restaurant sent (super admin)
+         * @description The file itself, not wrapped in the JSON envelope, streamed from the private bucket (no presigned URLs: through the API and this check every time), with the same protection as the receipt of a payment: `Content-Type` is what the content was detected to be, the name in `Content-Disposition` is generated (`receipt-{claimId}.{ext}`), never the sender's, a photo is `inline` and a PDF an `attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`, an `ETag` (`If-None-Match` gets a 304) and `Accept-Ranges: bytes`. Any status: a confirmed receipt is also the payment's.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscriptionPaymentClaimsAdminController_downloadReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payment-claims/{claimId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a receipt: register the payment it stands for (super admin)
+         * @description Registers the manual payment the receipt stands for, with the same body as `POST /subscriptions/admin/payments` ("Registrar pago": `planType`, `months`, `amount`, `method`, `paidAt`, and optionally `periodStart`, `currency`, `reference`, `notes`) but `establishmentId`, which is the restaurant that sent it, and with the receipt of the claim as the receipt of the payment (it is not uploaded again). Everything a registration does happens: the same rules and refusals, the default start (where the chain of paid periods ends: in the past while the restaurant is in its grace, now when it is LOCKED), the discount at `paidAt`, the revocation of a pending cancellation it covers past, and the email to the owner after the commit. A LOCKED restaurant is ACTIVE from the start of the period.
+         *
+         *     In ONE transaction that holds a lock of the claim: the payment is written and the claim becomes CONFIRMED with its `paymentId`. Two confirmations at once register ONE payment: the second waits and answers 409. Answers the claim and the payment.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SubscriptionPaymentClaimsAdminController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/payment-claims/{claimId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a receipt (super admin)
+         * @description Rejects a PENDING receipt with `reason` (1 to 500 characters), written for the restaurant: its administrators read it as `paymentClaim.rejectReason` of their billing, and may send another. Nothing is registered and the restaurant stays where it is; the receipt is kept as the trail. Answers the claim.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["SubscriptionPaymentClaimsAdminController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/establishments/{establishmentId}/billing": {
         parameters: {
             query?: never;
@@ -7098,7 +7210,7 @@ export interface paths {
         };
         /**
          * Where a restaurant stands with its plan (administrators)
-         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. The `entitlement` (ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, what gives it, the plan it has and `coveredUntil`, when and how it pays next, the monthly price in pesos of its plan, `monthlyPriceArs`, and, when OrderNow registers the next payment by hand, what one month of the plan that payment is for comes to, `nextPaymentQuote`), the `grants` (bonifications) that are running or coming, each with its `reason` (written for the restaurant), and the `discount` a payment registered now would get, from the ACTIVE PERCENT_DISCOUNT grant (null when none).
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. The `entitlement` (ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, what gives it, the plan it has and `coveredUntil`, when and how it pays next, the monthly price in pesos of its plan, `monthlyPriceArs`, and, when OrderNow registers the next payment by hand, what one month of the plan that payment is for comes to, `nextPaymentQuote`), the `grants` (bonifications) that are running or coming, each with its `reason` (written for the restaurant), and the `discount` a payment registered now would get, from the ACTIVE PERCENT_DISCOUNT grant (null when none). Also, always present: the latest receipt of a transfer the administrators sent (`paymentClaim`, see `POST .../billing/payment-claims`), the bank account to transfer to (`transferInstructions`, null when OrderNow configured none) and, when the restaurant is LOCKED, why (`entitlement.lockedReason`: CANCELLED, UNPAID or NO_PLAN) and one month of the plan it had last with the discount of today (`entitlement.renewalQuote`). Anybody who works at the restaurant, whatever the role, can ask whether it is locked at `GET .../billing/access`.
          *
          *     The response does NOT include: the internal notes of OrderNow, who registered a payment or gave a grant, the price list (the prices of the plans the restaurant does not have, the yearly and USD prices: only the monthly price in pesos of its own plan and of the plan its next payment is for), the email of any account, provider ids or price ids, or a checkout (nothing is billed by a provider at launch, so there is no such block). The payments and the receipts are in `/billing/history`.
          *
@@ -7126,7 +7238,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel the subscription of a restaurant: do not renew it (administrators)
-         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. "No renovar": the restaurant keeps everything until where what is already paid or covered ends and is LOCKED from then on, with no grace. Only for a restaurant paid BY HAND: `paymentMode` MANUAL and `state` ACTIVE or GRACE (manual payments, or a plan OrderNow assigned with no end). The end (`entitlement.cancellation.endsAt`) is the `nextPaymentAt` the restaurant had: the end of the paid period or of what is already registered to carry it on (a renewal, a free period), the end of the grace when it is in GRACE, or the next monthly anniversary of an assigned plan. It is THIS restaurant's: the subscription of the owner, shared by their other restaurants, and any payment provider are not touched (that is `POST /subscriptions/cancel`).
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. "No renovar": the restaurant keeps everything until where what is already paid or covered ends and is LOCKED from then on, with no grace. Only for a restaurant paid BY HAND: `paymentMode` MANUAL and `state` ACTIVE or GRACE (manual payments, or the month of a plan OrderNow assigned). The end (`entitlement.cancellation.endsAt`) is the `nextPaymentAt` the restaurant had: the end of the paid period (or of the month of the assigned plan) or of what is already registered to carry it on (a renewal, a free period), or the end of the grace when it is in GRACE. It is THIS restaurant's: the subscription of the owner, shared by their other restaurants, and any payment provider are not touched (that is `POST /subscriptions/cancel`).
          *
          *     From then on, until `endsAt`: `state` ENDING, `coveredUntil` that end, `paymentMode` NONE with nothing due, and no reminder emails. After it: LOCKED. A manual payment or a free period OrderNow registers that covers past `endsAt` takes the cancellation back in the same transaction (the owner paid to stay); once it ended, what OrderNow registers to start then or later covers the restaurant again: that is how it comes back. Idempotent: when a cancellation is pending already it is answered again, unchanged (a double click writes one). Answers the billing, as `GET /establishments/{establishmentId}/billing` does.
          *
@@ -7193,6 +7305,78 @@ export interface paths {
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
         get: operations["OwnerBillingController_downloadReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing/payment-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send OrderNow the receipt of a transfer that pays the plan (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. Multipart: the file in `receipt` (a PDF, JPEG, PNG or WebP of up to 10 MB, checked by its first bytes, never by its name or declared type) and, optionally, a `data` text part with the JSON `{"note": "..."}` (up to 280 characters, for OrderNow). Allowed in any state of the restaurant: paying in advance, in its grace, LOCKED or cancelled.
+         *
+         *     It pays for NOTHING by itself: the restaurant stays where it is (a LOCKED one stays LOCKED) until OrderNow looks at the receipt and confirms it, which registers the payment (and emails the owner, as every registered payment does), or rejects it with a reason. The file is kept in the private bucket like the receipt of a payment (the bytes as received, their SHA-256), never public. One at a time: while one is PENDING another is refused (withdraw it first). Answers the billing, as `GET /establishments/{establishmentId}/billing` does, with `paymentClaim` PENDING. Limited to 10 requests per hour from one client IP address.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["OwnerPaymentClaimsController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing/payment-claims/{claimId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw a receipt OrderNow has not looked at yet (administrators)
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it). Withdraws the PENDING receipt of THIS restaurant (sent by mistake, the wrong file): it is deleted with its file, and another one can be sent. A receipt OrderNow already confirmed or rejected stays as it is (409). Answers the billing, as `GET /establishments/{establishmentId}/billing` does: `paymentClaim` is then the previous receipt, or null.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        delete: operations["OwnerPaymentClaimsController_withdraw"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/billing/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a restaurant is locked (anybody who works there)
+         * @description For ANY account with access to the restaurant (its owner, any of its active employees whatever the role: waiter, cook, cashier..., a super admin): `locked` is true when nothing entitles the restaurant to a plan (the entitlement is LOCKED), with `reason` CANCELLED, UNPAID or NO_PLAN. A restaurant whose owner is a super admin (nothing limits it) is never locked here. Nothing about money: the administrators read why and how to pay in `GET /establishments/{establishmentId}/billing`. A screen shows "restaurant suspended" instead of failing. Cheap: one read of the entitlement, and of the history only when it is LOCKED.
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["EstablishmentBillingAccessController_getAccess"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7354,13 +7538,13 @@ export interface paths {
         };
         /**
          * Platform detail of one establishment
-         * @description Everything the super admin panel shows on the page of ONE establishment, in one round trip: the establishment (the fields of `GET /establishments/{id}` plus `createdAt`), its `owner`, the `counts` of what it holds, its `members` (the same shape and order as `GET /establishments/overview?includeMembers=true`), the `plan` of the owner, the operating `settings`, the online `payments` gateways and the recent `activity`. Unlike `GET /establishments/{id}` it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`.
+         * @description Everything the super admin panel shows on the page of ONE establishment, in one round trip: the establishment (the fields of `GET /establishments/{id}` plus `createdAt`), its `owner`, the `counts` of what it holds, its `members` (the same shape and order as `GET /establishments/overview?includeMembers=true`), its `plan`, the operating `settings`, the online `payments` gateways and the recent `activity`. Unlike `GET /establishments/{id}` it is never scoped to the caller: it answers 403 to everyone but `ROLE_SUPER_ADMIN`.
          *
          *     `establishment`, `owner` and `members` are always present. Every other block is read on its own and is `null` when its source fails or takes more than 6 seconds, and `warnings` then names it (e.g. `payments: unavailable`): the answer is still a 200, so one broken source never takes the page down.
          *
          *     `counts` are live rows: `users` is the ACTIVE employees linked to a user account (the owner is not counted), `tables`, `products` (every `items` row, available or not), `menus` and `categories` as in the overview, `optionGroups` the library groups, `promotions`, and `diners` the distinct accounts with an order here (only the number).
          *
-         *     `plan` belongs to the OWNER account, so `plan.usage` is summed over ALL the establishments of the owner, not over this one, and `plan.limits` are the maxima of the plan in effect (`-1` is unlimited). `plan.planType` is what the owner holds and `plan.effectivePlanType` the tier whose limits apply now.
+         *     `plan.planType` is what the OWNER account holds; `plan.effectivePlanType` is the tier THIS establishment is entitled to now (its own payments and free periods count, FREE when it is LOCKED), the one its limits are enforced with: `plan.usage` is what this establishment uses and `plan.limits` the maxima of that tier (`-1` is unlimited), as is `plan.deliveryEnabled`. Another establishment of the same owner can read another tier.
          *
          *     `activity` uses ROLLING windows counted back from the request (last 24 hours, last 30 days), not calendar days: orders exclude the canceled ones and sales are the dashboard ones (approved payments minus approved refunds).
          *
@@ -20430,23 +20614,23 @@ export interface components {
             reason: string;
         };
         /**
-         * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+         * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
          * @enum {string}
          */
         EntitlementState: "ACTIVE" | "GRACE" | "ENDING" | "BONIFIED" | "LOCKED";
         /**
-         * @description What entitles the restaurant: a provider subscription, a manual payment or a free-period grant. null when LOCKED
+         * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
          * @enum {string}
          */
         EntitlementSource: "SUBSCRIPTION" | "MANUAL_PAYMENT" | "GRANT";
         EstablishmentEntitlementDto: {
             /**
-             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
              * @example BONIFIED
              */
             state: components["schemas"]["EntitlementState"];
             /**
-             * @description What entitles the restaurant: a provider subscription, a manual payment or a free-period grant. null when LOCKED
+             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
              * @example GRANT
              */
             source: (string & components["schemas"]["EntitlementSource"]) | null;
@@ -20455,6 +20639,11 @@ export interface components {
              * @example PRO
              */
             planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description Only when LOCKED: the plan of the last coverage the restaurant had (a manual payment, a free period, or its owner's paid subscription; a cancelled one included). It is the plan the owner's lock screen quotes (`renewalQuote.planType` of `GET /establishments/:establishmentId/billing`), so it is the one to confirm a receipt or register a payment for by default. null when the restaurant is not LOCKED, or when nothing ever covered it (`lockedReason` NO_PLAN)
+             * @example null
+             */
+            lastPlanType: (string & components["schemas"]["BillablePlanType"]) | null;
             /**
              * Format: date-time
              * @description Until when that plan is covered, following the renewals registered in advance. null when LOCKED, or when nothing says it ends (a subscription a provider keeps renewing)
@@ -20678,7 +20867,7 @@ export interface components {
             discount: components["schemas"]["BillingQuoteDiscountDto"] | null;
             /**
              * Format: date-time
-             * @description Where a payment registered now starts when `periodStart` is not sent: the later of now and the end of the latest live (not voided) manual payment of the restaurant, so a renewal chains after the coverage that is running
+             * @description Where a payment registered now starts when `periodStart` is not sent: where the chain of periods paid by hand of the restaurant ends (its live manual payments and the month of a plan OrderNow assigned to its owner, as its cancellations cut them), so a renewal chains after the coverage that is running and a late one, in the grace, starts where the paid time ended (in the past); now when the restaurant is LOCKED
              * @example 2027-03-05T00:00:00.000Z
              */
             nextPeriodStart: string;
@@ -20737,7 +20926,7 @@ export interface components {
             months: number;
             /**
              * Format: date-time
-             * @description First instant the payment covers. With a time zone. Default: the later of now and the end of the latest live (not voided) manual payment of the restaurant, so a renewal registered in advance chains after the coverage that is running. Send it to start earlier or later, for example `now` to change plans right away: the coverage the restaurant already has is not shortened or checked against it. It must be within 365 days of now, before or after: a start further away is refused with 400 as a probable typo
+             * @description First instant the payment covers. With a time zone. Default: where the chain of periods paid by hand of the restaurant ends (its live manual payments and the month of a plan OrderNow assigned to its owner, as far as its cancellations let them run), so a renewal registered in advance chains after the coverage that is running, and a late one registered while the restaurant is in its grace starts where the paid time ended (in the past: the day of the month is kept); now when the restaurant is LOCKED. Send it to start earlier or later, for example `now` to change plans right away: the coverage the restaurant already has is not shortened or checked against it. It must be within 365 days of now, before or after: a start further away is refused with 400 as a probable typo
              * @example 2026-12-05T00:00:00Z
              */
             periodStart?: string;
@@ -20783,7 +20972,152 @@ export interface components {
             reason: string;
         };
         /**
-         * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash), after a paid period, a free period, or a cancelled subscription that payments by hand carry on, and every month for a plan OrderNow assigned with no end (also one that takes over later; that one only informs: not paying it never locks the plan). NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), an assigned plan with no day to count its months from, or LOCKED
+         * @description PENDING: sent, waiting for OrderNow (it pays for nothing yet; at most one per restaurant). CONFIRMED: OrderNow registered the payment it stands for. REJECTED: OrderNow did not accept it (see `rejectReason`)
+         * @enum {string}
+         */
+        PaymentClaimStatus: "PENDING" | "CONFIRMED" | "REJECTED";
+        PaymentClaimDto: {
+            /**
+             * Format: uuid
+             * @example 5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e
+             */
+            id: string;
+            /** @example 12 */
+            establishmentId: number;
+            /**
+             * @description The name of the restaurant, null if it cannot be read
+             * @example La Parrilla
+             */
+            establishmentName: string | null;
+            /**
+             * Format: uuid
+             * @description The CURRENT owner of the restaurant
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            ownerUserId: string | null;
+            /** @example juan@laparrilla.com */
+            ownerEmail: string | null;
+            /**
+             * @description First and last name of the owner
+             * @example Juan Pérez
+             */
+            ownerName: string | null;
+            /**
+             * @description Who sent it (an administrator of the restaurant: the owner, or an employee with an admin role). null when the account was deleted
+             * @example juan@laparrilla.com
+             */
+            submittedByEmail: string | null;
+            /** @example Juan Pérez */
+            submittedByName: string | null;
+            /**
+             * Format: date-time
+             * @description When it was sent
+             * @example 2026-12-05T15:30:00.000Z
+             */
+            submittedAt: string;
+            /** @example Transferencia del Banco Nación, 3 meses del plan Pro */
+            note: string | null;
+            /**
+             * @description PENDING: sent, waiting for OrderNow (it pays for nothing yet; at most one per restaurant). CONFIRMED: OrderNow registered the payment it stands for. REJECTED: OrderNow did not accept it (see `rejectReason`)
+             * @example PENDING
+             */
+            status: components["schemas"]["PaymentClaimStatus"];
+            /** @description The receipt: download it with `GET /subscriptions/admin/payment-claims/{claimId}/receipt`. The name is the one it was sent with, cleaned; never where it is stored */
+            receipt: components["schemas"]["PaymentReceiptDto"];
+            /**
+             * Format: date-time
+             * @description When OrderNow confirmed or rejected it. null while PENDING
+             * @example null
+             */
+            reviewedAt: string | null;
+            /**
+             * @description The super admin who confirmed or rejected it
+             * @example null
+             */
+            reviewedByEmail: string | null;
+            /**
+             * @description Why it was rejected (the restaurant reads it). Only when REJECTED
+             * @example null
+             */
+            rejectReason: string | null;
+            /**
+             * Format: uuid
+             * @description The manual payment registered when it was confirmed (an `id` of `GET /subscriptions/admin/payments`). Only when CONFIRMED
+             * @example null
+             */
+            paymentId: string | null;
+        };
+        PaymentClaimsPendingCountDto: {
+            /**
+             * @description The PENDING claims of the whole platform
+             * @example 3
+             */
+            pending: number;
+        };
+        ConfirmPaymentClaimDto: {
+            /**
+             * @description The plan the payment buys. A paid plan: FREE is not allowed (no restaurant is free). The plan must exist and be active, and have a monthly price in ARS
+             * @example PRO
+             */
+            planType: components["schemas"]["BillablePlanType"];
+            /**
+             * @description How many months the payment pays for, 1 to 12, counted from the start of the period (the day of the month is kept, or clamped to the last day of a shorter month)
+             * @example 3
+             */
+            months: number;
+            /**
+             * Format: date-time
+             * @description First instant the payment covers. With a time zone. Default: where the chain of periods paid by hand of the restaurant ends (its live manual payments and the month of a plan OrderNow assigned to its owner, as far as its cancellations let them run), so a renewal registered in advance chains after the coverage that is running, and a late one registered while the restaurant is in its grace starts where the paid time ended (in the past: the day of the month is kept); now when the restaurant is LOCKED. Send it to start earlier or later, for example `now` to change plans right away: the coverage the restaurant already has is not shortened or checked against it. It must be within 365 days of now, before or after: a start further away is refused with 400 as a probable typo
+             * @example 2026-12-05T00:00:00Z
+             */
+            periodStart?: string;
+            /**
+             * @description The money actually RECEIVED, in `currency`, from 0.01 to 9999999999.99 with at most two decimals. It is what the payment is recorded for: it may differ from the list price less the discount (the answer carries both, so a screen can warn), and the service does not refuse a different amount
+             * @example 135000
+             */
+            amount: number;
+            /**
+             * @description ISO 4217 code of the money received. Only ARS today, because the price list is in pesos
+             * @default ARS
+             * @example ARS
+             * @enum {string}
+             */
+            currency: "ARS";
+            /**
+             * @description How the money reached OrderNow. A screen offers BANK_TRANSFER and CASH first
+             * @example BANK_TRANSFER
+             */
+            method: components["schemas"]["ManualPaymentMethod"];
+            /**
+             * Format: date-time
+             * @description When the money arrived, as the super admin states it. With a time zone, not in the future (a few minutes of clock difference are tolerated) and not more than 1825 days (five years) ago: a date outside that is refused with 400
+             * @example 2026-12-04T15:30:00Z
+             */
+            paidAt: string;
+            /**
+             * @description A bank reference, receipt number... whatever identifies the transfer, up to 120 characters. The restaurant's administrators see it in their billing history (not on a payment that is later voided), and the owner reads it in the email that tells them about the payment
+             * @example TRF-0045873
+             */
+            reference?: string;
+            /**
+             * @description Internal notes, up to 500 characters. For the super admin only: the owner never sees them
+             * @example Paid at the office by the owner
+             */
+            notes?: string;
+        };
+        ConfirmedPaymentClaimDto: {
+            claim: components["schemas"]["PaymentClaimDto"];
+            payment: components["schemas"]["BillingPaymentDto"];
+        };
+        RejectPaymentClaimDto: {
+            /**
+             * @description Why the receipt is not accepted, 1 to 500 characters. Written for the restaurant: its administrators read it in their billing (`paymentClaim.rejectReason`)
+             * @example El monto transferido no coincide con el del plan
+             */
+            reason: string;
+        };
+        /**
+         * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash, or a receipt the owner sent that OrderNow confirms), after a paid period (a manual payment, or the month of a plan OrderNow assigned), a free period, or a cancelled subscription that payments by hand carry on. NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), a free period with no end (a courtesy), or LOCKED
          * @enum {string}
          */
         PaymentMode: "AUTOMATIC" | "MANUAL" | "NONE";
@@ -20818,19 +21152,46 @@ export interface components {
             requestedAt: string;
             /**
              * Format: date-time
-             * @description The first instant the restaurant is no longer covered: it is LOCKED from then on, with no grace, unless the cancellation is taken back before (`DELETE /establishments/{establishmentId}/billing/cancellation`, or a payment or a free period OrderNow registers that covers past it). It is where what was already paid or covered ran out when it was asked: the end of the paid period (or of what was already registered to carry it on), the end of the grace when it was asked in GRACE, or the next monthly anniversary of a plan OrderNow assigned. An exclusive end, like `coveredUntil`: the last day of use is the day before
+             * @description The first instant the restaurant is no longer covered: it is LOCKED from then on, with no grace, unless the cancellation is taken back before (`DELETE /establishments/{establishmentId}/billing/cancellation`, or a payment or a free period OrderNow registers that covers past it). It is where what was already paid or covered ran out when it was asked: the end of the paid period (or of what was already registered to carry it on), or the end of the grace when it was asked in GRACE. An exclusive end, like `coveredUntil`: the last day of use is the day before
              * @example 2027-01-04T15:30:00.000Z
              */
             endsAt: string;
         };
+        /**
+         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out)
+         * @enum {string}
+         */
+        LockedReason: "CANCELLED" | "UNPAID" | "NO_PLAN";
+        OwnerRenewalQuoteDto: {
+            /**
+             * @description The plan the restaurant had last (the one of its last coverage, a cancelled one included)
+             * @example PRO
+             */
+            planType: components["schemas"]["BillablePlanType"];
+            /**
+             * @description The monthly list price of that plan, in pesos (ARS)
+             * @example 135000
+             */
+            monthlyPriceArs: number;
+            /**
+             * @description Percent off, 1 to 99: the PERCENT_DISCOUNT bonification ACTIVE today. null when none
+             * @example null
+             */
+            discountPercent: number | null;
+            /**
+             * @description What one month comes to, in pesos (ARS): `monthlyPriceArs` less the discount, to the cent (rounded half up on whole cents)
+             * @example 135000
+             */
+            amount: number;
+        };
         OwnerEntitlementDto: {
             /**
-             * @description ACTIVE: a paid subscription in force or a manual payment whose period is running. GRACE: payment is late but tolerated. ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
              * @example ACTIVE
              */
             state: components["schemas"]["EntitlementState"];
             /**
-             * @description What entitles the restaurant: a provider subscription, a manual payment or a free-period grant. null when LOCKED
+             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
              * @example MANUAL_PAYMENT
              */
             source: (string & components["schemas"]["EntitlementSource"]) | null;
@@ -20841,7 +21202,7 @@ export interface components {
             planType: (string & components["schemas"]["BillablePlanType"]) | null;
             /**
              * Format: date-time
-             * @description Until when that plan is covered, following the renewals already registered. In GRACE it is the end of the grace. null when LOCKED, or when nothing says it ends: a subscription a provider keeps renewing, or a plan OrderNow assigned with no end (it is stored with a date a century away, which is never shown)
+             * @description Until when that plan is covered, following the renewals already registered (a plan OrderNow assigned covers one month from the day it was given). In GRACE it is the end of the grace. null when LOCKED, or when nothing says it ends: a subscription a provider keeps renewing, or a free period given with no end (a courtesy: a date a century away is never shown)
              * @example 2027-03-05T00:00:00.000Z
              */
             coveredUntil: string | null;
@@ -20858,19 +21219,19 @@ export interface components {
              */
             grantId: string | null;
             /**
-             * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash), after a paid period, a free period, or a cancelled subscription that payments by hand carry on, and every month for a plan OrderNow assigned with no end (also one that takes over later; that one only informs: not paying it never locks the plan). NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), an assigned plan with no day to count its months from, or LOCKED
+             * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash, or a receipt the owner sent that OrderNow confirms), after a paid period (a manual payment, or the month of a plan OrderNow assigned), a free period, or a cancelled subscription that payments by hand carry on. NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), a free period with no end (a courtesy), or LOCKED
              * @example MANUAL
              */
             paymentMode: components["schemas"]["PaymentMode"];
             /**
              * Format: date-time
-             * @description When the restaurant pays next. AUTOMATIC: when the provider charges (the end of the period), or, in GRACE, the end of the grace while it retries. MANUAL: the date from which the next payment is due: where nothing but a grace covers the restaurant any more, following whatever is already registered after the current coverage, of any plan (a renewal, a change of plan paid in advance, a free period); in GRACE with nothing registered after it, the last day to register the late payment. For a plan OrderNow assigned with no end, the next monthly anniversary of the day it was given that is after now and that no payment or free period already registered covers (given on the 31st: the last day of a shorter month, and the 31st again after it). null when `paymentMode` is NONE, or when a provider renewal is pending and its date is not known yet
+             * @description When the restaurant pays next. AUTOMATIC: when the provider charges (the end of the period), or, in GRACE, the end of the grace while it retries. MANUAL: the date from which the next payment is due: where nothing but a grace covers the restaurant any more, following whatever is already registered after the current coverage, of any plan (a renewal, a change of plan paid in advance, a free period); in GRACE with nothing registered after it, the last day to register the late payment. For a plan OrderNow assigned, the end of its month (given on the 31st: the last day of a shorter month), or of the payments already registered that carry it on. null when `paymentMode` is NONE, or when a provider renewal is pending and its date is not known yet
              * @example 2027-03-05T00:00:00.000Z
              */
             nextPaymentAt: string | null;
             /**
-             * @description MANUAL only: the days the plan is kept after `nextPaymentAt` while the payment is registered late. 7 when a paid period ends there; 0 when the restaurant is locked right there (a free period ends with nothing after it: without the payment the plan is locked that day) and in GRACE with nothing registered after it (`nextPaymentAt` already is the last day). null for the monthly payment of a plan OrderNow assigned (nothing locks it, so there is no grace to promise), and when `paymentMode` is AUTOMATIC (the provider follows its own retries) or NONE
-             * @example 7
+             * @description MANUAL only: the days the plan is kept after `nextPaymentAt` while the payment is registered late (5): when a period paid by hand ends there (a manual payment, or the month of a plan OrderNow assigned); after them the restaurant is LOCKED until OrderNow registers a payment or confirms a receipt. 0 when the restaurant is locked right there (a free period ends with nothing after it: without the payment the plan is locked that day) and in GRACE with nothing registered after it (`nextPaymentAt` already is the last day). null when `paymentMode` is AUTOMATIC (the provider follows its own retries) or NONE
+             * @example 5
              */
             nextPaymentGraceDays: number | null;
             /**
@@ -20882,6 +21243,13 @@ export interface components {
             nextPaymentQuote: components["schemas"]["OwnerNextPaymentQuoteDto"] | null;
             /** @description The cancellation the administrators asked for that is PENDING: the restaurant keeps its plan until `endsAt` and is LOCKED from then on. While it is pending the `state` is ENDING, `coveredUntil` is `endsAt`, `paymentMode` is NONE and nothing is due (`nextPaymentAt` and `nextPaymentQuote` null). A manual payment or a free period OrderNow registers that covers past `endsAt` takes it back (the owner paid to stay). null when there is none, when it was taken back, and once it ended: then the restaurant is LOCKED, unless something registered to start at `endsAt` or later covers it (ACTIVE again). ALWAYS present (null or an object): a client tells a server that supports cancelling by the presence of the key. Only a restaurant paid by hand (`paymentMode` MANUAL, `state` ACTIVE or GRACE) can be cancelled (`POST /establishments/{establishmentId}/billing/cancellation`) */
             cancellation: components["schemas"]["OwnerCancellationDto"] | null;
+            /**
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null unless `state` is LOCKED. ALWAYS present (null or a value): a client tells a server that explains the lock by the presence of the key. A LOCKED restaurant comes back only when OrderNow registers a payment, gives a free period or confirms a receipt it sent (`POST /establishments/{establishmentId}/billing/payment-claims`)
+             * @example null
+             */
+            lockedReason: (string & components["schemas"]["LockedReason"]) | null;
+            /** @description Only when LOCKED: one month of the plan the restaurant had last, with the discount that runs today: what to transfer to come back. null when it is not LOCKED, when it never had a plan (NO_PLAN: the screen says to write to OrderNow), and when that plan has no price in pesos or is no longer sold. ALWAYS present (null or an object) */
+            renewalQuote: components["schemas"]["OwnerRenewalQuoteDto"] | null;
         };
         OwnerGrantDto: {
             /**
@@ -20933,6 +21301,62 @@ export interface components {
              */
             reason: string;
         };
+        OwnerPaymentClaimDto: {
+            /**
+             * Format: uuid
+             * @description The claim, for `DELETE /establishments/{establishmentId}/billing/payment-claims/{claimId}` while it is PENDING
+             * @example 5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e
+             */
+            id: string;
+            /**
+             * @description PENDING: sent, waiting for OrderNow (it pays for nothing yet; at most one per restaurant). CONFIRMED: OrderNow registered the payment it stands for. REJECTED: OrderNow did not accept it (see `rejectReason`)
+             * @example PENDING
+             */
+            status: components["schemas"]["PaymentClaimStatus"];
+            /**
+             * Format: date-time
+             * @description When it was sent
+             * @example 2026-12-05T15:30:00.000Z
+             */
+            submittedAt: string;
+            /**
+             * @description The note it was sent with, or null
+             * @example Transferencia del Banco Nación
+             */
+            note: string | null;
+            /**
+             * @description Why OrderNow did not accept it, written for the restaurant: only when REJECTED, null otherwise
+             * @example null
+             */
+            rejectReason: string | null;
+        };
+        TransferInstructionsDto: {
+            /**
+             * @description Who the account belongs to. null when it is not configured
+             * @example OrderNow S.A.S.
+             */
+            holder: string | null;
+            /**
+             * @description The bank or wallet of the account. null when it is not configured
+             * @example Banco Galicia
+             */
+            bank: string | null;
+            /**
+             * @description The CBU or CVU, 22 digits. null when only the alias is configured
+             * @example 0070999020000012345678
+             */
+            cbu: string | null;
+            /**
+             * @description The alias of the account. null when only the CBU is configured
+             * @example ordernow.pagos
+             */
+            alias: string | null;
+            /**
+             * @description The CUIT of the holder. null when it is not configured
+             * @example 30-71234567-8
+             */
+            cuit: string | null;
+        };
         OwnerBillingDto: {
             /** @example 12 */
             establishmentId: number;
@@ -20941,6 +21365,10 @@ export interface components {
             grants: components["schemas"]["OwnerGrantDto"][];
             /** @description The discount a payment registered now would get: the percent of the ACTIVE PERCENT_DISCOUNT grant. null when none is running (a SCHEDULED one does not count yet). It is the discount of a payment that is registered from now on: the ones already registered keep theirs, shown in the history */
             discount: components["schemas"]["BillingQuoteDiscountDto"] | null;
+            /** @description The latest receipt of a transfer the administrators sent to OrderNow (`POST /establishments/{establishmentId}/billing/payment-claims`), whatever its status: PENDING (OrderNow has not looked at it yet: it pays for nothing until it is confirmed, and another one cannot be sent meanwhile), CONFIRMED (the payment is registered: it is in the history) or REJECTED (`rejectReason` says why: send another). null when none was ever sent, or the only one was withdrawn. ALWAYS present (null or an object): a client tells a server that takes receipts by the presence of the key */
+            paymentClaim: components["schemas"]["OwnerPaymentClaimDto"] | null;
+            /** @description The bank account to transfer to when the plan is paid by hand (then send the receipt). The same for every restaurant, configured by OrderNow (`BILLING_TRANSFER_*`). null when neither a CBU nor an alias is configured: the screen asks to write to OrderNow. ALWAYS present (null or an object), whatever the state of the restaurant */
+            transferInstructions: components["schemas"]["TransferInstructionsDto"] | null;
         };
         OwnerPaymentReceiptDto: {
             /**
@@ -21115,6 +21543,25 @@ export interface components {
              * @enum {string}
              */
             kind: "GRANT";
+        };
+        SubmitPaymentClaimDto: {
+            /**
+             * @description A short note for OrderNow, up to 280 characters (for example the bank, the date or who paid). Control characters are removed and the ends trimmed; an empty note is no note
+             * @example Transferencia del Banco Nación, 3 meses del plan Pro
+             */
+            note?: string;
+        };
+        BillingAccessDto: {
+            /**
+             * @description true when the restaurant is LOCKED: nothing entitles it to a plan. Its administrators see why and how to pay in `GET /establishments/{establishmentId}/billing`. Always false for a restaurant whose owner is a super admin (nothing limits it)
+             * @example false
+             */
+            locked: boolean;
+            /**
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null when it is not locked
+             * @example null
+             */
+            reason: (string & components["schemas"]["LockedReason"]) | null;
         };
         CreatePlanDto: {
             /**
@@ -21579,18 +22026,18 @@ export interface components {
              */
             paymentProvider: "STRIPE" | "MERCADO_PAGO" | null;
             /**
-             * @description The tier whose limits apply now. It differs from `planType` when the stored paid plan is no longer entitled (a `PAST_DUE` one past its grace, `SUSPENDED`, `EXPIRED`): the owner then gets the FREE limits
+             * @description The tier whose limits apply to THIS establishment now: the plan it is entitled to (its manual payments, its free periods, or its owner subscription), FREE when nothing entitles it (LOCKED). It may differ from `planType` either way: a paid plan of the owner that no longer covers it (its month or its grace is over, `PAST_DUE` past its grace, `SUSPENDED`, `EXPIRED`) leaves it on FREE, and a payment or a free period of the establishment gives it a paid tier while the owner holds FREE. Another establishment of the same owner can read another tier
              * @example FREE
              */
             effectivePlanType: components["schemas"]["PlanType"];
             /**
-             * @description Whether the plan in effect allows delivery orders
+             * @description Whether the plan in effect for this establishment allows delivery orders
              * @example true
              */
             deliveryEnabled: boolean;
-            /** @description What the owner uses, summed over ALL the establishments of the owner, not over this one: it is the figure the plan limits compare with */
+            /** @description What THIS establishment uses: the figure its plan limits compare with (limits are enforced per establishment) */
             usage: components["schemas"]["PlatformEstablishmentDetailPlanUsageDto"];
-            /** @description The maxima of the plan in effect; `-1` is unlimited */
+            /** @description The maxima of the plan in effect for this establishment (`effectivePlanType`); `-1` is unlimited */
             limits: components["schemas"]["PlatformEstablishmentDetailPlanLimitsDto"];
         };
         PlatformEstablishmentDetailSettingsDto: {
@@ -26379,7 +26826,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The establishment has orders, payments, revenue records, deliveries, stock movements, subscription grants or subscription payments (`ESTABLISHMENT_HAS_HISTORY`) */
+            /** @description The establishment has orders, payments, revenue records, deliveries, stock movements, subscription grants, subscription payments or subscription payment claims, of any status (`ESTABLISHMENT_HAS_HISTORY`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46201,6 +46648,341 @@ export interface operations {
             };
         };
     };
+    SubscriptionPaymentClaimsAdminController_findClaims: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                /** @description Only the claims in this status. Default PENDING: the queue to review, oldest sent first. ALL: every status. CONFIRMED, REJECTED and ALL come newest sent first */
+                status?: "PENDING" | "CONFIRMED" | "REJECTED" | "ALL";
+                /** @description Only the claims of this restaurant */
+                establishmentId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment claims retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["PaymentClaimDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `page` is not an integer of 0 or more, `size` is not an integer from 1 to 100, `status` is not PENDING, CONFIRMED, REJECTED or ALL, `establishmentId` is not a positive integer, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentClaimsAdminController_countPending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending payment claims counted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PaymentClaimsPendingCountDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentClaimsAdminController_downloadReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receipt a restaurant sent */
+                claimId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt, with the `Content-Type` of what it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description `claimId` is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The receipt does not exist (a withdrawn one is gone), or its file is gone from the bucket */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PRIVATE_STORAGE_NOT_CONFIGURED` or `PRIVATE_STORAGE_UNAVAILABLE`: the private bucket is not there */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentClaimsAdminController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receipt a restaurant sent */
+                claimId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPaymentClaimDto"];
+            };
+        };
+        responses: {
+            /** @description Payment claim confirmed: the claim and the payment */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ConfirmedPaymentClaimDto"];
+                    };
+                };
+            };
+            /** @description `claimId` is not a UUID, or the body is invalid as for `POST /subscriptions/admin/payments` (`establishmentId` is not accepted here), or a rule among the fields was broken (`paidAt` in the future, an inactive plan) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The receipt does not exist (or was withdrawn), or the plan does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PAYMENT_CLAIM_NOT_PENDING`: it was confirmed or rejected already (`context.status` says which); a second confirmation registers nothing; or `SUBSCRIPTION_BILLED_BY_PROVIDER` or `PLAN_PRICE_NOT_CONFIGURED`, as a registration: nothing was recorded and the receipt stays PENDING */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscriptionPaymentClaimsAdminController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receipt a restaurant sent */
+                claimId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectPaymentClaimDto"];
+            };
+        };
+        responses: {
+            /** @description Payment claim rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PaymentClaimDto"];
+                    };
+                };
+            };
+            /** @description `claimId` is not a UUID, `reason` is empty or longer than 500 characters, or an unknown property was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The receipt does not exist (or was withdrawn) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PAYMENT_CLAIM_NOT_PENDING`: it was confirmed or rejected already (`context.status` says which); a second confirmation registers nothing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     OwnerBillingController_getBilling: {
         parameters: {
             query?: never;
@@ -46505,6 +47287,238 @@ export interface operations {
             };
             /** @description `PRIVATE_STORAGE_NOT_CONFIGURED` or `PRIVATE_STORAGE_UNAVAILABLE`: the private bucket is not there. Only the receipts are affected */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerPaymentClaimsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description SubmitPaymentClaimDto as a JSON string, sent as a text part */
+                    data?: components["schemas"]["SubmitPaymentClaimDto"];
+                    /**
+                     * Format: binary
+                     * @description The receipt of the transfer (PDF, JPEG, PNG or WebP, up to 10 MB)
+                     */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Payment receipt sent: the billing, with `paymentClaim` PENDING */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OwnerBillingDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer; no file in `receipt`, an empty one, one whose content is not a PDF, JPEG, PNG or WebP, a second file or another part (`INVALID_FILE`); `data` is not JSON, has an unknown property or a `note` longer than 280 characters, or the part is over 4 KB (`INVALID_REQUEST_BODY`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PAYMENT_CLAIM_ALREADY_PENDING`: the restaurant has a receipt OrderNow has not looked at yet (`context.claimId` names it when known; also when two are sent at once). The message is written for the person using the app. Nothing was stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The file is bigger than 10 MB (`FILE_TOO_LARGE`) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 10 requests per hour to this endpoint from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-subscriptionPaymentClaim"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PRIVATE_STORAGE_NOT_CONFIGURED` or `PRIVATE_STORAGE_UNAVAILABLE`: the private bucket is not there. Nothing was stored */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    OwnerPaymentClaimsController_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+                /** @description The receipt sent (`paymentClaim.id` of the billing) */
+                claimId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment receipt withdrawn: the billing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OwnerBillingDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer or `claimId` is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an administrator of the restaurant: an account without `ROLE_ADMIN` or `ROLE_MULTI_ADMIN` (a waiter, a cashier, a ticket handler, a plain user) is refused, and so is an administrator who has no access to THIS establishment (not its owner, not one of its active employees). `ROLE_SUPER_ADMIN` passes both checks, also for an `establishmentId` that does not exist (a `LOCKED` entitlement, an empty history), while an administrator asking for one gets this same 403 as for a restaurant of somebody else. Checked before anything is read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The receipt does not exist, or it is not one of THIS restaurant (the same answer for both) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `PAYMENT_CLAIM_NOT_PENDING`: OrderNow already confirmed or rejected it (`context.status` says which). Nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    EstablishmentBillingAccessController_getAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the restaurant (establishment) whose billing it is */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Billing access retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingAccessDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not a positive integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller has no access to THIS restaurant (not its owner, not one of its active employees, not a super admin), or it does not exist (the same answer) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

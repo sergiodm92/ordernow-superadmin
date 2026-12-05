@@ -17,6 +17,7 @@ const billing = vi.hoisted(() => ({
   voidPaymentService: vi.fn(),
   createGrantsService: vi.fn(),
   revokeGrantService: vi.fn(),
+  getPaymentClaimsPageService: vi.fn(),
   BILLING_PAGE_SIZE: 20,
   RECEIPT_UPLOAD_TIMEOUT_MS: 60_000,
 }));
@@ -30,7 +31,7 @@ vi.mock("sonner", () => ({ toast }));
 
 import { RegisterPaymentDialog } from "@/modules/billing/components/RegisterPaymentDialog";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
-import { makeBilling, makeLockedBilling, makePayment, makeReceipt } from "../../helpers/billing";
+import { makeBilling, makeLockedBilling, makePage, makePayment, makePaymentClaim, makeReceipt } from "../../helpers/billing";
 import { makeOverview, makeOverviewOwner } from "../../helpers/establishments";
 
 const onOpenChange = vi.fn();
@@ -60,6 +61,7 @@ const pdf = () => new File(["%PDF-1.4"], "transferencia.pdf", { type: "applicati
 beforeEach(() => {
   vi.clearAllMocks();
   billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
+  billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
   billing.registerPaymentService.mockResolvedValue(makePayment());
   billing.uploadReceiptService.mockResolvedValue(makePayment({ receipt: makeReceipt() }));
   establishments.getEstablishmentsOverviewService.mockResolvedValue([
@@ -88,6 +90,48 @@ describe("RegisterPaymentDialog: un restaurante con la suscripción cancelada", 
     await ready();
 
     expect(screen.queryByText(/suscripción cancelada/)).not.toBeInTheDocument();
+  });
+});
+
+describe("RegisterPaymentDialog: un local con un comprobante pendiente", () => {
+  it("avisa que lo confirme desde Comprobantes para no duplicar el pago, con el enlace a la bandeja del local, sin bloquear", async () => {
+    billing.getPaymentClaimsPageService.mockResolvedValue(makePage([makePaymentClaim()]));
+    const ui = renderDialog();
+    await ready();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Este local tiene un comprobante pendiente de revisión: confirmalo desde Comprobantes para no duplicar el pago."
+    );
+    expect(within(alert).getByRole("link", { name: "Ir a Comprobantes" })).toHaveAttribute("href", "/dashboard/payment-claims?restaurante=12");
+    expect(billing.getPaymentClaimsPageService).toHaveBeenCalledWith({ page: 0, size: 1, status: "PENDING", establishmentId: 12 }, { silent: true });
+
+    // Not blocked: the payment can still be registered.
+    expect(submit()).not.toBeDisabled();
+    await ui.click(submit());
+    await waitFor(() => expect(billing.registerPaymentService).toHaveBeenCalledTimes(1));
+  });
+
+  it("no avisa sin comprobante pendiente", async () => {
+    renderDialog();
+    await ready();
+    await waitFor(() => expect(billing.getPaymentClaimsPageService).toHaveBeenCalled());
+    expect(screen.queryByText(/comprobante pendiente de revisión/)).not.toBeInTheDocument();
+  });
+
+  it("un 404 de la bandeja tampoco dice nada", async () => {
+    billing.getPaymentClaimsPageService.mockRejectedValue(makeAxiosError(404, "Cannot GET"));
+    renderDialog();
+    await ready();
+    await waitFor(() => expect(billing.getPaymentClaimsPageService).toHaveBeenCalled());
+    expect(screen.queryByText(/comprobante pendiente de revisión/)).not.toBeInTheDocument();
+  });
+
+  it("sin restaurante elegido no pregunta nada", async () => {
+    renderDialog({ initialEstablishmentId: null });
+
+    await screen.findByRole("heading", { name: "Registrar pago" });
+    expect(billing.getPaymentClaimsPageService).not.toHaveBeenCalled();
   });
 });
 
@@ -351,13 +395,15 @@ describe("RegisterPaymentDialog: rechazos del backend en español", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
-  it("avisa de antemano si el restaurante lo cobra un proveedor (y no si su suscripción está cancelada)", async () => {
+  it("avisa de antemano si lo cubre la suscripción del dueño: si la cobra un proveedor se rechaza, si es un plan asignado no", async () => {
     billing.getEstablishmentBillingService.mockResolvedValue(
       makeBilling({ entitlement: { ...makeBilling().entitlement, source: "SUBSCRIPTION", state: "ACTIVE" } })
     );
     renderDialog();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("tiene una suscripción con un proveedor");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Si la cobra un proveedor (Stripe o Mercado Pago) y sigue en vigencia, el servidor va a rechazar el pago");
+    expect(alert).toHaveTextContent("Si es un plan que asignó OrderNow, el pago se registra igual.");
   });
 
   it("una suscripción cancelada que sigue pagada (ENDING) no avisa: el servidor la deja reemplazar", async () => {
@@ -367,7 +413,7 @@ describe("RegisterPaymentDialog: rechazos del backend en español", () => {
     renderDialog();
     await ready();
 
-    expect(screen.queryByText(/tiene una suscripción con un proveedor/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Si la cobra un proveedor/)).not.toBeInTheDocument();
   });
 });
 
@@ -442,14 +488,40 @@ describe("RegisterPaymentDialog: comprobante", () => {
 });
 
 describe("RegisterPaymentDialog: restaurante bloqueado", () => {
-  it("el plan que sugiere es el primero con precio, no uno sin precio", async () => {
-    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+  it("sugiere el último plan del local (el que le cotiza su pantalla de bloqueo), no el más barato", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling({}, "PRO"));
     renderDialog();
     await ready();
 
-    expect(planField().value).toBe("BASIC");
-    expect(amountField().value).toBe("20000");
+    expect(planField().value).toBe("PRO");
+    expect(amountField().value).toBe("50000");
+    expect(submit()).not.toBeDisabled();
+  });
+
+  it("sin último plan no sugiere ninguno: el botón queda apagado hasta elegirlo, y lo explica", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling());
+    const ui = renderDialog();
+    await ready();
+
+    expect(planField().value).toBe("");
+    expect(amountField().value).toBe("");
     const options = within(planField()).getAllByRole("option").map((option) => option.textContent);
-    expect(options).toEqual(["Basic · $ 20.000,00 por mes", "Pro · $ 50.000,00 por mes", "Enterprise · sin precio"]);
+    expect(options).toEqual(["Elige el plan", "Basic · $ 20.000,00 por mes", "Pro · $ 50.000,00 por mes", "Enterprise · sin precio"]);
+    expect(screen.getByText(/Elige el plan a propósito: este local está bloqueado/)).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+
+    await ui.selectOptions(planField(), "BASIC");
+
+    expect(amountField().value).toBe("20000");
+    expect(submit()).not.toBeDisabled();
+    expect(screen.queryByText(/Elige el plan a propósito/)).not.toBeInTheDocument();
+  });
+
+  it("un local que no está bloqueado sigue sugiriendo el plan que tiene", async () => {
+    renderDialog();
+    await ready();
+
+    expect(planField().value).toBe("PRO");
+    expect(screen.queryByText(/Elige el plan a propósito/)).not.toBeInTheDocument();
   });
 });

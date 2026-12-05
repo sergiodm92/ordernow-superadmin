@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_PAYMENT_CLAIMS_FILTERS,
+  hasActivePaymentClaimsFilters,
+  paymentClaimsPath,
+  toPaymentClaimsQuery,
   EMPTY_GRANTS_FILTERS,
   EMPTY_PAYMENTS_FILTERS,
   hasActiveGrantsFilters,
@@ -70,5 +74,25 @@ describe("filtros activos y rango invertido", () => {
     expect(isDateRangeInverted("2026-12-10", "2026-12-10")).toBe(false);
     expect(isDateRangeInverted("2026-12-10", "")).toBe(false);
     expect(isDateRangeInverted("", "2026-12-01")).toBe(false);
+  });
+});
+
+describe("filtros de comprobantes", () => {
+  it("por defecto es la cola PENDING de todos los restaurantes, que no cuenta como filtrada", () => {
+    expect(DEFAULT_PAYMENT_CLAIMS_FILTERS).toEqual({ status: "PENDING", establishmentId: null });
+    expect(hasActivePaymentClaimsFilters(DEFAULT_PAYMENT_CLAIMS_FILTERS)).toBe(false);
+    expect(hasActivePaymentClaimsFilters({ status: "ALL", establishmentId: null })).toBe(true);
+    expect(hasActivePaymentClaimsFilters({ status: "PENDING", establishmentId: 12 })).toBe(true);
+  });
+
+  it("la consulta lleva siempre el estado (también ALL) y el restaurante solo si hay uno", () => {
+    expect(toPaymentClaimsQuery({ status: "ALL", establishmentId: null }, 2, 20)).toEqual({ page: 2, size: 20, status: "ALL" });
+    expect(toPaymentClaimsQuery({ status: "PENDING", establishmentId: 12 }, 0, 20)).toEqual({ page: 0, size: 20, status: "PENDING", establishmentId: 12 });
+  });
+
+  it("el enlace a la bandeja de un restaurante usa ?restaurante=", () => {
+    expect(paymentClaimsPath(12)).toBe("/dashboard/payment-claims?restaurante=12");
+    expect(paymentClaimsPath()).toBe("/dashboard/payment-claims");
+    expect(paymentClaimsPath(null)).toBe("/dashboard/payment-claims");
   });
 });

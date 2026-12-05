@@ -2,14 +2,17 @@ import api from "@/config/api.axios";
 import type { ApiData } from "@/types/api";
 import type {
   BillingPayment,
+  ConfirmedPaymentClaim,
+  ConfirmPaymentClaimBody,
   CreateGrantsBody,
   EstablishmentBilling,
   PageResult,
+  PaymentClaim,
   RegisterManualPaymentBody,
   SubscriptionGrant,
 } from "../types/billing";
-import { isWordedBillingError } from "../utils/billingErrors";
-import type { GrantsQuery, PaymentsQuery } from "../utils/billingFilters";
+import { isWordedBillingError, isWordedPaymentClaimError } from "../utils/billingErrors";
+import type { GrantsQuery, PaymentClaimsQuery, PaymentsQuery } from "../utils/billingFilters";
 
 export const BILLING_PAGE_SIZE = 20;
 
@@ -30,6 +33,8 @@ const toPayment = (raw: BillingPayment): BillingPayment => ({
 });
 
 const toGrant = (raw: SubscriptionGrant): SubscriptionGrant => ({ ...raw, establishmentId: Number(raw.establishmentId) });
+
+const toClaim = (raw: PaymentClaim): PaymentClaim => ({ ...raw, establishmentId: Number(raw.establishmentId) });
 
 const toBilling = (raw: EstablishmentBilling): EstablishmentBilling => ({
   ...raw,
@@ -88,14 +93,18 @@ export interface ReceiptFile {
 }
 
 /**
- * The receipt file. The route answers the raw file (no JSON envelope) behind the bearer token, so it is read as
- * a Blob through the authenticated client; a plain link could not send the token. The caller words a failure.
+ * A receipt file (of a payment or of a claim). The route answers the raw file (no JSON envelope) behind the bearer
+ * token, so it is read as a Blob through the authenticated client; a plain link could not send the token. The caller
+ * words a failure.
  */
-export const getReceiptService = async (paymentId: string): Promise<ReceiptFile> => {
-  const response = await api.get<Blob>(`${ADMIN}/payments/${paymentId}/receipt`, { responseType: "blob", skipErrorToast: true });
+const downloadReceipt = async (path: string): Promise<ReceiptFile> => {
+  const response = await api.get<Blob>(path, { responseType: "blob", skipErrorToast: true });
   const headerType = response.headers?.["content-type"];
   return { blob: response.data, contentType: typeof headerType === "string" ? headerType.split(";")[0].trim() : response.data.type };
 };
+
+/** The receipt file of a manual payment. */
+export const getReceiptService = (paymentId: string): Promise<ReceiptFile> => downloadReceipt(`${ADMIN}/payments/${paymentId}/receipt`);
 
 /** Takes a manual payment back. Final: the row and its receipt stay as the trail. */
 export const voidPaymentService = async (paymentId: string, reason: string): Promise<BillingPayment> => {
@@ -131,6 +140,66 @@ export const revokeGrantService = async (grantId: string, reason: string): Promi
     { skipErrorToast: isWordedBillingError }
   );
   return toGrant(response.data.data);
+};
+
+// ---- Payment claims (the receipts of transfers the restaurants send) ----
+
+/**
+ * One page of the receipts the restaurants sent (0-based). Order is the server's: PENDING oldest sent first (their 5 days
+ * of grace run out first), CONFIRMED, REJECTED and ALL newest first; the panel never re-sorts it. `silent`: the caller
+ * only shows something when there is a receipt (the notices of the subscription tab and "Registrar pago"), so a
+ * failure must not toast.
+ */
+export const getPaymentClaimsPageService = async (
+  query: PaymentClaimsQuery,
+  options: { silent?: boolean } = {}
+): Promise<PageResult<PaymentClaim>> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/subscriptions/admin/payment-claims", "get"> }>(`${ADMIN}/payment-claims`, {
+    params: query,
+    ...(options.silent ? { skipErrorToast: true } : {}),
+  });
+  return toPage(response.data.data, toClaim);
+};
+
+/**
+ * How many receipts of the whole platform wait for a review: the badge of the sidebar. Polled, so it never toasts:
+ * a backend without the route (404) or a session that ended would stack one toast per tick.
+ */
+export const getPendingPaymentClaimsCountService = async (): Promise<number> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/subscriptions/admin/payment-claims/pending-count", "get"> }>(
+    `${ADMIN}/payment-claims/pending-count`,
+    { skipErrorToast: true }
+  );
+  return Number(response.data.data.pending) || 0;
+};
+
+/** The receipt file a restaurant sent, in any status (a confirmed one is also its payment's). */
+export const getPaymentClaimReceiptService = (claimId: string): Promise<ReceiptFile> =>
+  downloadReceipt(`${ADMIN}/payment-claims/${claimId}/receipt`);
+
+/**
+ * Confirms a receipt: registers the manual payment it stands for, with the body of "Registrar pago" minus the
+ * restaurant, and the receipt of the claim as the payment's. One transaction: a 409 of the registration leaves the
+ * claim PENDING and records nothing. NOT idempotent on the form, but the claim is: a second confirm answers 409.
+ */
+export const confirmPaymentClaimService = async (claimId: string, body: ConfirmPaymentClaimBody): Promise<ConfirmedPaymentClaim> => {
+  const response = await api.post<{ data: ApiData<"/api/v1/subscriptions/admin/payment-claims/{claimId}/confirm", "post"> }>(
+    `${ADMIN}/payment-claims/${claimId}/confirm`,
+    body,
+    { skipErrorToast: isWordedPaymentClaimError }
+  );
+  const { claim, payment } = response.data.data;
+  return { claim: toClaim(claim), payment: toPayment(payment) };
+};
+
+/** Rejects a receipt with a reason the restaurant reads. Nothing is registered; the receipt stays as the trail. */
+export const rejectPaymentClaimService = async (claimId: string, reason: string): Promise<PaymentClaim> => {
+  const response = await api.post<{ data: ApiData<"/api/v1/subscriptions/admin/payment-claims/{claimId}/reject", "post"> }>(
+    `${ADMIN}/payment-claims/${claimId}/reject`,
+    { reason },
+    { skipErrorToast: isWordedPaymentClaimError }
+  );
+  return toClaim(response.data.data);
 };
 
 // ---- One restaurant ----

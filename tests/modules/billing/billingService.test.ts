@@ -6,18 +6,23 @@ vi.mock("@/config/api.axios", () => ({ default: api }));
 import {
   BILLING_PAGE_SIZE,
   RECEIPT_UPLOAD_TIMEOUT_MS,
+  confirmPaymentClaimService,
   createGrantsService,
   getEstablishmentBillingService,
   getGrantsPageService,
+  getPaymentClaimReceiptService,
+  getPaymentClaimsPageService,
   getPaymentsPageService,
+  getPendingPaymentClaimsCountService,
   getReceiptService,
   registerPaymentService,
+  rejectPaymentClaimService,
   revokeGrantService,
   uploadReceiptService,
   voidPaymentService,
 } from "@/modules/billing/services/billingService";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
-import { makeBilling, makeGrant, makePage, makePayment } from "../../helpers/billing";
+import { makeBilling, makeGrant, makePage, makePayment, makePaymentClaim } from "../../helpers/billing";
 
 const envelope = (data: unknown) => ({ data: { success: true, message: "ok", data } });
 
@@ -247,5 +252,85 @@ describe("getEstablishmentBillingService", () => {
 
     api.get.mockResolvedValue(envelope({ ...makeBilling(), payments: undefined, grants: undefined }));
     await expect(getEstablishmentBillingService(12)).resolves.toMatchObject({ payments: [], grants: [] });
+  });
+});
+
+describe("comprobantes que mandan los restaurantes", () => {
+  it("la bandeja pide la página 0-based con el estado siempre y el restaurante si lo hay, y devuelve el id del restaurante como número", async () => {
+    api.get.mockResolvedValue(envelope(makePage([makePaymentClaim({ establishmentId: "12" as unknown as number })], { totalElements: 21, totalPages: 2 })));
+    const query = { page: 1, size: BILLING_PAGE_SIZE, status: "PENDING" as const, establishmentId: 12 };
+
+    const page = await getPaymentClaimsPageService(query);
+
+    expect(api.get).toHaveBeenCalledWith("/subscriptions/admin/payment-claims", { params: query });
+    expect(page.content[0].establishmentId).toBe(12);
+    expect(page).toMatchObject({ totalElements: 21, totalPages: 2 });
+  });
+
+  it("en silencio (el aviso del tab) no deja que el interceptor muestre un toast", async () => {
+    api.get.mockResolvedValue(envelope(makePage([])));
+
+    await getPaymentClaimsPageService({ page: 0, size: 1, status: "PENDING", establishmentId: 12 }, { silent: true });
+
+    expect(api.get).toHaveBeenCalledWith("/subscriptions/admin/payment-claims", {
+      params: { page: 0, size: 1, status: "PENDING", establishmentId: 12 },
+      skipErrorToast: true,
+    });
+  });
+
+  it("el contador de pendientes nunca muestra un toast (se consulta cada minuto) y devuelve un número", async () => {
+    api.get.mockResolvedValue(envelope({ pending: "3" }));
+
+    await expect(getPendingPaymentClaimsCountService()).resolves.toBe(3);
+    expect(api.get).toHaveBeenCalledWith("/subscriptions/admin/payment-claims/pending-count", { skipErrorToast: true });
+  });
+
+  it("el archivo de un comprobante se baja como Blob por el cliente autenticado, con el tipo detectado", async () => {
+    api.get.mockResolvedValue({ data: new Blob(["x"]), headers: { "content-type": "image/png; charset=binary" } });
+
+    const file = await getPaymentClaimReceiptService("claim-1");
+
+    expect(api.get).toHaveBeenCalledWith("/subscriptions/admin/payment-claims/claim-1/receipt", { responseType: "blob", skipErrorToast: true });
+    expect(file.contentType).toBe("image/png");
+  });
+
+  it("confirmar manda el cuerpo tal cual y devuelve el reclamo y el pago normalizados", async () => {
+    const body = { planType: "PRO" as const, months: 1, amount: 50000, currency: "ARS" as const, method: "BANK_TRANSFER" as const, paidAt: "2026-12-03T15:00:00.000Z" };
+    api.post.mockResolvedValue(
+      envelope({
+        claim: makePaymentClaim({ status: "CONFIRMED", establishmentId: "12" as unknown as number }),
+        payment: makePayment({ amount: "50000" as unknown as number, establishmentId: "12" as unknown as number }),
+      })
+    );
+
+    const result = await confirmPaymentClaimService("claim-1", body);
+
+    expect(api.post).toHaveBeenCalledWith("/subscriptions/admin/payment-claims/claim-1/confirm", body, { skipErrorToast: expect.any(Function) });
+    expect(result.claim).toMatchObject({ status: "CONFIRMED", establishmentId: 12 });
+    expect(result.payment).toMatchObject({ amount: 50000, establishmentId: 12 });
+  });
+
+  it("confirmar o rechazar: el panel dice los 409 y el 404 (comprobante retirado); el resto lo muestra el interceptor", async () => {
+    api.post.mockResolvedValue(envelope(makePaymentClaim({ status: "REJECTED" })));
+    await rejectPaymentClaimService("claim-1", "El monto no coincide");
+    api.post.mockResolvedValue(envelope({ claim: makePaymentClaim(), payment: makePayment() }));
+    await confirmPaymentClaimService("claim-1", {} as never);
+
+    for (const call of api.post.mock.calls) {
+      const skip = call[2].skipErrorToast as (error: unknown) => boolean;
+      expect(skip(makeCodedAxiosError(409, "PAYMENT_CLAIM_NOT_PENDING", "not pending", { status: "CONFIRMED" }))).toBe(true);
+      expect(skip(makeCodedAxiosError(409, "SUBSCRIPTION_BILLED_BY_PROVIDER", "billed"))).toBe(true);
+      expect(skip(makeAxiosError(404, "Payment claim not found"))).toBe(true);
+      expect(skip(makeAxiosError(400, "reason must be shorter"))).toBe(false);
+    }
+  });
+
+  it("rechazar manda solo el motivo", async () => {
+    api.post.mockResolvedValue(envelope(makePaymentClaim({ status: "REJECTED", rejectReason: "El monto no coincide" })));
+
+    const claim = await rejectPaymentClaimService("claim-1", "El monto no coincide");
+
+    expect(api.post).toHaveBeenCalledWith("/subscriptions/admin/payment-claims/claim-1/reject", { reason: "El monto no coincide" }, { skipErrorToast: expect.any(Function) });
+    expect(claim.status).toBe("REJECTED");
   });
 });

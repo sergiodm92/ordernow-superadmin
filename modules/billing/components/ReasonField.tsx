@@ -17,10 +17,23 @@ interface ReasonFieldProps {
   hint?: string;
   disabled?: boolean;
   rows?: number;
+  /** The most characters the backend takes: 255 for a grant, a revocation or a void (the default), 500 for a rejection. */
+  maxLength?: number;
 }
 
-/** A required free text of up to 255 characters, with a counter: the reason of a grant, a revocation or a void. */
-export const ReasonField = ({ id, label, value, onChange, error, placeholder, hint, disabled, rows = 3 }: ReasonFieldProps) => {
+/** A required free text with a counter: the reason of a grant, a revocation, a void or the rejection of a receipt. */
+export const ReasonField = ({
+  id,
+  label,
+  value,
+  onChange,
+  error,
+  placeholder,
+  hint,
+  disabled,
+  rows = 3,
+  maxLength = GRANT_REASON_MAX_LENGTH,
+}: ReasonFieldProps) => {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   return (
@@ -30,7 +43,7 @@ export const ReasonField = ({ id, label, value, onChange, error, placeholder, hi
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        maxLength={GRANT_REASON_MAX_LENGTH}
+        maxLength={maxLength}
         rows={rows}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
@@ -45,13 +58,8 @@ export const ReasonField = ({ id, label, value, onChange, error, placeholder, hi
         ) : (
           <span />
         )}
-        <p
-          className={cn(
-            "shrink-0 text-xs",
-            value.length >= GRANT_REASON_MAX_LENGTH ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"
-          )}
-        >
-          {value.length}/{GRANT_REASON_MAX_LENGTH}
+        <p className={cn("shrink-0 text-xs", value.length >= maxLength ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400")}>
+          {value.length}/{maxLength}
         </p>
       </div>
     </FormField>

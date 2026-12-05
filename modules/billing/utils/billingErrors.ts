@@ -27,6 +27,16 @@ const overlapMessage = (context: Record<string, unknown> | undefined, names?: Re
   return `${subject} ya tiene una bonificación del mismo tipo cuyo período se superpone con el que elegiste. Un restaurante solo puede tener una de meses gratis y una de descuento a la vez: revoca la que está vigente o elige otras fechas. No se creó ninguna.`;
 };
 
+/** `context.status` says what became of the receipt: confirmed (the payment exists) or rejected. */
+const claimNotPendingMessage = (context: Record<string, unknown> | undefined): string => {
+  const status = stringOf(context?.status);
+  if (status === "CONFIRMED") {
+    return "Este comprobante ya estaba confirmado (quizás por otro administrador): su pago ya está registrado. No se registró otro.";
+  }
+  if (status === "REJECTED") return "Este comprobante ya estaba rechazado (quizás por otro administrador). No se guardó nada.";
+  return "Este comprobante ya no está pendiente: otro administrador lo confirmó o lo rechazó. No se guardó nada.";
+};
+
 const CODE_MESSAGES: Record<string, string> = {
   SUBSCRIPTION_GRANT_ALREADY_REVOKED: "Esta bonificación ya estaba revocada. Se conserva el motivo de la primera revocación.",
   SUBSCRIPTION_GRANT_ENDED: "Esta bonificación ya terminó por sí sola: no queda nada que revocar.",
@@ -52,6 +62,7 @@ export const billingErrorMessage = (error: unknown, options: BillingErrorOptions
 
   if (code === "SUBSCRIPTION_BILLED_BY_PROVIDER") return billedByProviderMessage(context);
   if (code === "SUBSCRIPTION_GRANT_OVERLAP") return overlapMessage(context, options.establishmentNames);
+  if (code === "PAYMENT_CLAIM_NOT_PENDING") return claimNotPendingMessage(context);
   if (code && code in CODE_MESSAGES) return CODE_MESSAGES[code];
   // A body too large can be refused by the server before the app names it: the status is enough.
   if (getApiErrorStatus(error) === 413) return CODE_MESSAGES.FILE_TOO_LARGE;
@@ -61,14 +72,36 @@ export const billingErrorMessage = (error: unknown, options: BillingErrorOptions
 /** For `skipErrorToast`: true when the panel words this failure itself, so the interceptor must not toast it too. */
 export const isWordedBillingError = (error: unknown): boolean => billingErrorMessage(error) !== undefined;
 
+const PAYMENT_CLAIM_GONE_MESSAGE = "No se encontró el comprobante: puede que el restaurante lo haya retirado. No se guardó nada.";
+
+/**
+ * The refusal of a confirm or a reject of a receipt: the billing wordings (a provider bills the owner, the plan has no
+ * price, it is not pending anymore), plus a 404, which there means the restaurant withdrew the receipt.
+ */
+export const paymentClaimErrorMessage = (error: unknown): string | undefined =>
+  billingErrorMessage(error) ?? (getApiErrorStatus(error) === 404 ? PAYMENT_CLAIM_GONE_MESSAGE : undefined);
+
+export const isWordedPaymentClaimError = (error: unknown): boolean => paymentClaimErrorMessage(error) !== undefined;
+
+/**
+ * The receipt can no longer be confirmed nor rejected (someone reviewed it, or the restaurant withdrew it): trying again
+ * cannot work, so the dialog stops offering it. A 409 of the registration (a provider, a plan without price) is NOT
+ * this: the receipt stays PENDING and the admin can fix the form.
+ */
+export const isPaymentClaimClosedError = (error: unknown): boolean =>
+  getApiErrorCode(error) === "PAYMENT_CLAIM_NOT_PENDING" || getApiErrorStatus(error) === 404;
+
 /**
  * Why a receipt could not be opened. The download answers a binary (a Blob) even for an error, so there
- * is no `code` to read: the status says what happened.
+ * is no `code` to read: the status says what happened. `of` is whose receipt it is: a payment's or one a
+ * restaurant sent (a claim).
  */
-export const receiptDownloadErrorMessage = (error: unknown): string => {
+export const receiptDownloadErrorMessage = (error: unknown, of: "payment" | "claim" = "payment"): string => {
   switch (getApiErrorStatus(error)) {
     case 404:
-      return "Este pago no tiene comprobante, o ya no existe.";
+      return of === "claim"
+        ? "Este comprobante ya no existe: puede que el restaurante lo haya retirado."
+        : "Este pago no tiene comprobante, o ya no existe.";
     case 503:
       return "El almacenamiento de comprobantes no está disponible en este momento. Inténtalo de nuevo en unos minutos.";
     case undefined:

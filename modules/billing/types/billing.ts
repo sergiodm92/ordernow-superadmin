@@ -25,9 +25,20 @@ export type PaymentDiscountSource = Schemas["PaymentDiscountSource"];
 export type SubscriptionGrantType = Schemas["SubscriptionGrantType"];
 export type SubscriptionGrantState = Schemas["SubscriptionGrantState"];
 
+/**
+ * One row of GET /subscriptions/admin/payment-claims: the receipt of a transfer the administrators of a restaurant
+ * sent, waiting for OrderNow (PENDING), or already confirmed (it became a payment) or rejected (with a reason).
+ */
+export type PaymentClaim = Schemas["PaymentClaimDto"];
+export type PaymentClaimStatus = Schemas["PaymentClaimStatus"];
+/** POST /subscriptions/admin/payment-claims/{claimId}/confirm answers the claim and the payment it registered. */
+export type ConfirmedPaymentClaim = Schemas["ConfirmedPaymentClaimDto"];
+
 /** The bodies the panel sends. The backend rejects any key it does not declare (forbidNonWhitelisted). */
 export type RegisterManualPaymentBody = Schemas["RegisterManualPaymentDto"];
 export type CreateGrantsBody = Schemas["CreateSubscriptionGrantsDto"];
+/** The body of "Registrar pago" without `establishmentId`: the restaurant is the one that sent the receipt. */
+export type ConfirmPaymentClaimBody = Schemas["ConfirmPaymentClaimDto"];
 
 /** A 0-based page, as the billing lists answer it. */
 export interface PageResult<T> {

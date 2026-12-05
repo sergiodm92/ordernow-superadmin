@@ -55,11 +55,12 @@ export const isImageReceipt = (contentType: string | null | undefined): boolean 
 export const isPdfReceipt = (contentType: string | null | undefined): boolean => normalizeContentType(contentType) === "application/pdf";
 
 /**
- * The name a download is offered under: made here from the payment and the type of the file, never the sender's
- * file name (it is only displayed). Same rule as the backend's download: `.bin` for a type that is not a receipt type.
+ * The name a download is offered under: made here from the id of the payment (or of the receipt a restaurant sent)
+ * and the type of the file, never the sender's file name (it is only displayed). Same rule as the backend's
+ * download: `.bin` for a type that is not a receipt type.
  */
-export const receiptDownloadName = (paymentId: string, contentType: string | null | undefined): string =>
-  `comprobante-${paymentId}.${EXTENSION_BY_TYPE[normalizeContentType(contentType)] ?? "bin"}`;
+export const receiptDownloadName = (id: string, contentType: string | null | undefined): string =>
+  `comprobante-${id}.${EXTENSION_BY_TYPE[normalizeContentType(contentType)] ?? "bin"}`;
 
 /** The Blob to put behind an object URL: a receipt type keeps its (clean) type; anything else is neutralized to a download-only octet-stream. */
 export const receiptBlobForUrl = (blob: Blob, contentType: string | null | undefined): Blob =>
