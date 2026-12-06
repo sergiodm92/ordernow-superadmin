@@ -11,6 +11,7 @@ import {
   paymentStatusLabel,
   paymentStatusTone,
 } from "../utils/billingLabels";
+import { standingLabel, standingTone, type SubscriberStanding } from "../utils/subscribers";
 
 export const PaymentStatusPill = ({ status }: { status: string }) => (
   <StatusPill tone={paymentStatusTone(status)}>{paymentStatusLabel(status)}</StatusPill>
@@ -45,3 +46,8 @@ export const ReceiptIndicator = ({ receipt }: { receipt: PaymentReceipt | null }
       No
     </span>
   );
+
+/** Where a restaurant stands as far as paying goes: "Al día", "Pago vencido", "Dado de baja"... */
+export const SubscriberStandingPill = ({ standing }: { standing: SubscriberStanding }) => (
+  <StatusPill tone={standingTone(standing)}>{standingLabel(standing)}</StatusPill>
+);

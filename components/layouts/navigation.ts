@@ -13,6 +13,7 @@ import {
   UserCircle,
   UserPlus,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -51,6 +52,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: "Facturación",
     items: [
+      { label: "Suscripciones", href: "/dashboard/subscribers", icon: Wallet },
       { label: "Planes", href: "/dashboard/plans", icon: Crown },
       { label: "Métodos de pago", href: "/dashboard/payment-methods", icon: CreditCard },
       { label: "Pagos", href: "/dashboard/payments", icon: Receipt },

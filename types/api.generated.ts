@@ -1493,6 +1493,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/establishments/{establishmentId}/settings/takeaway-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pause take-away orders for a while, until the day ends, or until resumed
+         * @description Stops taking the diners' take-away orders for `minutes` from now, until the end of the establishment's day (`until: END_OF_DAY`, its local midnight) or until someone resumes (`until: INDEFINITE`, `pausedUntil` is `9999-12-31T00:00:00.000Z`); send `minutes` or `until`, exactly one (the same body and limits as `delivery-pause`). The public menu card says `takeaway.accepting: false` with `takeaway.pausedUntil`, and a diner's take-away order answers 409 `TAKEAWAY_NOT_AVAILABLE`. When the time is up the establishment takes orders again by itself (an indefinite pause waits for `DELETE`). A new pause replaces the one in course. The take-away switch (`takeawayOrdersEnabled`) is not touched. It stops the diners' orders only: the staff can still load a take-away order at the counter, and table and delivery orders are never affected.
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["EstablishmentSettingsController_pauseTakeaway"];
+        post?: never;
+        /**
+         * End the pause of take-away orders now
+         * @description Takes take-away orders again right away. Nothing changes when there is no pause in course.
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        delete: operations["EstablishmentSettingsController_resumeTakeaway"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tables": {
         parameters: {
             query?: never;
@@ -2148,7 +2176,7 @@ export interface paths {
         };
         /**
          * List categories of an establishment
-         * @description Every category of the establishment, including the default one. Not paginated; order is not guaranteed.
+         * @description Every category of the establishment, including the default one, in display order (`displayOrder`, then `id`) — the order the public menu lists them in. Not paginated.
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
@@ -2185,6 +2213,30 @@ export interface paths {
          *     **Required permission** (any of): `category:delete`
          */
         delete: operations["CategoriesController_deleteCategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/establishment/{establishmentId}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order the categories
+         * @description Sets the order of a group of SIBLING categories — all the top-level ones, or all the subcategories of one parent. `categoryIds` takes the first places of the group, in the order given; the siblings left out follow in the order they already had, and the places are renumbered 0, 1, 2… The public menu lists categories by that position, so this is the order the diner sees. Answers every category of the establishment, in display order. A category created without a `displayOrder` goes after the others.
+         *
+         *     **Required permission** (any of): `category:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["CategoriesController_reorderCategories"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3811,7 +3863,7 @@ export interface paths {
         put?: never;
         /**
          * Create a guest order
-         * @description Public — no login needed, but the order must carry the `qrToken` of the table (the `?t=` of its QR code link): it names the table inside the establishment, and the order is placed on that table. A guessed table number cannot place an order. A token that is unknown, retired by a regeneration or from another establishment, and a `tableNumber` that is not the number of the table the token names, answer a 404 (the same status). The table is checked before the cart is looked at, so nothing is created, no stock is taken and nothing is announced. Prices the cart on the server, then takes the stock of tracked items and creates the order with a tracking token, all in one transaction: either everything is saved or nothing is, and a failed order leaves the stock as it was. In a **POST_PAID** establishment the order starts as `PENDING_APPROVAL` until staff approve it (`POST /check-out/approve/{orderId}`). In a **PRE_PAID** establishment it starts as `PENDING` with a pending payment, and `paymentLink` is returned; tickets are generated once the payment is approved and `POST /check-out/finish` runs. A signed-in diner sends their diner access token (`Authorization: Bearer`, from `/customer-auth/...`): the order is linked to the account (`GET /customers/me/orders`) and, for a delivery order, its address is saved to the account and its phone too when the account has none. Without the header nothing changes.
+         * @description Public — no login needed. There are three kinds of order, told apart by the `qrToken` and the `channel`: (1) a **table order** carries the `qrToken` of the table (the `?t=` of its QR code link): it names the table inside the establishment, and the order is placed on that table (a guessed table number cannot place an order); (2) `channel` `TAKEAWAY` with NO `qrToken` is a **take-away order** the diner picks up at the local (see below); (3) `channel` `DELIVERY` with NO `qrToken` and with its `delivery` data is a **delivery order**. With a `qrToken`, `TAKEAWAY` and `DELIVERY` only pick the menus: it stays a table order. For a table order, a token that is unknown, retired by a regeneration or from another establishment, and a `tableNumber` that is not the number of the table the token names, answer a 404 (the same status). The table is checked before the cart is looked at, so nothing is created, no stock is taken and nothing is announced. Prices the cart on the server, then takes the stock of tracked items and creates the order with a tracking token, all in one transaction: either everything is saved or nothing is, and a failed order leaves the stock as it was. A table order in a **POST_PAID** establishment starts as `PENDING_APPROVAL` until staff approve it (`POST /check-out/approve/{orderId}`). A table order in a **PRE_PAID** establishment starts as `PENDING` with a pending payment, and `paymentLink` is returned; tickets are generated once the payment is approved and `POST /check-out/finish` runs. **Take-away from the online menu:** `channel` `TAKEAWAY` with NO `qrToken` places an order the diner picks up at the local and pays there. It needs `customerName` and `customerPhone` (`delivery` and `tableNumber` must not be sent, 400) and the establishment taking take-away orders (switch `takeawayOrdersEnabled` on and no pause; otherwise 409 `TAKEAWAY_NOT_AVAILABLE`, the public menu card says it in `takeaway`). It has no table, no delivery, no fee and no payment: `paymentMethod` is not read, it starts `PENDING_APPROVAL` whatever the checkout mode and the cashier approves it (`POST /check-out/approve/{orderId}`) like any order waiting for approval; online payment and transfer are not available for it. The diner follows it on `GET /orders/track/{token}` and is told when it is ready. A take-away order whose phone (compared by its digits) already has 2 take-away orders waiting for approval at the establishment gets 409 `TOO_MANY_WAITING_ORDERS` (each order reserves real stock until it is approved or rejected). This only stops an accidental duplicate and one phone tying up the stock: the phone is typed by the caller, so it is NOT protection against abuse. Delivery orders and table orders are never counted nor capped. A take-away or delivery order nobody answers does not wait for ever: once it has waited `ORDER_PENDING_APPROVAL_TTL_MINUTES` (30 by default) in `PENDING_APPROVAL` the system closes it like a rejection (state `CANCELED`, stock given back) and the tracking page says `cancelCause` `EXPIRED`. An order with a payment to resolve (a transfer or an online payment that is not rejected) is never closed this way, and neither is a table order or an order a cashier took. A signed-in diner sends their diner access token (`Authorization: Bearer`, from `/customer-auth/...`): the order is linked to the account (`GET /customers/me/orders`) and, for a delivery order, its address is saved to the account and its phone too when the account has none. Without the header nothing changes.
          */
         post: operations["OrdersController_createGuestOrder"];
         delete?: never;
@@ -3831,7 +3883,7 @@ export interface paths {
         put?: never;
         /**
          * Create a staff order
-         * @description Creates an order at a table and sends it straight to the kitchen, in a POST_PAID and in a PRE_PAID establishment alike: prices the cart, takes the stock of tracked items, stores the order as `IN_PROGRESS`, generates its tickets (state `OPEN`) and marks the table `OCCUPIED`. Nobody has to approve it, not even the cashier. The stock, the order, the tickets and the table are saved in one transaction: a failed order leaves everything as it was. After the commit the order and its tickets are announced on the realtime topics. The order is born without a payment (`paymentId` null) and the cashier collects it afterwards with `POST /check-out/pay`, once the kitchen has served every ticket. PRE_PAID only decides what happens with the order a diner places from their own phone. Diners ordering online (`POST /orders/guest`) are different: in a POST_PAID establishment their order waits as `PENDING_APPROVAL` until it is approved with `POST /check-out/approve/{orderId}`, and in a PRE_PAID one as `PENDING` until its payment is approved. With `channel` `DELIVERY` and no `tableId` it is an order for delivery taken by phone (`establishmentId`, `customerName` and `delivery` say where it goes and to whom): it has no table, goes to the kitchen the same way, and the courier or the cashier collects it afterwards. Staff can load it even when the establishment offers no delivery to diners: it needs neither a plan with delivery nor the `deliveryOrdersEnabled` switch, which only stop the diners' orders (`POST /orders/guest` answers 409 `DELIVERY_NOT_AVAILABLE`). Only for callers with access to the table's establishment (the one of `establishmentId` for a delivery order): its owner, its employees, and super admins. The order starts at `revision` 0; read it with `GET /orders/{id}` before editing its items (`PUT /orders/{id}/items`). `data` is a confirmation text, not the order.
+         * @description Creates an order at a table and sends it straight to the kitchen, in a POST_PAID and in a PRE_PAID establishment alike: prices the cart, takes the stock of tracked items, stores the order as `IN_PROGRESS`, generates its tickets (state `OPEN`) and marks the table `OCCUPIED`. Nobody has to approve it, not even the cashier. The stock, the order, the tickets and the table are saved in one transaction: a failed order leaves everything as it was. After the commit the order and its tickets are announced on the realtime topics. The order is born without a payment (`paymentId` null) and the cashier collects it afterwards with `POST /check-out/pay`, once the kitchen has served every ticket. PRE_PAID only decides what happens with the order a diner places from their own phone. Diners ordering online (`POST /orders/guest`) are different: in a POST_PAID establishment their order waits as `PENDING_APPROVAL` until it is approved with `POST /check-out/approve/{orderId}`, and in a PRE_PAID one as `PENDING` until its payment is approved. With `channel` `DELIVERY` and no `tableId` it is an order for delivery taken by phone (`establishmentId`, `customerName` and `delivery` say where it goes and to whom): it has no table, goes to the kitchen the same way, and the courier or the cashier collects it afterwards. Staff can load it even when the establishment offers no delivery to diners: it needs neither a plan with delivery nor the `deliveryOrdersEnabled` switch, which only stop the diners' orders (`POST /orders/guest` answers 409 `DELIVERY_NOT_AVAILABLE`). With `channel` `TAKEAWAY` and no `tableId` it is a take-away order loaded at the counter (`establishmentId` and `customerName`; `delivery` must not be sent, 400): no table, no delivery and no fee, it goes to the kitchen the same way and the cashier collects it afterwards from "Por cobrar", once every ticket is served. Neither the plan nor `deliveryOrdersEnabled` nor a delivery pause gates it. With a `tableId` the channel only picks the menus, whichever it is. Only for callers with access to the table's establishment (the one of `establishmentId` for an order with no table): its owner, its employees, and super admins. The order starts at `revision` 0; read it with `GET /orders/{id}` before editing its items (`PUT /orders/{id}/items`). `data` is a confirmation text, not the order.
          */
         post: operations["OrdersController_createOrder"];
         delete?: never;
@@ -3937,7 +3989,7 @@ export interface paths {
         };
         /**
          * List the closed orders with a dish the waiter has not confirmed
-         * @description The COMPLETED orders (served and paid: they are out of `/active`) of the last 24 hours that still have a ticket the kitchen marked SERVED and the waiter has not confirmed at the table (`PUT /orders/{orderId}/deliver`), oldest first. Each carries in `tickets` ONLY those tickets (`awaitingDelivery: true`, with their lines). Orders without a table (delivery) are never listed. Empty when there is none. An order still open with such a ticket is in `/active`, not here.
+         * @description The COMPLETED orders (served and paid: they are out of `/active`) of the last 24 hours that still have a ticket the kitchen marked SERVED and the waiter has not confirmed at the table (`PUT /orders/{orderId}/deliver`), oldest first. Each carries in `tickets` ONLY those tickets (`awaitingDelivery: true`, with their lines). An order with no table (a delivery, or a take-away the staff loaded at the counter) is never listed: there is no table to take the dish to. Empty when there is none. An order still open with such a ticket is in `/active`, not here.
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
@@ -4243,7 +4295,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a pending order
-         * @description Accepts a `PENDING_APPROVAL` order: sets it to IN_PROGRESS, generates its kitchen tickets (one per sector) and marks its table OCCUPIED, in one transaction. The state moves first, with a compare-and-set, and only the call that moves it generates tickets, so approving twice, or twice at once, prints each ticket once: the second call answers the wrong-state error below. A failure keeps nothing, so the approval can be sent again. Returns the text `Order #{orderId} approved. Tickets generated.`
+         * @description Accepts a `PENDING_APPROVAL` order: sets it to IN_PROGRESS, generates its kitchen tickets (one per sector) and marks its table OCCUPIED, in one transaction. The state moves first, with a compare-and-set, and only the call that moves it generates tickets, so approving twice, or twice at once, prints each ticket once: the second call answers the 409 below. A failure keeps nothing, so the approval can be sent again. Returns the text `Order #{orderId} approved. Tickets generated.`
          */
         post: operations["CheckOutController_approveOrder"];
         delete?: never;
@@ -4263,7 +4315,7 @@ export interface paths {
         put?: never;
         /**
          * Reject an order
-         * @description Cancels a `PENDING_APPROVAL` or `PENDING` order and gives back the stock of its tracked items (for a combo line, of its chosen components), in one transaction. The order is canceled first and only the call that cancels it gives the stock back, so rejecting twice, or twice at once, restores the stock once: the second call answers the wrong-state error below. Who rejected it, when and why are stored on the order (`canceledBy`, `canceledAt`, `cancelReason`): the optional body `{reason}` (up to 200 characters) names the reason, and a request with no body is still valid. Returns the text `Order #{orderId} rejected. Stock restored.`
+         * @description Cancels a `PENDING_APPROVAL` or `PENDING` order and gives back the stock of its tracked items (for a combo line, of its chosen components), in one transaction. The order is canceled first and only the call that cancels it gives the stock back, so rejecting twice, or twice at once, restores the stock once: the second call answers the 409 below. Who rejected it, when and why are stored on the order (`canceledBy`, `canceledAt`, `cancelReason`): the optional body `{reason}` (up to 200 characters) names the reason, and a request with no body is still valid. Returns the text `Order #{orderId} rejected. Stock restored.`
          */
         post: operations["CheckOutController_rejectOrder"];
         delete?: never;
@@ -5138,7 +5190,7 @@ export interface paths {
         };
         /**
          * List the canceled orders and who canceled them
-         * @description The orders canceled in a range of days of the establishment (`from`, `to`: `yyyy-MM-dd` in its time zone, by default the last 7 days, at most 90), newest first, each with who canceled it, the reason when they gave one, the table (the label of the group for joined tables), the channel, the total and its lines. `summary` counts ALL the range, by whoever canceled the orders, the most first: the orders canceled before this was recorded have no person and come last (`email` and `name` null, "sin registro"), and their `canceledAt` is the last time the order changed. 0-based paging, `size` at most 100. Auditors only.
+         * @description The orders canceled in a range of days of the establishment (`from`, `to`: `yyyy-MM-dd` in its time zone, by default the last 7 days, at most 90), newest first, each with who canceled it, the reason when they gave one, the table (the label of the group for joined tables), the channel, the total and its lines. `summary` counts ALL the range, by whoever canceled the orders, the most first: the orders canceled before this was recorded have no person and come last (`email` and `name` null, "sin registro"), and their `canceledAt` is the last time the order changed. Each order carries `cancelCause`: `REJECTED` (the local turned a diner's order down), `EXPIRED` (nobody answered a diner's order in time and the system closed it: no person, so it shares the "sin registro" row of `summary.byEmployee`) or null (any other cancel, or one canceled before this was recorded), so a list can say "venció" without parsing `reason`. 0-based paging, `size` at most 100. Auditors only.
          *
          *     **Required permission** (any of): `cash_register:audit`
          *
@@ -6993,6 +7045,28 @@ export interface paths {
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
         get: operations["SubscriptionGrantsController_getBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/admin/subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every restaurant with where it stands with its subscription (super admin)
+         * @description Only `ROLE_SUPER_ADMIN`. ONE row per restaurant of the platform, by id, with what its owner sees on its billing screen worked out now: the `state` (ACTIVE, GRACE, ENDING, BONIFIED or LOCKED, and for LOCKED the `lockedReason`: UNPAID, CANCELLED or NO_PLAN), the plan, until when it is covered, when it pays next and `amountDue`, the pending `cancellation`, the latest payment that counts and whether a transfer receipt is waiting for OrderNow (`pendingClaim`). The state is derived from the dates at the moment of the request, so there is no filter or page: the panel filters, sorts and pages the whole list. Each row is the same answer `GET /subscriptions/admin/establishments/{establishmentId}/billing` and the restaurant's own billing screen give, so the table and the detail agree.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["SubscribersAdminController_findAll"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10204,6 +10278,17 @@ export interface components {
              */
             deliveryFee: number;
             /**
+             * @description Whether the establishment takes the diners' take-away orders from the public online menu (`POST /orders/guest` with `channel` `TAKEAWAY` and no `qrToken`). Any plan. The staff can still load a take-away order at the counter whatever this says
+             * @example false
+             */
+            takeawayOrdersEnabled: boolean;
+            /**
+             * Format: date-time
+             * @description Until when take-away orders are paused (`PUT /establishments/:id/settings/takeaway-pause`); null when they are not. A pause that already ended reads as null: the establishment takes orders again by itself
+             * @example null
+             */
+            takeawayPausedUntil: string | null;
+            /**
              * @description Account holder shown to whoever pays by transfer. Omitted when unset
              * @example La Parrilla SRL
              */
@@ -10401,6 +10486,11 @@ export interface components {
              */
             deliveryOrdersEnabled?: boolean;
             /**
+             * @description Whether the establishment takes the diners' take-away orders from the public online menu (`channel` `TAKEAWAY`, no table). Any plan: nothing is checked when turning it on or off. The staff can still load a take-away order at the counter whatever this says
+             * @example false
+             */
+            takeawayOrdersEnabled?: boolean;
+            /**
              * @description Fixed fee added to every delivery order, in pesos with at most two decimals; 0 is free delivery. A negative or larger value is rejected with 400
              * @example 1500
              */
@@ -10480,6 +10570,27 @@ export interface components {
             /**
              * Format: date-time
              * @description Until when delivery orders are paused; null when they are not (the pause ended). `9999-12-31T00:00:00.000Z` = indefinitely (until someone resumes)
+             * @example 2026-11-20T21:40:00.000Z
+             */
+            pausedUntil: string | null;
+        };
+        PauseTakeawayDto: {
+            /**
+             * @description Minutes from now, a whole number from 5 to 720. Not together with `until`
+             * @example 20
+             */
+            minutes?: number;
+            /**
+             * @description `END_OF_DAY`: until the establishment's day ends (its local midnight, in `establishment_settings.timezone`). `INDEFINITE`: until someone resumes (`DELETE`); `pausedUntil` is then `9999-12-31T00:00:00.000Z`. Not together with `minutes`
+             * @example END_OF_DAY
+             * @enum {string}
+             */
+            until?: "END_OF_DAY" | "INDEFINITE";
+        };
+        TakeawayPauseDto: {
+            /**
+             * Format: date-time
+             * @description Until when take-away orders are paused; null when they are not (the pause ended). `9999-12-31T00:00:00.000Z` = indefinitely (until someone resumes)
              * @example 2026-11-20T21:40:00.000Z
              */
             pausedUntil: string | null;
@@ -10812,6 +10923,11 @@ export interface components {
          */
         TicketStatus: "OPEN" | "IN_PROGRESS" | "CLOSED" | "SERVED";
         /**
+         * @description Ordering channel: `DINE_IN` (includes QR ordering at the table), `TAKEAWAY` or `DELIVERY`
+         * @enum {string}
+         */
+        MenuChannel: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+        /**
          * @description Course: `STARTER` or `MAIN`
          * @enum {string}
          */
@@ -10893,6 +11009,16 @@ export interface components {
              * @example Lucía
              */
             customerName: string | null;
+            /**
+             * @description Phone of a take-away order the diner placed from the online menu (the parent order's `customerPhone`); null for every other order
+             * @example +54 11 5555-1234
+             */
+            customerPhone: string | null;
+            /**
+             * @description Ordering channel of the order the ticket belongs to. An order with no `tableId` is a `TAKEAWAY` (loaded at the counter) or a `DELIVERY` one: tell them apart by this field, never by the missing table. Null only when the order was not read along with the ticket
+             * @example DINE_IN
+             */
+            channel: (string & components["schemas"]["MenuChannel"]) | null;
             /**
              * @description Ticket type (kitchen/bar sector) that prepares this ticket
              * @example 2
@@ -11001,6 +11127,11 @@ export interface components {
             tableLabel: string | null;
             /** @description The name the order was announced with */
             customerName: string | null;
+            /**
+             * @description Phone a take-away diner left when ordering from the online menu; null for every other order (a delivery keeps its phone on its delivery)
+             * @example +54 11 5555-1234
+             */
+            customerPhone: string | null;
             /** Format: date-time */
             createdAt: string;
             /** @description The order has a delivery (a table order whose channel says DELIVERY is not one) */
@@ -11349,7 +11480,12 @@ export interface components {
              */
             establishmentId: number;
             /**
-             * @description Position of the category in lists (ascending). Defaults to 0
+             * @description Makes the new category a SUBCATEGORY of this one. Omit it, or send null, for a top-level category. The parent must be a top-level category of `establishmentId` (404 for an unknown id or one of another establishment; 400 `CATEGORY_TOO_DEEP` when it is itself a subcategory: subcategories go one level deep)
+             * @example 4
+             */
+            parentId?: number | null;
+            /**
+             * @description Position of the category in lists (ascending). Omit it to put the category after the others
              * @example 0
              */
             displayOrder?: number;
@@ -11466,6 +11602,11 @@ export interface components {
              */
             displayOrder: number;
             /**
+             * @description The top-level category this one sits inside (it is a subcategory), or null for a top-level category
+             * @example null
+             */
+            parentId: number | null;
+            /**
              * @description Course the category is served as, or null when unset
              * @example STARTER
              */
@@ -11493,6 +11634,17 @@ export interface components {
             split: components["schemas"]["CategorySplitResponseDto"];
             /** @description Pack prices, ordered by `quantity` ascending; empty when the category has none */
             quantityTiers: components["schemas"]["CategoryQuantityTierResponseDto"][];
+        };
+        ReorderCategoriesDto: {
+            /**
+             * @description Ids of sibling categories (all top-level, or all inside the same parent) in the order they must be listed. They take the first places of their group in that order; siblings left out follow, in the order they already had
+             * @example [
+             *       3,
+             *       1,
+             *       2
+             *     ]
+             */
+            categoryIds: number[];
         };
         UpdateCategoryDto: {
             /**
@@ -11533,6 +11685,11 @@ export interface components {
              * @example 3
              */
             ticketTypeId?: number | null;
+            /**
+             * @description Moves the category inside another one (a SUBCATEGORY of it); send null to make it a top-level category again, omit it to keep the current place. The parent must be a top-level category of the same establishment (404 for an unknown id or one of another establishment). 400: `CATEGORY_PARENT_SELF` (its own parent), `CATEGORY_PARENT_CYCLE` (one of its own subcategories), `CATEGORY_TOO_DEEP` (the parent is a subcategory, or the category has subcategories of its own: only one level goes down) and `DEFAULT_CATEGORY_NOT_NESTABLE` (the default category stays top-level)
+             * @example 4
+             */
+            parentId?: number | null;
             /**
              * @deprecated
              * @description Accepted for compatibility and ignored
@@ -11586,11 +11743,6 @@ export interface components {
              */
             endTime: string;
         };
-        /**
-         * @description Ordering channel: `DINE_IN` (includes QR ordering at the table), `TAKEAWAY` or `DELIVERY`
-         * @enum {string}
-         */
-        MenuChannel: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
         MenuItemLinkDto: {
             /** @example 1 */
             itemId: number;
@@ -13678,6 +13830,19 @@ export interface components {
              */
             transferAvailable: boolean;
         };
+        MenuCardTakeawayDto: {
+            /**
+             * @description True when the establishment takes the diners' take-away orders right now: it switched them on and did not pause them. When false, offer no take-away. Any plan
+             * @example true
+             */
+            accepting: boolean;
+            /**
+             * Format: date-time
+             * @description Until when the establishment paused its take-away orders (it takes them again by itself then); null when it did not. Only set while the switch is on, so the diner can be told when take-away comes back
+             * @example null
+             */
+            pausedUntil: string | null;
+        };
         MenuCardPromotionDto: {
             /** @example 9 */
             id: number;
@@ -13856,6 +14021,11 @@ export interface components {
              */
             displayOrder: number;
             /**
+             * @description Set when this category is a SUBCATEGORY: the id of the top-level category it sits inside, which is also listed here (with no `items` of its own when no dish is filed directly under it). null for a top-level category. Subcategories go one level deep
+             * @example null
+             */
+            parentId: number | null;
+            /**
              * @description Course the category is served as, or null
              * @example MAIN
              */
@@ -13951,6 +14121,8 @@ export interface components {
             };
             /** @description What the establishment offers for delivery: whether it takes delivery orders right now (switched on and the plan includes delivery), the fixed fee, its delivery radius (information only: nothing validates the address against it) and whether a transfer can be chosen. The bank data itself is NOT here: only whoever orders by transfer sees it. Order with `channel: DELIVERY` on `POST /orders/guest` */
             delivery: components["schemas"]["MenuCardDeliveryDto"];
+            /** @description What the establishment offers for take-away: whether it takes the diners' take-away orders right now (switched on and not paused). The diner picks it up and pays at the local. Order with `channel: TAKEAWAY`, `customerName` and `customerPhone` and no `qrToken` on `POST /orders/guest` */
+            takeaway: components["schemas"]["MenuCardTakeawayDto"];
             /** @description Menus that are available, carry the requested channel and are inside their schedule right now, ordered by `priority` (highest first) then id */
             menus: components["schemas"]["MenuCardMenuDto"][];
         };
@@ -14374,7 +14546,7 @@ export interface components {
              */
             newStock: number;
             /**
-             * @description Free-text note. Automatic movements use "Automatic sale from checkout" or "Order rejected - stock restored"
+             * @description Free-text note. Automatic movements use "Automatic sale from checkout", "Order rejected - stock restored", "Order canceled - stock restored", "Order edited - stock adjusted" or, for an order nobody answered that the system closed, "Order expired - stock restored"
              * @example Weekly supplier delivery
              */
             reason: string | null;
@@ -14905,6 +15077,11 @@ export interface components {
             /** @example La Parrilla */
             establishmentName: string;
         };
+        /**
+         * @description Why a canceled order was closed, so the page can tell the two apart: `REJECTED` when the local turned it down, `EXPIRED` when nobody at the local answered it in time and the system closed it (the stock went back and nothing was charged: an order with a payment waiting is never expired). Always read together with `status`: it is `CANCELED` for both. Null while the order is not canceled, and for an order canceled any other way or before this field existed: show the generic canceled message then
+         * @enum {string}
+         */
+        OrderCancelCause: "REJECTED" | "EXPIRED";
         TrackLineOptionDto: {
             /**
              * @description Option group name at order time
@@ -15085,15 +15262,15 @@ export interface components {
              */
             orderId: number;
             /**
-             * @description Customer name given on a guest order; null for orders placed by staff
+             * @description Customer name given on a guest order, or the name a staff order with no table was loaded under; null for a staff order at a table. The phone a take-away diner left is for the staff and is never part of this page
              * @example Jane Doe
              */
             customerName: string | null;
             /**
-             * @description Table number
+             * @description Table number; null for an order with no table (delivery, or take-away: the diner's from the online menu or one loaded at the counter)
              * @example T12
              */
-            tableNumber: string;
+            tableNumber: string | null;
             /**
              * @description The table as people read it: the label of the group of joined tables ("4 + 5 + 6") while the order's table is the main table of one, else the table number; null without a table. Show this one; `tableNumber` stays the number of the table
              * @example 4 + 5 + 6
@@ -15113,6 +15290,11 @@ export interface components {
              * @example IN_PROGRESS
              */
             status: components["schemas"]["OrderState"];
+            /**
+             * @description Why a canceled order was closed, so the page can tell the two apart: `REJECTED` when the local turned it down, `EXPIRED` when nobody at the local answered it in time and the system closed it (the stock went back and nothing was charged: an order with a payment waiting is never expired). Always read together with `status`: it is `CANCELED` for both. Null while the order is not canceled, and for an order canceled any other way or before this field existed: show the generic canceled message then
+             * @example EXPIRED
+             */
+            cancelCause: (string & components["schemas"]["OrderCancelCause"]) | null;
             /**
              * @description Establishment id
              * @example 7
@@ -15152,7 +15334,7 @@ export interface components {
              */
             paymentStatus: (string & components["schemas"]["PaymentStatus"]) | null;
             /**
-             * @description Whether the diner can pay the order online right now, with any gateway: the establishment has one connected and the order is payable online (a PRE_PAID one waiting with an `ONLINE` payment, or a POST_PAID one served completely). When true, `POST /orders/track/{trackingToken}/online-payment` returns the page to pay at. Same as `onlinePaymentGateways` not being empty
+             * @description Whether the diner can pay the order online right now, with any gateway: the establishment has one connected and the order is payable online (a PRE_PAID one waiting with an `ONLINE` payment, or a POST_PAID one served completely). Always false for a take-away order with no table: it is paid at the local, when picked up. When true, `POST /orders/track/{trackingToken}/online-payment` returns the page to pay at. Same as `onlinePaymentGateways` not being empty
              * @example false
              */
             onlinePaymentAvailable: boolean;
@@ -15301,7 +15483,7 @@ export interface components {
              */
             establishmentId: number;
             /**
-             * @description The `qrToken` of the table, as carried by its QR code (`?t=` in the link). **Required unless the order is a delivery order**: `channel` `DELIVERY` WITHOUT a `qrToken` is an order for delivery (it carries `delivery` and no table); `DELIVERY` WITH a `qrToken` is a table order whose channel only picks the menus, as it always was. The order is placed on the table this token names inside the establishment: a token that is unknown, retired by a regeneration or from another establishment answers 404
+             * @description The `qrToken` of the table, as carried by its QR code (`?t=` in the link). **Required unless the order has no table**: `channel` `DELIVERY` WITHOUT a `qrToken` is an order for delivery (it carries `delivery` and no table) and `channel` `TAKEAWAY` WITHOUT a `qrToken` is a take-away order picked up at the local (it carries `customerPhone` and no table); `DELIVERY` or `TAKEAWAY` WITH a `qrToken` is a table order whose channel only picks the menus, as it always was. The order is placed on the table this token names inside the establishment: a token that is unknown, retired by a regeneration or from another establishment answers 404
              * @example 9f2c1d7a4b8e4f0a8d3b6c5e1a7f9042
              */
             qrToken?: string;
@@ -15311,22 +15493,27 @@ export interface components {
              */
             tableNumber?: string;
             /**
-             * @description Name the order is announced under
+             * @description Name the order is announced under (2 to 100 characters). The spaces around it are trimmed first, so a name of blank spaces is refused
              * @example Jane Doe
              */
             customerName: string;
             /**
-             * @description How the guest pays. Required when the establishment is PRE_PAID (the order fails with 400 without it); ignored when POST_PAID. **A delivery order always needs it** and takes `ONLINE`, `TRANSFER` or `CASH` (to the courier); `TRANSFER` needs the establishment to have set an alias or a CBU (409 `TRANSFER_NOT_AVAILABLE`)
+             * @description How the guest pays. Required when the establishment is PRE_PAID (the order fails with 400 without it); ignored when POST_PAID. **A delivery order always needs it** and takes `ONLINE`, `TRANSFER` or `CASH` (to the courier); `TRANSFER` needs the establishment to have set an alias or a CBU (409 `TRANSFER_NOT_AVAILABLE`). **A take-away order does not read it**: it is paid at the local when picked up
              * @example CASH
              */
             paymentMethod?: components["schemas"]["PaymentMethod"];
             /**
-             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. `DELIVERY` without a `qrToken` places an order for delivery (needs `delivery` and the establishment taking delivery orders: 409 `DELIVERY_NOT_AVAILABLE`); it starts `PENDING_APPROVAL` whatever the checkout mode and goes to the kitchen when the cashier approves it or when its online payment is accredited
+             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. `DELIVERY` without a `qrToken` places an order for delivery (needs `delivery` and the establishment taking delivery orders: 409 `DELIVERY_NOT_AVAILABLE`); it starts `PENDING_APPROVAL` whatever the checkout mode and goes to the kitchen when the cashier approves it or when its online payment is accredited. `TAKEAWAY` without a `qrToken` places a take-away order picked up at the local (needs `customerPhone` and the establishment taking take-away orders: 409 `TAKEAWAY_NOT_AVAILABLE`); it has no table, no delivery and no fee, starts `PENDING_APPROVAL` whatever the checkout mode and is paid at the local when picked up. A take-away order from a phone that already has 2 take-away orders waiting for the local's approval is refused with 409 `TOO_MANY_WAITING_ORDERS` (it only stops an accidental duplicate: it is not protection against abuse)
              * @example DINE_IN
              */
             channel?: components["schemas"]["MenuChannel"];
             /** @description Phone and address of a delivery order. **Required when `channel` is `DELIVERY` and there is no `qrToken`**; refused (400) with a table order */
             delivery?: components["schemas"]["DeliveryOrderDetailsDto"];
+            /**
+             * @description Phone the local can call when a take-away order is ready: starts with a digit or `+`, then digits, spaces, `-`, `.`, `(` or `)`, at most 20 characters and at least 6 digits; any run of whitespace, line breaks included, is read as one space. **Required when `channel` is `TAKEAWAY` and there is no `qrToken`**; refused (400) with any other order (a delivery order sends its phone in `delivery.customerPhone`). The staff sees it on the order; it is not part of the public tracking page
+             * @example +54 11 5555-1234
+             */
+            customerPhone?: string;
             /** @description Order lines: at least one, at most 100 */
             items: components["schemas"]["GuestOrderItemDto"][];
         };
@@ -15451,24 +15638,24 @@ export interface components {
         };
         CreateOrderRequestDto: {
             /**
-             * @description Table the order is for; its establishment is the one ordered from. **Required unless the order is a delivery order**: `channel` `DELIVERY` WITHOUT a `tableId` is an order for delivery (no table: `establishmentId`, `customerName` and `delivery` say where it goes and to whom); `DELIVERY` WITH a `tableId` is a table order whose channel only picks the menus, as it always was
+             * @description Table the order is for; its establishment is the one ordered from. **Required unless the order has no table**: `channel` `DELIVERY` WITHOUT a `tableId` is an order for delivery (`establishmentId`, `customerName` and `delivery` say where it goes and to whom) and `channel` `TAKEAWAY` WITHOUT a `tableId` is a take-away order picked up at the counter (`establishmentId` and `customerName`, no `delivery`); `DELIVERY` or `TAKEAWAY` WITH a `tableId` is a table order whose channel only picks the menus, as it always was
              * @example 12
              */
             tableId?: number;
             /**
-             * @description Establishment a delivery order is for. **Required for a delivery order** (`channel` `DELIVERY` without a `tableId`: there is no table to take it from); ignored otherwise
+             * @description Establishment a table-less order is for. **Required for a delivery order and for a take-away order with no table** (`channel` `DELIVERY` or `TAKEAWAY` without a `tableId`: there is no table to take it from); ignored otherwise
              * @example 7
              */
             establishmentId?: number;
             /**
-             * @description Name the delivery order is announced under (2 to 100 characters). **Required for a delivery order**
+             * @description Name a table-less order is announced under (2 to 100 characters). **Required for a delivery order and for a take-away order with no table**; ignored for a table order. The spaces around it are trimmed first, so a name of blank spaces is refused and the length is the one of the text that is stored
              * @example Jane Doe
              */
             customerName?: string;
-            /** @description Phone and address of a delivery order, taken by phone. **Required for a delivery order** */
+            /** @description Phone and address of a delivery order, taken by phone. **Required for a delivery order**; a take-away order with no table must not carry it (400) */
             delivery?: components["schemas"]["DeliveryOrderDetailsDto"];
             /**
-             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. A `DELIVERY` order goes straight to the kitchen like any staff order and is paid to the courier in cash (or collected at the cashier from "Por cobrar"). Staff can load it by hand even when the establishment does not offer delivery to diners (the plan has no delivery, or the owner turned `deliveryOrdersEnabled` off): neither the plan nor the switch stops it
+             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. A `DELIVERY` order goes straight to the kitchen like any staff order and is paid to the courier in cash (or collected at the cashier from "Por cobrar"). Staff can load it by hand even when the establishment does not offer delivery to diners (the plan has no delivery, or the owner turned `deliveryOrdersEnabled` off): neither the plan nor the switch stops it. A `TAKEAWAY` order with no `tableId` is a take-away order for a customer name only: it goes to the kitchen like any staff order, has no delivery and no fee, and is collected at the cashier from "Por cobrar" once every ticket is served
              * @example DINE_IN
              */
             channel?: components["schemas"]["MenuChannel"];
@@ -15902,7 +16089,7 @@ export interface components {
              */
             readyAt: string | null;
             /**
-             * @description The kitchen marked the ticket SERVED but the waiter has not confirmed the dishes reached the table yet (`PUT /orders/{orderId}/deliver`), on an order with a table: it still belongs in the waiter's list of dishes to take. Such a ticket carries its `items` like a ready one. Always false for an order without a table (delivery)
+             * @description The kitchen marked the ticket SERVED but the waiter has not confirmed the dishes reached the table yet (`PUT /orders/{orderId}/deliver`), on an order with a table: it still belongs in the waiter's list of dishes to take. Such a ticket carries its `items` like a ready one. Always false for an order without a table (delivery, take-away at the counter)
              * @example false
              */
             awaitingDelivery: boolean;
@@ -15941,15 +16128,25 @@ export interface components {
              */
             cancelReason: string | null;
             /**
+             * @description Why the order was closed, as a code to branch on (the `cancelReason` is the free text a person typed): `REJECTED` (the local turned it down) or `EXPIRED` (nobody answered it in time and the system closed it). It is what tells "venció" from "rechazada" on the cashier toast and the orders list. Null unless the order is CANCELED, and for an order a person canceled any other way (a staff cancel) or one canceled before this was recorded
+             * @example EXPIRED
+             */
+            cancelCause: (string & components["schemas"]["OrderCancelCause"]) | null;
+            /**
              * @description Establishment id
              * @example 7
              */
             establishmentId: number;
             /**
-             * @description Customer name given on a guest order; null for orders placed by staff
+             * @description Customer name given on a guest order, or the name a staff order with no table (delivery, take-away at the counter) was loaded under; null for a staff order at a table
              * @example Jane Doe
              */
             customerName: string | null;
+            /**
+             * @description Phone a take-away diner left when ordering from the online menu, so the local can call when the order is ready; null for every other order. A delivery order keeps its phone in `delivery.customerPhone`, not here
+             * @example +54 11 5555-1234
+             */
+            customerPhone: string | null;
             /**
              * @description Order state
              * @example IN_PROGRESS
@@ -16147,15 +16344,25 @@ export interface components {
              */
             tableNumber: string | null;
             /**
-             * @description Always null in this response — use the parent order's `id`
-             * @example null
+             * @description The order the ticket was generated from: the parent order
+             * @example 123
              */
-            orderId: number | null;
+            orderId: number;
             /**
-             * @description Always null in this response
-             * @example null
+             * @description The customer name entered on the order, if any: the parent order's `customerName`
+             * @example Ana
              */
             customerName: string | null;
+            /**
+             * @description Phone of a take-away order the diner placed from the online menu (the parent order's `customerPhone`); null for every other order
+             * @example +54 11 5555-1234
+             */
+            customerPhone: string | null;
+            /**
+             * @description The parent order's ordering channel. An order with no `tableId` is a `TAKEAWAY` (loaded at the counter) or a `DELIVERY` one: tell them apart by this field, never by the missing table
+             * @example DINE_IN
+             */
+            channel: components["schemas"]["MenuChannel"];
             /**
              * @description Ticket type (kitchen sector) id
              * @example 3
@@ -16248,6 +16455,11 @@ export interface components {
              * @example IN_PROGRESS
              */
             state: components["schemas"]["OrderState"];
+            /**
+             * @description Ordering channel of the order. An order with no `tableId` is a `TAKEAWAY` (loaded at the counter) or a `DELIVERY` one: tell them apart by this field, never by the missing table
+             * @example DINE_IN
+             */
+            channel: components["schemas"]["MenuChannel"];
             /**
              * Format: date-time
              * @example 2026-09-18T12:00:00.000Z
@@ -16673,7 +16885,7 @@ export interface components {
              */
             orderId: number | null;
             /**
-             * @description The table number, or the label of the group of joined tables ("4 + 5 + 6"); null for a delivery order or a payment with no table
+             * @description The table number, or the label of the group of joined tables ("4 + 5 + 6"); null for an order with no table (delivery, take-away at the counter) or a payment with no table
              * @example 5
              */
             tableLabel: string | null;
@@ -17567,6 +17779,11 @@ export interface components {
             /** @description Their name (the email when the account has none); null when nobody is known */
             canceledByName: string | null;
             reason: string | null;
+            /**
+             * @description Why it was canceled, as a code to branch on (`reason` is the free text a person typed): `REJECTED` (the local turned a diner's order down) or `EXPIRED` (nobody answered it in time and the system closed it: `canceledByEmail` and `canceledByName` are null and it counts in the "sin registro" row of `summary.byEmployee`). Null for an order canceled any other way (a staff cancel) and for one canceled before this was recorded
+             * @example EXPIRED
+             */
+            cancelCause: (string & components["schemas"]["OrderCancelCause"]) | null;
             items: components["schemas"]["CanceledOrderItemDto"][];
         };
         CanceledOrdersPageDto: {
@@ -20908,6 +21125,109 @@ export interface components {
             /** @description The cancellation the administrators of the restaurant asked for that is PENDING (the `entitlement` reads ENDING until its `endsAt`). null when there is none, including once it ended or was taken back */
             cancellation: components["schemas"]["EstablishmentCancellationDto"] | null;
         };
+        /**
+         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out)
+         * @enum {string}
+         */
+        LockedReason: "CANCELLED" | "UNPAID" | "NO_PLAN";
+        /**
+         * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash, or a receipt the owner sent that OrderNow confirms), after a paid period (a manual payment, or the month of a plan OrderNow assigned), a free period, or a cancelled subscription that payments by hand carry on. NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), a free period with no end (a courtesy), or LOCKED
+         * @enum {string}
+         */
+        PaymentMode: "AUTOMATIC" | "MANUAL" | "NONE";
+        SubscriberLastPaymentDto: {
+            /**
+             * Format: date-time
+             * @description When the money arrived (`paidAt` of the payment). null only for a payment with no date
+             * @example 2026-12-05T15:30:00.000Z
+             */
+            paidAt: string | null;
+            /**
+             * @description What was charged, in `currency`
+             * @example 126000
+             */
+            amount: number;
+            /**
+             * @description ISO 4217
+             * @example ARS
+             */
+            currency: string;
+            /**
+             * Format: date-time
+             * @description The end (exclusive) of the period that payment covers. Of the payments that count, the one that covers the latest period is the one shown
+             * @example 2027-01-05T00:00:00.000Z
+             */
+            periodEnd: string | null;
+        };
+        SubscriberDto: {
+            /** @example 12 */
+            establishmentId: number;
+            /** @example La Parrilla */
+            establishmentName: string;
+            /**
+             * Format: uuid
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            ownerUserId: string;
+            /** @example juan@laparrilla.com */
+            ownerEmail: string;
+            /**
+             * @description First and last name of the owner
+             * @example Juan Pérez
+             */
+            ownerName: string;
+            /**
+             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @example ACTIVE
+             */
+            state: components["schemas"]["EntitlementState"];
+            /**
+             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
+             * @example MANUAL_PAYMENT
+             */
+            source: (string & components["schemas"]["EntitlementSource"]) | null;
+            /**
+             * @description The plan the restaurant has right now. null when LOCKED
+             * @example PRO
+             */
+            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null unless `state` is LOCKED
+             * @example null
+             */
+            lockedReason: (string & components["schemas"]["LockedReason"]) | null;
+            /**
+             * Format: date-time
+             * @description Until when the plan is covered (the end of the grace, in GRACE). null when LOCKED or when nothing says it ends (a subscription a provider keeps renewing, a free period with no end)
+             * @example 2027-01-05T00:00:00.000Z
+             */
+            coveredUntil: string | null;
+            /**
+             * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash, or a receipt the owner sent that OrderNow confirms), after a paid period (a manual payment, or the month of a plan OrderNow assigned), a free period, or a cancelled subscription that payments by hand carry on. NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), a free period with no end (a courtesy), or LOCKED
+             * @example MANUAL
+             */
+            paymentMode: components["schemas"]["PaymentMode"];
+            /**
+             * Format: date-time
+             * @description When the restaurant pays next (the same date its owner sees): the first day a payment is due, or in GRACE the last day to register the late one. null when nothing is due (`paymentMode` NONE) or a provider renewal is pending
+             * @example 2027-01-05T00:00:00.000Z
+             */
+            nextPaymentAt: string | null;
+            /**
+             * @description What the restaurant owes, in pesos (ARS): one month of the plan the next payment is for with the discount that applies (MANUAL), or one month of the last plan it had to come back (LOCKED). null when nothing is due, when a provider charges its own price, or when the plan has no price in pesos or is no longer sold. Never 0 for "unknown"
+             * @example 126000
+             */
+            amountDue: number | null;
+            /** @description The cancellation its administrators asked for that is PENDING (the restaurant keeps its plan until `endsAt`). null when there is none; once it ended the restaurant is LOCKED with `lockedReason` CANCELLED */
+            cancellation: components["schemas"]["EstablishmentCancellationDto"] | null;
+            /** @description The latest payment registered by hand that counts. null when it has none (a restaurant covered by a provider, a free period or a plan OrderNow assigned has none until it pays by hand) */
+            lastPayment: components["schemas"]["SubscriberLastPaymentDto"] | null;
+            /**
+             * @description true when its owner sent a transfer receipt that OrderNow has not looked at yet (a PENDING payment claim): the money may be on its way
+             * @example false
+             */
+            pendingClaim: boolean;
+        };
         RegisterManualPaymentDto: {
             /**
              * @description The restaurant the payment is for
@@ -21116,11 +21436,6 @@ export interface components {
              */
             reason: string;
         };
-        /**
-         * @description How the next payment is made. AUTOMATIC: a provider charges the subscription by itself. MANUAL: OrderNow registers the payment by hand (bank transfer or cash, or a receipt the owner sent that OrderNow confirms), after a paid period (a manual payment, or the month of a plan OrderNow assigned), a free period, or a cancelled subscription that payments by hand carry on. NONE: nothing will be due: a cancelled subscription that just ends, a restaurant whose cancellation is pending (`cancellation`), a free period with no end (a courtesy), or LOCKED
-         * @enum {string}
-         */
-        PaymentMode: "AUTOMATIC" | "MANUAL" | "NONE";
         OwnerNextPaymentQuoteDto: {
             /**
              * @description The plan the payment is for: the plan of the coverage that reaches `nextPaymentAt`. It may differ from the `planType` of the entitlement when a change of plan is already registered (a Basic payment that follows the Pro one running now)
@@ -21157,11 +21472,6 @@ export interface components {
              */
             endsAt: string;
         };
-        /**
-         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out)
-         * @enum {string}
-         */
-        LockedReason: "CANCELLED" | "UNPAID" | "NO_PLAN";
         OwnerRenewalQuoteDto: {
             /**
              * @description The plan the restaurant had last (the one of its last coverage, a cancelled one included)
@@ -22087,6 +22397,17 @@ export interface components {
              * @example 2026-11-06T01:30:00.000Z
              */
             deliveryPausedUntil: string | null;
+            /**
+             * @description Whether the establishment takes the diners' take-away orders from the public online menu (the owner's switch; any plan). The staff can still load a take-away order at the counter whatever this says
+             * @example false
+             */
+            takeawayOrdersEnabled: boolean;
+            /**
+             * Format: date-time
+             * @description Until when take-away orders are paused (ISO 8601); `null` when they are not paused now
+             * @example 2026-11-06T01:30:00.000Z
+             */
+            takeawayPausedUntil: string | null;
             /** @example La Parrilla */
             brandName: string | null;
             /**
@@ -28403,6 +28724,119 @@ export interface operations {
             };
         };
     };
+    EstablishmentSettingsController_pauseTakeaway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PauseTakeawayDto"];
+            };
+        };
+        responses: {
+            /** @description The pause */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeawayPauseDto"];
+                };
+            };
+            /** @description `minutes` is not a whole number from 5 to 720, `until` is not END_OF_DAY or INDEFINITE, both or neither were sent, or `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller has no access to this establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No settings exist for this establishment (`Settings not found for establishment ID: …`). They are created in the background right after the establishment, so a call made immediately after `POST /establishments` can get it. Callers who bypass the access check (super admins) also get it for an establishment that doesn't exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    EstablishmentSettingsController_resumeTakeaway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No pause (`pausedUntil: null`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeawayPauseDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller has no access to this establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No settings exist for this establishment (`Settings not found for establishment ID: …`). They are created in the background right after the establishment, so a call made immediately after `POST /establishments` can get it. Callers who bypass the access check (super admins) also get it for an establishment that doesn't exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     TablesController_create: {
         parameters: {
             query?: never;
@@ -30833,6 +31267,73 @@ export interface operations {
                 };
             };
             /** @description Category not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    CategoriesController_reorderCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderCategoriesDto"];
+            };
+        };
+        responses: {
+            /** @description Categories reordered successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["CategoryResponseDto"][];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer; validation failed (`details` lists each rejected field: an empty list, more than 500 ids, a repeated or non-positive id); or the categories are not siblings (`INVALID_REQUEST_BODY`, message starts with `CATEGORY_ORDER_MIXED_PARENTS`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission, or has no access to the establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found; or an id is not a category of the establishment (`Category not found with ID: …`, the same for a category of another establishment). Nothing is written */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -36381,7 +36882,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed (a missing or malformed `qrToken` included); the establishment is PRE_PAID and `paymentMethod` is missing; or the cart breaks a catalog rule (`INVALID_REQUEST_BODY`; the message starts with the reason: `ITEM_NOT_IN_ACTIVE_MENU`, `ITEM_UNAVAILABLE`, `OPTION_*` or `SPLIT_*`) */
+            /** @description Validation failed (a missing or malformed `qrToken` on a table order included; a take-away order with no valid `customerPhone`; `customerPhone` on an order that is not a take-away one, or `delivery` on one that is not a delivery); the establishment is PRE_PAID and `paymentMethod` is missing; or the cart breaks a catalog rule (`INVALID_REQUEST_BODY`; the message starts with the reason: `ITEM_NOT_IN_ACTIVE_MENU`, `ITEM_UNAVAILABLE`, `OPTION_*` or `SPLIT_*`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36408,7 +36909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description An item, or a component of a combo, has not enough stock (code `INSUFFICIENT_STOCK`, message `Stock insuficiente para "{name}"`). Nothing is saved and no stock is taken, not even for the lines before it. Two orders racing for the last unit: exactly one wins, the other gets this error */
+            /** @description An item, or a component of a combo, has not enough stock (code `INSUFFICIENT_STOCK`, message `Stock insuficiente para "{name}"`). Nothing is saved and no stock is taken, not even for the lines before it. Two orders racing for the last unit: exactly one wins, the other gets this error. Also: a take-away order and the establishment does not take them (`TAKEAWAY_NOT_AVAILABLE`, switched off or paused), a delivery one and it does not take them (`DELIVERY_NOT_AVAILABLE`), or a take-away order from a phone that already has 2 take-away orders waiting for approval (`TOO_MANY_WAITING_ORDERS`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36446,7 +36947,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed; or the cart breaks a catalog rule (`INVALID_REQUEST_BODY`; the message starts with the reason: `ITEM_NOT_IN_ACTIVE_MENU`, `ITEM_UNAVAILABLE`, `OPTION_*` or `SPLIT_*`) */
+            /** @description Validation failed (a take-away order with no table that carries `delivery` included); or the cart breaks a catalog rule (`INVALID_REQUEST_BODY`; the message starts with the reason: `ITEM_NOT_IN_ACTIVE_MENU`, `ITEM_UNAVAILABLE`, `OPTION_*` or `SPLIT_*`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36464,7 +36965,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first; for a delivery order, the caller has no access to its `establishmentId` */
+            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first; for an order with no table (delivery or take-away), the caller has no access to its `establishmentId` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37788,8 +38289,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Masked error: the order is not PENDING_APPROVAL (for example already approved, or rejected in the meantime) */
-            500: {
+            /** @description `ORDER_NOT_AWAITING_APPROVAL`: the order is no longer `PENDING_APPROVAL`: it expired (nobody answered it in time), it was rejected, or it was approved a moment ago (a cashier on a screen that has not refreshed). Nothing was written. The message is written for the cashier and `context` is `{orderId, state, cancelCause}` (`cancelCause` is `EXPIRED` or `REJECTED` for a canceled order, else null): refresh the order */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37865,8 +38366,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Masked error: the order is neither PENDING_APPROVAL nor PENDING (for example already rejected, or approved in the meantime) */
-            500: {
+            /** @description `ORDER_NOT_AWAITING_APPROVAL`: the order is neither `PENDING_APPROVAL` nor `PENDING` any more: it expired (nobody answered it in time), it was already rejected, or it was approved a moment ago. Nothing was written and no stock moved. The message is written for the cashier and `context` is `{orderId, state, cancelCause}` (`cancelCause` is `EXPIRED` or `REJECTED` for a canceled order, else null): refresh the order */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -46239,6 +46740,48 @@ export interface operations {
             };
             /** @description The restaurant does not exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SubscribersAdminController_findAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscribers retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SubscriberDto"][];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,6 +9,7 @@ import type {
   PageResult,
   PaymentClaim,
   RegisterManualPaymentBody,
+  Subscriber,
   SubscriptionGrant,
 } from "../types/billing";
 import { isWordedBillingError, isWordedPaymentClaimError } from "../utils/billingErrors";
@@ -214,4 +215,29 @@ export const getEstablishmentBillingService = async (establishmentId: number): P
     { skipErrorToast: true }
   );
   return toBilling(response.data.data);
+};
+
+// ---- Subscribers ----
+
+/** The backend reads every restaurant (a few queries each), so it gets longer than the 10 seconds of the other calls. */
+export const SUBSCRIBERS_TIMEOUT_MS = 30_000;
+
+const toSubscriber = (raw: Subscriber): Subscriber => ({
+  ...raw,
+  establishmentId: Number(raw.establishmentId),
+  amountDue: numberOrNull(raw.amountDue),
+  lastPayment: raw.lastPayment ? { ...raw.lastPayment, amount: Number(raw.lastPayment.amount) } : null,
+  pendingClaim: raw.pendingClaim === true,
+});
+
+/**
+ * Every restaurant of the platform with where it stands with its subscription, by id. NOT paged: the state is
+ * derived from the dates, so the panel filters, sorts and pages the whole list.
+ */
+export const getSubscribersService = async (): Promise<Subscriber[]> => {
+  const response = await api.get<{ data: ApiData<"/api/v1/subscriptions/admin/subscribers", "get"> }>(`${ADMIN}/subscribers`, {
+    timeout: SUBSCRIBERS_TIMEOUT_MS,
+  });
+  const rows = response.data.data;
+  return Array.isArray(rows) ? rows.map(toSubscriber) : [];
 };

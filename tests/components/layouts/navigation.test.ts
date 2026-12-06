@@ -34,6 +34,7 @@ describe("NAV_SECTIONS", () => {
       "/dashboard/chat",
       "/dashboard/roles",
       "/dashboard/permissions",
+      "/dashboard/subscribers",
       "/dashboard/plans",
       "/dashboard/payment-methods",
       "/dashboard/payments",
@@ -44,9 +45,10 @@ describe("NAV_SECTIONS", () => {
     ]);
   });
 
-  it("Pagos, Comprobantes y Bonificaciones cuelgan de Facturación, junto a Planes y Métodos de pago", () => {
+  it("Suscripciones, Pagos, Comprobantes y Bonificaciones cuelgan de Facturación, junto a Planes y Métodos de pago", () => {
     const billing = NAV_SECTIONS.find((section) => section.label === "Facturación");
     expect(billing?.items.map((item) => item.href)).toEqual([
+      "/dashboard/subscribers",
       "/dashboard/plans",
       "/dashboard/payment-methods",
       "/dashboard/payments",
@@ -84,6 +86,7 @@ describe("NAV_SECTIONS", () => {
       "Chat con restaurantes",
       "Roles",
       "Permisos",
+      "Suscripciones",
       "Planes",
       "Métodos de pago",
       "Pagos",
