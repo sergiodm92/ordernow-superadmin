@@ -4,6 +4,7 @@ import type {
   PageResult,
   PaymentClaim,
   PaymentReceipt,
+  Subscriber,
   SubscriptionGrant,
 } from "@/modules/billing/types/billing";
 
@@ -169,3 +170,37 @@ export const makePaymentClaim = (overrides: Partial<PaymentClaim> = {}): Payment
   paymentId: null,
   ...overrides,
 });
+
+/** A restaurant paid by hand on Pro, up to date: the row GET /subscriptions/admin/subscribers gives for La Parrilla. */
+export const makeSubscriber = (overrides: Partial<Subscriber> = {}): Subscriber => ({
+  establishmentId: 12,
+  establishmentName: "La Parrilla",
+  ownerUserId: "3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b",
+  ownerEmail: "juan@laparrilla.com",
+  ownerName: "Juan Pérez",
+  state: "ACTIVE",
+  source: "MANUAL_PAYMENT",
+  planType: "PRO",
+  lockedReason: null,
+  coveredUntil: "2027-01-05T00:00:00.000Z",
+  paymentMode: "MANUAL",
+  nextPaymentAt: "2027-01-05T00:00:00.000Z",
+  amountDue: 135000,
+  cancellation: null,
+  lastPayment: { paidAt: "2026-12-04T15:00:00.000Z", amount: 135000, currency: "ARS", periodEnd: "2027-01-05T00:00:00.000Z" },
+  pendingClaim: false,
+  ...overrides,
+});
+
+/** A restaurant LOCKED because its payment ran out (and its grace with it). */
+export const makeUnpaidSubscriber = (overrides: Partial<Subscriber> = {}): Subscriber =>
+  makeSubscriber({
+    state: "LOCKED",
+    source: null,
+    planType: null,
+    lockedReason: "UNPAID",
+    coveredUntil: null,
+    paymentMode: "NONE",
+    nextPaymentAt: null,
+    ...overrides,
+  });

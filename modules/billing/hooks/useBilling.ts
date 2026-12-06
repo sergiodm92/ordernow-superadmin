@@ -10,6 +10,7 @@ import {
   getPaymentsPageService,
   getPendingPaymentClaimsCountService,
   getReceiptService,
+  getSubscribersService,
   registerPaymentService,
   rejectPaymentClaimService,
   revokeGrantService,
@@ -36,6 +37,17 @@ export const useGrantsPage = (query: GrantsQuery) =>
     queryKey: [BILLING_QUERY_KEY, "grants", query],
     queryFn: () => getGrantsPageService(query),
     placeholderData: keepPreviousData,
+  });
+
+/**
+ * Every restaurant with where it stands with its subscription (not paged: the screen filters and pages it). It is
+ * read again each time the screen opens, so what a payment registered elsewhere changed is never shown stale.
+ */
+export const useSubscribers = () =>
+  useQuery({
+    queryKey: [BILLING_QUERY_KEY, "subscribers"],
+    queryFn: getSubscribersService,
+    refetchOnMount: "always",
   });
 
 /** Where one restaurant stands: entitlement, grants, latest payments and quote. Only fetches while `enabled`. */

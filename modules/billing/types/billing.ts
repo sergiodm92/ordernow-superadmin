@@ -49,3 +49,11 @@ export interface PageResult<T> {
   /** 0-based index of this page. */
   number: number;
 }
+
+/**
+ * One row of GET /subscriptions/admin/subscribers: a restaurant and where it stands with its subscription, worked
+ * out by the backend at the moment of the request (the same answer the restaurant's own billing screen reads).
+ */
+export type Subscriber = Schemas["SubscriberDto"];
+export type SubscriberLastPayment = Schemas["SubscriberLastPaymentDto"];
+export type LockedReason = Schemas["LockedReason"];
