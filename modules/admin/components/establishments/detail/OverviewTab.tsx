@@ -223,7 +223,7 @@ function PlanBlock({ plan }: { plan: PlatformDetailPlan }) {
       {differs && (
         <InlineNotice tone="warning" role="note">
           {plan.effectivePlanType === "FREE"
-            ? "Nada cubre a este establecimiento (está bloqueado): rigen los límites del plan Free."
+            ? "Nada cubre a este establecimiento: está bloqueado o, si el servidor tiene activado el plan Free, funciona con ese plan. En los dos casos rigen los límites del plan Free. Revisa su pestaña Suscripción antes de registrar un pago para desbloquearlo."
             : `Este establecimiento tiene el plan ${planTypeLabel(plan.effectivePlanType)}, distinto del plan del dueño: rigen los límites de ese plan.`}
         </InlineNotice>
       )}

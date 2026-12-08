@@ -8,7 +8,10 @@ import {
   nextDateOf,
   relativeDaysLabel,
   sortSubscribers,
+  standingHelp,
+  standingLabel,
   standingOf,
+  standingTone,
   SUBSCRIBER_STANDINGS,
 } from "@/modules/billing/utils/subscribers";
 import { makeSubscriber, makeUnpaidSubscriber } from "../../helpers/billing";
@@ -27,6 +30,18 @@ describe("standingOf", () => {
     [{ state: "LOCKED", lockedReason: null }, "NO_PLAN"],
   ] as const)("%j es %s", (input, expected) => {
     expect(standingOf(input)).toBe(expected);
+  });
+
+  it("an ACTIVE restaurant on the FREE plan is its own standing, not 'PAID': it pays nothing", () => {
+    expect(standingOf({ state: "ACTIVE", lockedReason: null, source: "FREE_PLAN" })).toBe("FREE_PLAN");
+    expect(standingOf({ state: "ACTIVE", lockedReason: null, source: "MANUAL_PAYMENT" })).toBe("PAID");
+    expect(standingOf({ state: "ACTIVE", lockedReason: null, source: "GRANT" })).toBe("PAID");
+  });
+
+  it("the Free plan standing reads 'Plan Free', neutral, and says it is not locked", () => {
+    expect(standingLabel("FREE_PLAN")).toBe("Plan Free");
+    expect(standingTone("FREE_PLAN")).toBe("neutral");
+    expect(standingHelp("FREE_PLAN")).toMatch(/tampoco está bloqueado/);
   });
 
   it("un estado que el panel no conoce no se da por «al día»", () => {
@@ -58,6 +73,17 @@ describe("filterSubscribers", () => {
     expect(ids(filterSubscribers(all, { ...EMPTY_SUBSCRIBERS_FILTERS, pendingClaim: true }))).toEqual([2]);
   });
 
+  it("finds the restaurants on the LIGHT plan and on the FREE plan, and the Free ones are not among the paid ones", () => {
+    const light = makeSubscriber({ establishmentId: 4, establishmentName: "Café Light", planType: "LIGHT" });
+    const free = makeSubscriber({ establishmentId: 5, establishmentName: "Café Free", planType: "FREE", source: "FREE_PLAN", coveredUntil: null });
+    const rows = [...all, light, free];
+
+    expect(ids(filterSubscribers(rows, { ...EMPTY_SUBSCRIBERS_FILTERS, plan: "LIGHT" }))).toEqual([4]);
+    expect(ids(filterSubscribers(rows, { ...EMPTY_SUBSCRIBERS_FILTERS, plan: "FREE" }))).toEqual([5]);
+    expect(ids(filterSubscribers(rows, { ...EMPTY_SUBSCRIBERS_FILTERS, standing: "FREE_PLAN" }))).toEqual([5]);
+    expect(ids(filterSubscribers(rows, { ...EMPTY_SUBSCRIBERS_FILTERS, standing: "PAID" }))).toEqual([1, 4]);
+  });
+
   it("los filtros se combinan con Y", () => {
     expect(ids(filterSubscribers(all, { q: "la", standing: "PAID", plan: "PRO", pendingClaim: false }))).toEqual([1]);
     expect(filterSubscribers(all, { q: "la", standing: "GRACE", plan: "", pendingClaim: false })).toEqual([]);
@@ -83,12 +109,21 @@ describe("countByStanding", () => {
 
     const counts = countByStanding(rows);
 
-    expect(counts).toMatchObject({ PAID: 2, GRACE: 1, UNPAID: 1, CANCELLED: 1, LEAVING: 1, BONIFIED: 0, NO_PLAN: 0, UNKNOWN: 0 });
+    expect(counts).toMatchObject({ PAID: 2, GRACE: 1, UNPAID: 1, CANCELLED: 1, LEAVING: 1, BONIFIED: 0, FREE_PLAN: 0, NO_PLAN: 0, UNKNOWN: 0 });
     expect(Object.values(counts).reduce((sum, n) => sum + n, 0)).toBe(rows.length);
   });
 
+  it("counts the restaurants on the Free plan apart: 'Al día' only counts the ones that pay", () => {
+    const free = makeSubscriber({ planType: "FREE", source: "FREE_PLAN", coveredUntil: null });
+
+    const counts = countByStanding([makeSubscriber(), free, free]);
+
+    expect(counts).toMatchObject({ PAID: 1, FREE_PLAN: 2 });
+  });
+
   it("el resumen ofrece todos los lugares menos «sin clasificar»", () => {
-    expect(SUBSCRIBER_STANDINGS).toHaveLength(7);
+    expect(SUBSCRIBER_STANDINGS).toHaveLength(8);
+    expect(SUBSCRIBER_STANDINGS).toContain("FREE_PLAN");
     expect(SUBSCRIBER_STANDINGS).not.toContain("UNKNOWN");
   });
 });
@@ -138,6 +173,17 @@ describe("daysUntil y relativeDaysLabel", () => {
 });
 
 describe("sortSubscribers", () => {
+  it("a restaurant on the Free plan needs no action: it goes last, after the paid and the bonified ones", () => {
+    const rows = [
+      makeSubscriber({ establishmentId: 1, establishmentName: "Free", planType: "FREE", source: "FREE_PLAN", coveredUntil: null, nextPaymentAt: null }),
+      makeSubscriber({ establishmentId: 2, establishmentName: "Paga" }),
+      makeSubscriber({ establishmentId: 3, establishmentName: "Bonificado", state: "BONIFIED", nextPaymentAt: null }),
+      makeUnpaidSubscriber({ establishmentId: 4, establishmentName: "Impago" }),
+    ];
+
+    expect(sortSubscribers(rows).map((row) => row.establishmentName)).toEqual(["Impago", "Paga", "Bonificado", "Free"]);
+  });
+
   it("primero a quien OrderNow tiene que atender: bloqueados, vencidos, bajas, y al final los que están al día", () => {
     const rows = [
       makeSubscriber({ establishmentId: 1, establishmentName: "Paga" }),

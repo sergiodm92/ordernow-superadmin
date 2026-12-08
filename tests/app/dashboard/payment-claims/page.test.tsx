@@ -99,6 +99,46 @@ describe("PaymentClaimsPage: la bandeja", () => {
     expect(within(await rowOf("La Pizzería")).getAllByText("—").length).toBeGreaterThan(0);
   });
 
+  describe("la columna «Plan pedido»", () => {
+    // The cell of a row under a column header (the headers and the cells of a row are in the same order).
+    const cellUnder = (row: HTMLElement, header: string) => {
+      const index = screen.getAllByRole("columnheader").findIndex((cell) => cell.textContent === header);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return within(row).getAllByRole("cell")[index];
+    };
+
+    it("shows the plan and the months the restaurant asked for", async () => {
+      billing.getPaymentClaimsPageService.mockResolvedValue(
+        makePage([makePaymentClaim({ id: "claim-light", establishmentName: "El Fogón", requestedPlanType: "LIGHT", requestedMonths: 12 })])
+      );
+      renderPage();
+
+      const cell = cellUnder(await rowOf("El Fogón"), "Plan pedido");
+      expect(within(cell).getByText("Light")).toBeInTheDocument();
+      expect(within(cell).getByText("12 meses")).toBeInTheDocument();
+    });
+
+    it("writes one month in the singular", async () => {
+      billing.getPaymentClaimsPageService.mockResolvedValue(
+        makePage([makePaymentClaim({ id: "claim-pro", establishmentName: "El Fogón", requestedPlanType: "PRO", requestedMonths: 1 })])
+      );
+      renderPage();
+
+      const cell = cellUnder(await rowOf("El Fogón"), "Plan pedido");
+      expect(within(cell).getByText("Pro")).toBeInTheDocument();
+      expect(within(cell).getByText("1 mes")).toBeInTheDocument();
+    });
+
+    it("shows a neutral dash for an old receipt that asked for nothing", async () => {
+      billing.getPaymentClaimsPageService.mockResolvedValue(makePage([older]));
+      renderPage();
+
+      const cell = cellUnder(await rowOf("La Pizzería"), "Plan pedido");
+      expect(cell).toHaveTextContent("—");
+      expect(within(cell).queryByText(/mes/)).not.toBeInTheDocument();
+    });
+  });
+
   it("un pendiente ofrece ver, confirmar y rechazar; uno revisado solo ver, y muestra quién y el motivo", async () => {
     billing.getPaymentClaimsPageService.mockResolvedValue(
       makePage([

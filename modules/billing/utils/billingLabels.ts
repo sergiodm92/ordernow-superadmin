@@ -5,6 +5,7 @@ import type {
   EntitlementSource,
   EntitlementState,
   ManualPaymentMethod,
+  PaymentClaim,
   PaymentClaimStatus,
   PaymentDiscountSource,
   SubscriptionGrantState,
@@ -15,8 +16,8 @@ import type {
 
 export { planTypeLabel };
 
-/** The plans a restaurant can pay for (FREE is not sold: a restaurant with no paid plan is locked). */
-export const BILLABLE_PLAN_TYPES: readonly BillablePlanType[] = ["BASIC", "PRO", "ENTERPRISE"];
+/** The plans a restaurant can pay for, lowest tier first (FREE is not sold: it is a fallback, never charged). */
+export const BILLABLE_PLAN_TYPES: readonly BillablePlanType[] = ["LIGHT", "BASIC", "PRO", "ENTERPRISE"];
 
 // ---- Payments ----
 
@@ -134,6 +135,22 @@ export const PAYMENT_CLAIMS_STATUS_FILTERS: readonly { value: PaymentClaimStatus
   { value: "ALL", label: "Todos" },
 ];
 
+/** "1 mes" or "12 meses": the months a restaurant says its receipt pays for. */
+export const requestedMonthsLabel = (months: number): string => (months === 1 ? "1 mes" : `${months} meses`);
+
+/**
+ * What the restaurant says its receipt pays for, in one phrase ("Light · 12 meses"), or null when it did not say (a
+ * receipt sent before the owner picked a plan, or without picking one). It is only what they asked for: confirming
+ * the receipt does not read it, the admin still chooses the plan and the months.
+ */
+export const claimRequestLabel = (claim: Pick<PaymentClaim, "requestedPlanType" | "requestedMonths">): string | null => {
+  const parts = [
+    claim.requestedPlanType ? planTypeLabel(claim.requestedPlanType) : null,
+    claim.requestedMonths ? requestedMonthsLabel(claim.requestedMonths) : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length > 0 ? parts.join(" · ") : null;
+};
+
 // ---- Entitlement of a restaurant ----
 
 const ENTITLEMENT_STATE_LABELS: Record<EntitlementState, string> = {
@@ -158,7 +175,7 @@ export const entitlementStateTone = (state: string): StatusPillTone => ENTITLEME
 
 const ENTITLEMENT_STATE_HELP: Record<EntitlementState, string> = {
   ACTIVE:
-    "Tiene un plan pago en vigencia: una suscripción al día, el mes de un plan que asignó OrderNow o un pago registrado a mano cuyo período está corriendo.",
+    "Tiene un plan pago en vigencia: una suscripción al día, el mes de un plan que asignó OrderNow o un pago registrado a mano cuyo período está corriendo. Donde el plan Free está activado, también lo está un restaurante que nada cubrió y queda en ese plan.",
   GRACE:
     "El pago está atrasado pero se tolera unos días: sigue con su plan. Si lo cubría un pago registrado a mano o el mes de un plan asignado por OrderNow, son 5 días desde que terminó; después queda bloqueado.",
   ENDING: "Canceló su suscripción pero ya pagó hasta el fin del período: sigue con su plan hasta esa fecha.",
@@ -172,6 +189,7 @@ const ENTITLEMENT_SOURCE_LABELS: Record<EntitlementSource, string> = {
   SUBSCRIPTION: "Suscripción del dueño (la cobra Stripe o Mercado Pago, o es un plan asignado por OrderNow)",
   MANUAL_PAYMENT: "Pago registrado a mano",
   GRANT: "Bonificación de meses gratis",
+  FREE_PLAN: "Plan Free (sin suscripción, pago ni bonificación)",
 };
 
 export const entitlementSourceLabel = (source: string): string => ENTITLEMENT_SOURCE_LABELS[source as EntitlementSource] ?? source;

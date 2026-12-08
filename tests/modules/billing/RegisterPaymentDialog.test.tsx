@@ -31,7 +31,7 @@ vi.mock("sonner", () => ({ toast }));
 
 import { RegisterPaymentDialog } from "@/modules/billing/components/RegisterPaymentDialog";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
-import { makeBilling, makeLockedBilling, makePage, makePayment, makePaymentClaim, makeReceipt } from "../../helpers/billing";
+import { makeBilling, makeFreePlanBilling, makeLockedBilling, makePage, makePayment, makePaymentClaim, makeReceipt } from "../../helpers/billing";
 import { makeOverview, makeOverviewOwner } from "../../helpers/establishments";
 
 const onOpenChange = vi.fn();
@@ -522,6 +522,26 @@ describe("RegisterPaymentDialog: restaurante bloqueado", () => {
     await ready();
 
     expect(planField().value).toBe("PRO");
+    expect(screen.queryByText(/Elige el plan a propósito/)).not.toBeInTheDocument();
+  });
+});
+
+describe("RegisterPaymentDialog: restaurante en el plan Free", () => {
+  it("does not suggest the cheapest plan: nothing is picked, the button stays off until the admin chooses, and it says why", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeFreePlanBilling());
+    const ui = renderDialog();
+    await ready();
+
+    expect(planField().value).toBe("");
+    expect(amountField().value).toBe("");
+    expect(screen.getByText(/Elige el plan a propósito: este local está en el plan Free/)).toBeInTheDocument();
+    expect(screen.queryByText(/este local está bloqueado/)).not.toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+
+    await ui.selectOptions(planField(), "PRO");
+
+    expect(amountField().value).toBe("50000");
+    expect(submit()).not.toBeDisabled();
     expect(screen.queryByText(/Elige el plan a propósito/)).not.toBeInTheDocument();
   });
 });

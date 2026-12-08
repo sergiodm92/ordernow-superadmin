@@ -3,20 +3,31 @@ import type { Subscriber } from "../types/billing";
 
 /**
  * Where a restaurant stands as far as paying goes: the state the backend derives from the dates, told apart by WHY a
- * locked restaurant is locked (it did not pay, it cancelled, it never had a plan).
+ * locked restaurant is locked (it did not pay, it cancelled, it never had a plan). FREE_PLAN is a restaurant that pays
+ * nothing and is not locked: where the FREE plan is on, one that nothing covers sits on it (state ACTIVE, source
+ * FREE_PLAN), and it is counted apart so "Al día" only counts restaurants that pay.
  */
-export type SubscriberStanding = "PAID" | "GRACE" | "UNPAID" | "LEAVING" | "CANCELLED" | "BONIFIED" | "NO_PLAN" | "UNKNOWN";
+export type SubscriberStanding = "PAID" | "GRACE" | "UNPAID" | "LEAVING" | "CANCELLED" | "BONIFIED" | "FREE_PLAN" | "NO_PLAN" | "UNKNOWN";
 
 /** The order of the summary and of the filter: first who is paid, then who has to pay, then who left. */
-export const SUBSCRIBER_STANDINGS: readonly SubscriberStanding[] = ["PAID", "GRACE", "UNPAID", "LEAVING", "CANCELLED", "BONIFIED", "NO_PLAN"];
+export const SUBSCRIBER_STANDINGS: readonly SubscriberStanding[] = [
+  "PAID",
+  "GRACE",
+  "UNPAID",
+  "LEAVING",
+  "CANCELLED",
+  "BONIFIED",
+  "FREE_PLAN",
+  "NO_PLAN",
+];
 
 /** The order of the table: whoever needs OrderNow to act comes first. */
-const URGENCY: readonly SubscriberStanding[] = ["UNPAID", "GRACE", "LEAVING", "CANCELLED", "NO_PLAN", "UNKNOWN", "PAID", "BONIFIED"];
+const URGENCY: readonly SubscriberStanding[] = ["UNPAID", "GRACE", "LEAVING", "CANCELLED", "NO_PLAN", "UNKNOWN", "PAID", "BONIFIED", "FREE_PLAN"];
 
-export const standingOf = (subscriber: Pick<Subscriber, "state" | "lockedReason">): SubscriberStanding => {
+export const standingOf = (subscriber: Pick<Subscriber, "state" | "lockedReason"> & Partial<Pick<Subscriber, "source">>): SubscriberStanding => {
   switch (subscriber.state) {
     case "ACTIVE":
-      return "PAID";
+      return subscriber.source === "FREE_PLAN" ? "FREE_PLAN" : "PAID";
     case "GRACE":
       return "GRACE";
     case "ENDING":
@@ -39,6 +50,7 @@ const STANDING_LABELS: Record<SubscriberStanding, string> = {
   LEAVING: "Baja programada",
   CANCELLED: "Dado de baja",
   BONIFIED: "Bonificado",
+  FREE_PLAN: "Plan Free",
   NO_PLAN: "Sin plan",
   UNKNOWN: "Sin clasificar",
 };
@@ -50,6 +62,7 @@ const STANDING_TONES: Record<SubscriberStanding, StatusPillTone> = {
   LEAVING: "warning",
   CANCELLED: "neutral",
   BONIFIED: "info",
+  FREE_PLAN: "neutral",
   NO_PLAN: "neutral",
   UNKNOWN: "neutral",
 };
@@ -61,6 +74,7 @@ const STANDING_HELP: Record<SubscriberStanding, string> = {
   LEAVING: "Pidió la baja: sigue con su plan hasta la fecha de fin y después se bloquea, salvo que vuelva a suscribirse.",
   CANCELLED: "Pidió la baja y esa baja ya terminó: está bloqueado y no hay nada pago después.",
   BONIFIED: "Tiene un período gratis otorgado por OrderNow.",
+  FREE_PLAN: "Nada lo cubre (ni suscripción, ni pago, ni bonificación) y el servidor tiene activado el plan Free: no paga nada, pero tampoco está bloqueado.",
   NO_PLAN: "Nunca tuvo un plan: nada lo cubrió, así que está bloqueado.",
   UNKNOWN: "El backend informó un estado que este panel todavía no conoce.",
 };
@@ -111,7 +125,17 @@ export const filterSubscribers = (subscribers: readonly Subscriber[], filters: S
 
 /** How many restaurants stand in each place. Everything is counted: the filters do not change what the summary says. */
 export const countByStanding = (subscribers: readonly Subscriber[]): Record<SubscriberStanding, number> => {
-  const counts: Record<SubscriberStanding, number> = { PAID: 0, GRACE: 0, UNPAID: 0, LEAVING: 0, CANCELLED: 0, BONIFIED: 0, NO_PLAN: 0, UNKNOWN: 0 };
+  const counts: Record<SubscriberStanding, number> = {
+    PAID: 0,
+    GRACE: 0,
+    UNPAID: 0,
+    LEAVING: 0,
+    CANCELLED: 0,
+    BONIFIED: 0,
+    FREE_PLAN: 0,
+    NO_PLAN: 0,
+    UNKNOWN: 0,
+  };
   for (const subscriber of subscribers) counts[standingOf(subscriber)] += 1;
   return counts;
 };

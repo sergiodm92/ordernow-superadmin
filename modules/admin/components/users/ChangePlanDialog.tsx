@@ -33,7 +33,7 @@ const formatLimit = (value: number) => (value === -1 ? "Ilimitado" : String(valu
  */
 const billingEffect = (selectedType: string, subscription?: SubscriptionSummary): string => {
   if (selectedType === "FREE") {
-    return "Free no cubre a ningún restaurante: los que no tengan un pago o meses gratis vigentes quedan bloqueados.";
+    return "Free no cubre a ningún restaurante: los que no tengan un pago o meses gratis vigentes quedan bloqueados o, si el servidor tiene activado el plan Free, pasan a ese plan.";
   }
   const assignedPaidPlan = !!subscription && !subscription.paymentProvider && subscription.plan.planType !== "FREE";
   if (assignedPaidPlan) {

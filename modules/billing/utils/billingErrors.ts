@@ -1,4 +1,5 @@
-import { getApiErrorCode, getApiErrorContext, getApiErrorStatus } from "@/modules/admin/utils/apiError";
+import { getApiErrorCode, getApiErrorContext, getApiErrorMessage, getApiErrorStatus } from "@/modules/admin/utils/apiError";
+import { planTypeLabel } from "@/modules/admin/utils/establishmentDetail";
 import { providerLabel } from "@/modules/admin/utils/subscriptionLabels";
 
 // The backend's own text for these refusals is English and written for developers. Each one has a stable
@@ -37,6 +38,19 @@ const claimNotPendingMessage = (context: Record<string, unknown> | undefined): s
   return "Este comprobante ya no está pendiente: otro administrador lo confirmó o lo rechazó. No se guardó nada.";
 };
 
+const INACTIVE_PLAN_PATTERN = /^The plan ([A-Z_]+) is inactive$/;
+
+/**
+ * The 400 of a plan that exists but is not active (a free-months grant of the seeded LIGHT plan, say). The backend gives
+ * it only the generic code "400", so it is told apart by its text.
+ */
+const inactivePlanMessage = (error: unknown): string | undefined => {
+  if (getApiErrorStatus(error) !== 400) return undefined;
+  const planType = INACTIVE_PLAN_PATTERN.exec(getApiErrorMessage(error, ""))?.[1];
+  if (!planType) return undefined;
+  return `El plan ${planTypeLabel(planType)} no está activo, así que no se puede usar. Actívalo en Planes (revisa antes sus límites y precios) o elige otro. No se guardó nada.`;
+};
+
 const CODE_MESSAGES: Record<string, string> = {
   SUBSCRIPTION_GRANT_ALREADY_REVOKED: "Esta bonificación ya estaba revocada. Se conserva el motivo de la primera revocación.",
   SUBSCRIPTION_GRANT_ENDED: "Esta bonificación ya terminó por sí sola: no queda nada que revocar.",
@@ -64,6 +78,8 @@ export const billingErrorMessage = (error: unknown, options: BillingErrorOptions
   if (code === "SUBSCRIPTION_GRANT_OVERLAP") return overlapMessage(context, options.establishmentNames);
   if (code === "PAYMENT_CLAIM_NOT_PENDING") return claimNotPendingMessage(context);
   if (code && code in CODE_MESSAGES) return CODE_MESSAGES[code];
+  const inactivePlan = inactivePlanMessage(error);
+  if (inactivePlan) return inactivePlan;
   // A body too large can be refused by the server before the app names it: the status is enough.
   if (getApiErrorStatus(error) === 413) return CODE_MESSAGES.FILE_TOO_LARGE;
   return undefined;

@@ -9,6 +9,7 @@ import type { PaymentClaim } from "../types/billing";
 import { dayNotAfterToday } from "../utils/billingDates";
 import { isPaymentClaimClosedError, paymentClaimErrorMessage } from "../utils/billingErrors";
 import { claimEstablishmentName } from "../utils/billingFormat";
+import { planTypeLabel } from "../utils/billingLabels";
 import { toConfirmPaymentClaimBody } from "../validations/registerPaymentValidation";
 import { PaymentClaimSummary } from "./PaymentClaimSummary";
 import { PaymentTermsFields, QuoteLoadStatus } from "./PaymentTermsFields";
@@ -28,6 +29,10 @@ interface ConfirmPaymentClaimDialogProps {
  * changed; the receipt becomes the payment's, so there is nothing to upload. Works whatever the restaurant's state: a
  * LOCKED one is unlocked, and a pending cancellation the payment covers past is taken back (the notice says so).
  *
+ * The plan and the months the restaurant asked for (when it did) are the starting values of the form; the admin can
+ * change them, and nothing is confirmed until the submit. A requested plan that is not active (the LIGHT plan starts
+ * inactive) cannot be picked: the dialog says so and suggests no plan, so the admin chooses on purpose.
+ *
  * A refusal of the registration (a provider bills the owner, the plan has no price) leaves the receipt PENDING: the
  * dialog stays open with what was typed. One that closes the receipt (someone reviewed it, the restaurant withdrew
  * it) stops offering the confirm.
@@ -36,8 +41,13 @@ export function ConfirmPaymentClaimDialog({ claim, open, onOpenChange }: Confirm
   const establishmentId = claim?.establishmentId ?? null;
   const billingQuery = useEstablishmentBilling(establishmentId, open);
   const billing = billingQuery.data;
-  // The money arrived at the latest when the restaurant sent the receipt: that day, not the day it is reviewed.
-  const terms = usePaymentForm(establishmentId, billing, { defaultPaidAt: dayNotAfterToday(claim?.submittedAt, new Date()) });
+  // The money arrived at the latest when the restaurant sent the receipt: that day, not the day it is reviewed. The plan
+  // and the months it asked for start in the form, but the admin decides: nothing is confirmed by what was asked.
+  const terms = usePaymentForm(establishmentId, billing, {
+    defaultPaidAt: dayNotAfterToday(claim?.submittedAt, new Date()),
+    requestedPlanType: claim?.requestedPlanType,
+    requestedMonths: claim?.requestedMonths,
+  });
   const confirm = useConfirmPaymentClaim();
 
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -110,6 +120,13 @@ export function ConfirmPaymentClaimDialog({ claim, open, onOpenChange }: Confirm
         />
       )}
       {establishmentId !== null && <QuoteLoadStatus query={billingQuery} />}
+
+      {terms.requestedPlanUnavailable && claim?.requestedPlanType && (
+        <InlineNotice tone="warning" role="status">
+          El restaurante pidió el plan {planTypeLabel(claim.requestedPlanType)}, pero ese plan no está activo y por eso no aparece en la lista.
+          Actívalo en Planes (revisa antes sus límites y precios) o confirma con otro plan.
+        </InlineNotice>
+      )}
 
       <PaymentTermsFields
         terms={terms}

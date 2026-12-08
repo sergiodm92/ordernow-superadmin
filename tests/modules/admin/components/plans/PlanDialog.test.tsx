@@ -675,6 +675,22 @@ describe("PlanDialog en modo alta", () => {
     });
   });
 
+  it("offers LIGHT between FREE and BASIC and creates a LIGHT plan", async () => {
+    const { onSubmit, user } = renderCreate();
+
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.click(await screen.findByRole("combobox"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+    await user.click(screen.getByRole("option", { name: "LIGHT" }));
+    await user.type(screen.getByLabelText("Nombre"), "Light");
+    await user.type(screen.getByLabelText("Descripción"), "Plan de entrada");
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({ planType: "LIGHT", displayName: "Light", active: true });
+  });
+
   it("crea un plan inactivo si se apaga el interruptor Activo", async () => {
     const { onSubmit, user } = renderCreate();
 

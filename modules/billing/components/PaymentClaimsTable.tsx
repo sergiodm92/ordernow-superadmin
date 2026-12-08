@@ -8,7 +8,7 @@ import { StatusPill } from "@/components/common/StatusPill";
 import { establishmentDetailPath } from "@/modules/admin/utils/establishmentDetail";
 import type { PaymentClaim } from "../types/billing";
 import { claimEstablishmentName, formatDateTime, formatDay, personLabel } from "../utils/billingFormat";
-import { paymentClaimStatusLabel, paymentClaimStatusTone } from "../utils/billingLabels";
+import { paymentClaimStatusLabel, paymentClaimStatusTone, planTypeLabel, requestedMonthsLabel } from "../utils/billingLabels";
 
 const EMPTY = <span className="text-zinc-500 dark:text-zinc-400">—</span>;
 const MUTED = "text-xs text-zinc-500 dark:text-zinc-400";
@@ -29,6 +29,17 @@ const Owner = ({ claim }: { claim: PaymentClaim }) => {
         </p>
       )}
       {sentBySomeoneElse && <p className={`${MUTED} [overflow-wrap:anywhere]`}>Lo mandó {sender}</p>}
+    </div>
+  );
+};
+
+/** The plan and the months the restaurant says the receipt pays for; a dash for a receipt sent without saying. */
+const Requested = ({ claim }: { claim: PaymentClaim }) => {
+  if (!claim.requestedPlanType && !claim.requestedMonths) return EMPTY;
+  return (
+    <div className="space-y-0.5">
+      {claim.requestedPlanType && <p className="font-medium text-zinc-900 dark:text-white">{planTypeLabel(claim.requestedPlanType)}</p>}
+      {claim.requestedMonths && <p className={MUTED}>{requestedMonthsLabel(claim.requestedMonths)}</p>}
     </div>
   );
 };
@@ -66,6 +77,7 @@ const COLUMNS: DataTableColumn<PaymentClaim>[] = [
   },
   { key: "owner", label: "Dueño", render: (claim) => <Owner claim={claim} /> },
   { key: "submittedAt", label: "Enviado el", className: "whitespace-nowrap", render: (claim) => formatDateTime(claim.submittedAt) },
+  { key: "requested", label: "Plan pedido", render: (claim) => <Requested claim={claim} /> },
   {
     key: "note",
     label: "Nota",

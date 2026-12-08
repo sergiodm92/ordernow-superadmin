@@ -27,9 +27,10 @@ beforeEach(() => {
 describe("usePlans", () => {
   // GET /plans no ordena y Postgres devuelve la fila recién actualizada al final: sin orden fijo,
   // el plan que se acaba de editar saltaba al fondo de la tabla.
-  it("entrega los planes en orden FREE, BASIC, PRO, ENTERPRISE, venga como venga del backend", async () => {
+  it("entrega los planes en orden FREE, LIGHT, BASIC, PRO, ENTERPRISE, venga como venga del backend", async () => {
     services.getPlansService.mockResolvedValue([
       makePlan({ id: 2, planType: "BASIC" }),
+      makePlan({ id: 5, planType: "LIGHT" }),
       makePlan({ id: 3, planType: "PRO" }),
       makePlan({ id: 4, planType: "ENTERPRISE" }),
       makePlan({ id: 1, planType: "FREE" }),
@@ -40,10 +41,25 @@ describe("usePlans", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.plans.map((plan) => plan.planType)).toEqual([
       "FREE",
+      "LIGHT",
       "BASIC",
       "PRO",
       "ENTERPRISE",
     ]);
+  });
+
+  it("with `enabled: false` it asks for nothing until it is enabled (a closed dialog does not fetch the plans)", async () => {
+    services.getPlansService.mockResolvedValue([makePlan({ id: 1, planType: "FREE" })]);
+
+    const { result, rerender } = renderHook(({ enabled }) => usePlans({ enabled }), { wrapper, initialProps: { enabled: false } });
+
+    expect(services.getPlansService).not.toHaveBeenCalled();
+    expect(result.current.plans).toEqual([]);
+
+    rerender({ enabled: true });
+
+    await waitFor(() => expect(result.current.plans).toHaveLength(1));
+    expect(services.getPlansService).toHaveBeenCalledTimes(1);
   });
 
   it("mientras carga, la lista está vacía", () => {

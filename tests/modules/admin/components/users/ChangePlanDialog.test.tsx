@@ -210,6 +210,8 @@ describe("ChangePlanDialog", () => {
       await ui.selectOptions(selector(), "FREE");
 
       expect(screen.getByText(/Free no cubre a ningún restaurante/)).toBeInTheDocument();
+      // Locked, or on the Free plan where the server has it on: it must not say they are always locked.
+      expect(screen.getByText(/quedan bloqueados o, si el servidor tiene activado el plan Free, pasan a ese plan\./)).toBeInTheDocument();
     });
   });
 });

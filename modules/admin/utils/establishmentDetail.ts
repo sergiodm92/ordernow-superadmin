@@ -132,7 +132,7 @@ export const usageMeter = (used: number, limit: number): UsageMeter => {
   };
 };
 
-const PLAN_TYPE_LABELS: Record<string, string> = { FREE: "Free", BASIC: "Basic", PRO: "Pro", ENTERPRISE: "Enterprise" };
+const PLAN_TYPE_LABELS: Record<string, string> = { FREE: "Free", LIGHT: "Light", BASIC: "Basic", PRO: "Pro", ENTERPRISE: "Enterprise" };
 
 /** The name of a plan tier when only its type is known (the effective plan comes without a display name). */
 export const planTypeLabel = (planType: string): string => PLAN_TYPE_LABELS[planType] ?? planType;

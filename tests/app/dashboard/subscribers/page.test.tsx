@@ -95,6 +95,71 @@ describe("Suscripciones (superadmin)", () => {
     expect(bodyRows()).toHaveLength(4);
   });
 
+  describe("restaurants on the Free plan", () => {
+    const onFree = makeSubscriber({
+      establishmentId: 5,
+      establishmentName: "Café Free",
+      ownerName: "Eva Soto",
+      ownerEmail: "eva@cafe.com",
+      source: "FREE_PLAN",
+      planType: "FREE",
+      coveredUntil: null,
+      paymentMode: "NONE",
+      nextPaymentAt: null,
+      amountDue: null,
+      lastPayment: null,
+    });
+
+    it("counts them in their own 'Plan Free' card, not under 'Al día', and the card filters the table", async () => {
+      billing.getSubscribersService.mockResolvedValue([paid, onFree]);
+      const user = renderPage();
+      await screen.findByText("Café Free");
+
+      expect(summary().getByRole("button", { name: /Al día\s*1/ })).toBeInTheDocument();
+      expect(summary().getByRole("button", { name: /Plan Free\s*1/ })).toBeInTheDocument();
+      const row = within(bodyRows().find((candidate) => within(candidate).queryByText("Café Free")) as HTMLElement);
+      expect(row.getByText("Plan Free")).toBeInTheDocument();
+      expect(row.queryByText("Al día")).not.toBeInTheDocument();
+      // The plan column says Free, not a raw enum.
+      expect(row.getByText("Free")).toBeInTheDocument();
+
+      await user.click(summary().getByRole("button", { name: /Plan Free/ }));
+
+      expect(bodyRows()).toHaveLength(1);
+      expect(screen.getByText("1 de 2 restaurantes")).toBeInTheDocument();
+    });
+
+    it("the plan filter offers Free (and Light) and finds them", async () => {
+      billing.getSubscribersService.mockResolvedValue([paid, onFree]);
+      const user = renderPage();
+      await screen.findByText("Café Free");
+
+      await user.click(screen.getByRole("combobox", { name: "Plan" }));
+      expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+        "Todos los planes",
+        "Free",
+        "Light",
+        "Basic",
+        "Pro",
+        "Enterprise",
+      ]);
+      await user.click(screen.getByRole("option", { name: "Free" }));
+
+      await waitFor(() => expect(bodyRows()).toHaveLength(1));
+      expect(screen.getByText("Café Free")).toBeInTheDocument();
+      expect(screen.getByText("1 de 2 restaurantes")).toBeInTheDocument();
+    });
+
+    it("the standing filter offers 'Plan Free' too", async () => {
+      billing.getSubscribersService.mockResolvedValue([paid, onFree]);
+      const user = renderPage();
+      await screen.findByText("Café Free");
+
+      await user.click(screen.getByRole("combobox", { name: "Estado del pago" }));
+      expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toContain("Plan Free");
+    });
+  });
+
   it("busca por restaurante, dueño o email", async () => {
     const user = renderPage();
     await screen.findByText("La Cantina");

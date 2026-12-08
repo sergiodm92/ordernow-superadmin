@@ -379,7 +379,7 @@ describe("EstablishmentDetailPage: Resumen", () => {
     expect(over).toHaveAttribute("aria-valuetext", "31 de 30 (100 %)");
   });
 
-  it("si nada cubre a este establecimiento (bloqueado) avisa que rigen los límites de Free", async () => {
+  it("si nada cubre a este establecimiento (bloqueado, o en el plan Free según el servidor) avisa que rigen los límites de Free y que se mire la suscripción antes de cobrar", async () => {
     await renderLoaded(
       makePlatformDetail({
         plan: makeDetailPlan({ planType: "PRO", status: "PAST_DUE", effectivePlanType: "FREE", paymentProvider: null }),
@@ -387,7 +387,13 @@ describe("EstablishmentDetailPage: Resumen", () => {
     );
     const plan = within(card("Dueño y plan"));
 
-    expect(plan.getByText("Nada cubre a este establecimiento (está bloqueado): rigen los límites del plan Free.")).toBeInTheDocument();
+    expect(
+      plan.getByText(
+        "Nada cubre a este establecimiento: está bloqueado o, si el servidor tiene activado el plan Free, funciona con ese plan. En los dos casos rigen los límites del plan Free. Revisa su pestaña Suscripción antes de registrar un pago para desbloquearlo."
+      )
+    ).toBeInTheDocument();
+    // It no longer claims the restaurant is locked outright.
+    expect(plan.queryByText(/Nada cubre a este establecimiento \(está bloqueado\)/)).not.toBeInTheDocument();
     expect(plan.getByText("Pago vencido")).toBeInTheDocument();
     expect(plan.getByText("Sin cobro")).toBeInTheDocument();
   });

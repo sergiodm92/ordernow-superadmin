@@ -15,7 +15,7 @@ const PLANS_QUERY_KEY = ["plans"] as const;
 // One toast per outcome: a success is toasted here; a failed create or update is toasted by the
 // axios interceptor with the backend's message, so there is no generic error toast here. The delete
 // skips the interceptor's toast (see deletePlanService) and words its own failure.
-export const usePlans = () => {
+export const usePlans = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const queryClient = useQueryClient();
 
   const {
@@ -27,6 +27,7 @@ export const usePlans = () => {
     queryKey: PLANS_QUERY_KEY,
     queryFn: getPlansService,
     select: sortPlans,
+    enabled,
   });
 
   const createPlan = useMutation({

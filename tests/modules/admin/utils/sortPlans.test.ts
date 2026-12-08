@@ -5,15 +5,26 @@ import { makePlan } from "../../../helpers/plans";
 const types = (plans: { planType: string }[]) => plans.map((plan) => plan.planType);
 
 describe("sortPlans", () => {
-  it("ordena por nivel: FREE, BASIC, PRO, ENTERPRISE", () => {
+  it("ordena por nivel: FREE, LIGHT, BASIC, PRO, ENTERPRISE", () => {
     const sorted = sortPlans([
       makePlan({ id: 4, planType: "ENTERPRISE" }),
       makePlan({ id: 2, planType: "BASIC" }),
       makePlan({ id: 3, planType: "PRO" }),
       makePlan({ id: 1, planType: "FREE" }),
+      makePlan({ id: 5, planType: "LIGHT" }),
     ]);
 
-    expect(types(sorted)).toEqual(["FREE", "BASIC", "PRO", "ENTERPRISE"]);
+    expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  });
+
+  it("LIGHT goes between FREE and BASIC whatever its id is (a freshly seeded plan has the highest one)", () => {
+    const sorted = sortPlans([
+      makePlan({ id: 9, planType: "LIGHT" }),
+      makePlan({ id: 2, planType: "BASIC" }),
+      makePlan({ id: 1, planType: "FREE" }),
+    ]);
+
+    expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC"]);
   });
 
   it("no depende del id: un plan recreado (id más alto) sigue en su lugar", () => {

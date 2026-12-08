@@ -24,7 +24,7 @@ import { ConfirmPaymentClaimDialog } from "@/modules/billing/components/ConfirmP
 import { RejectPaymentClaimDialog } from "@/modules/billing/components/RejectPaymentClaimDialog";
 import { dayNotAfterToday } from "@/modules/billing/utils/billingDates";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
-import { makeBilling, makeLockedBilling, makePayment, makePaymentClaim } from "../../helpers/billing";
+import { makeBilling, makeFreePlanBilling, makeLockedBilling, makePayment, makePaymentClaim } from "../../helpers/billing";
 
 const onOpenChange = vi.fn();
 
@@ -199,6 +199,32 @@ describe("ConfirmPaymentClaimDialog", () => {
     expect(billing.confirmPaymentClaimService.mock.calls[0][1]).toMatchObject({ planType: "PRO", amount: 50000 });
   });
 
+  it("a restaurant on the FREE plan and a claim with no requested plan: suggests nothing and waits for a deliberate choice", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeFreePlanBilling());
+    const ui = open();
+    await ready();
+
+    expect(planField().value).toBe("");
+    expect(screen.getByText(/Elige el plan a propósito: este local está en el plan Free/)).toBeInTheDocument();
+    expect(submitConfirm()).toBeDisabled();
+
+    await ui.selectOptions(planField(), "BASIC");
+    expect(submitConfirm()).not.toBeDisabled();
+    await ui.click(submitConfirm());
+
+    await waitFor(() => expect(billing.confirmPaymentClaimService).toHaveBeenCalledTimes(1));
+    expect(billing.confirmPaymentClaimService.mock.calls[0][1]).toMatchObject({ planType: "BASIC", amount: 20000 });
+  });
+
+  it("a restaurant on the FREE plan still gets the plan the claim asked for, when it is active", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(makeFreePlanBilling());
+    open({ claim: makePaymentClaim({ requestedPlanType: "LIGHT", requestedMonths: 1 }) });
+    await ready();
+
+    await waitFor(() => expect(planField().value).toBe("LIGHT"));
+    expect(submitConfirm()).not.toBeDisabled();
+  });
+
   it("no bloqueado: sugiere el plan que tiene, sin «Último plan del local»", async () => {
     billing.getEstablishmentBillingService.mockResolvedValue(
       makeBilling({ entitlement: { ...makeBilling().entitlement, state: "GRACE", planType: "BASIC" } })
@@ -210,6 +236,125 @@ describe("ConfirmPaymentClaimDialog", () => {
     expect(amountField().value).toBe("20000");
     expect(screen.queryByText("Último plan del local")).not.toBeInTheDocument();
     expect(submitConfirm()).not.toBeDisabled();
+  });
+
+  describe("what the restaurant asked for (requestedPlanType and requestedMonths)", () => {
+    const lightYearly = makePaymentClaim({ requestedPlanType: "LIGHT", requestedMonths: 12 });
+    const monthsField = () => screen.getByLabelText("Meses que paga") as HTMLInputElement;
+    const requestedRow = () => screen.getByText("Plan que pidió", { selector: "dt" }).nextElementSibling as HTMLElement;
+
+    // The quote lists the ACTIVE paid plans only: LIGHT is in it once the super admin activated it.
+    const withLightActive = (base = makeBilling()) =>
+      ({
+        ...base,
+        quote: { ...base.quote, prices: [{ planType: "LIGHT", displayName: "Light", monthlyPriceArs: 10000 }, ...base.quote.prices] },
+      }) as ReturnType<typeof makeBilling>;
+
+    it("shows the plan and the months it asked for in the summary", async () => {
+      billing.getEstablishmentBillingService.mockResolvedValue(withLightActive());
+      open({ claim: lightYearly });
+      await ready();
+
+      expect(requestedRow()).toHaveTextContent("Light · 12 meses");
+    });
+
+    it("says so when the receipt was sent without asking for a plan, and keeps the usual suggestion", async () => {
+      open();
+      await ready();
+
+      expect(requestedRow()).toHaveTextContent("No indicó qué plan paga.");
+      expect(planField().value).toBe("PRO");
+      expect(monthsField().value).toBe("1");
+    });
+
+    it("pre-fills the requested plan and months, with the quote of that plan, and confirms with them", async () => {
+      billing.getEstablishmentBillingService.mockResolvedValue(withLightActive());
+      const ui = open({ claim: lightYearly });
+      await ready();
+
+      // The restaurant is on Pro, but what it asked for wins over the renewal suggestion.
+      await waitFor(() => expect(planField().value).toBe("LIGHT"));
+      expect(monthsField().value).toBe("12");
+      expect(amountField().value).toBe("120000");
+      expect(screen.queryByText(/ese plan no está activo/)).not.toBeInTheDocument();
+      // Nothing is confirmed until the admin submits.
+      expect(billing.confirmPaymentClaimService).not.toHaveBeenCalled();
+
+      await ui.click(submitConfirm());
+
+      await waitFor(() => expect(billing.confirmPaymentClaimService).toHaveBeenCalledTimes(1));
+      const [claimId, body] = billing.confirmPaymentClaimService.mock.calls[0];
+      expect(claimId).toBe(lightYearly.id);
+      expect(body).toMatchObject({ planType: "LIGHT", months: 12, amount: 120000, currency: "ARS" });
+      expect(body).not.toHaveProperty("establishmentId");
+      expect(body).not.toHaveProperty("requestedPlanType");
+      expect(body).not.toHaveProperty("requestedMonths");
+    });
+
+    it("the admin can still change the pre-filled plan and months", async () => {
+      billing.getEstablishmentBillingService.mockResolvedValue(withLightActive());
+      const ui = open({ claim: lightYearly });
+      await ready();
+      await waitFor(() => expect(planField().value).toBe("LIGHT"));
+
+      await ui.selectOptions(planField(), "BASIC");
+      await ui.clear(monthsField());
+      await ui.type(monthsField(), "3");
+      expect(amountField().value).toBe("60000");
+      await ui.click(submitConfirm());
+
+      await waitFor(() => expect(billing.confirmPaymentClaimService).toHaveBeenCalledTimes(1));
+      expect(billing.confirmPaymentClaimService.mock.calls[0][1]).toMatchObject({ planType: "BASIC", months: 3, amount: 60000 });
+    });
+
+    it("the requested plan wins over the last plan of a LOCKED restaurant", async () => {
+      billing.getEstablishmentBillingService.mockResolvedValue(makeLockedBilling({}, "PRO"));
+      open({ claim: makePaymentClaim({ requestedPlanType: "BASIC", requestedMonths: 1 }) });
+      await ready();
+
+      await waitFor(() => expect(planField().value).toBe("BASIC"));
+      expect(screen.getByText("Último plan del local", { selector: "dt" }).nextElementSibling).toHaveTextContent("Pro");
+      expect(amountField().value).toBe("20000");
+    });
+
+    it("a requested plan that is not active is shown, says it is inactive, and suggests no plan until the admin picks one", async () => {
+      // The default quote has no LIGHT: it is inactive (the seeded LIGHT plan starts that way).
+      const ui = open({ claim: lightYearly });
+      await ready();
+
+      expect(requestedRow()).toHaveTextContent("Light · 12 meses");
+      expect(await screen.findByText(/El restaurante pidió el plan Light, pero ese plan no está activo/)).toBeInTheDocument();
+      expect(screen.getByText(/Actívalo en Planes/)).toBeInTheDocument();
+      // Not on the list, not suggested (the restaurant is on Pro and the renewal plan is NOT filled in instead).
+      expect(within(planField()).queryByRole("option", { name: /Light/ })).not.toBeInTheDocument();
+      expect(planField().value).toBe("");
+      expect(screen.getByText(/no se sugiere ninguno porque el plan que pidió el restaurante no está activo/)).toBeInTheDocument();
+      // The months it asked for are still there, and nothing can be confirmed by accident.
+      expect(monthsField().value).toBe("12");
+      expect(submitConfirm()).toBeDisabled();
+
+      await ui.selectOptions(planField(), "PRO");
+      expect(submitConfirm()).not.toBeDisabled();
+      await ui.click(submitConfirm());
+
+      await waitFor(() => expect(billing.confirmPaymentClaimService).toHaveBeenCalledTimes(1));
+      expect(billing.confirmPaymentClaimService.mock.calls[0][1]).toMatchObject({ planType: "PRO", months: 12 });
+    });
+
+    it("does not call a requested plan inactive before the quote of the restaurant loaded", async () => {
+      billing.getEstablishmentBillingService.mockReturnValue(new Promise(() => undefined));
+      open({ claim: lightYearly });
+
+      expect(await screen.findByText("Cargando la cotización del restaurante...")).toBeInTheDocument();
+      expect(screen.queryByText(/ese plan no está activo/)).not.toBeInTheDocument();
+    });
+
+    it("a claim that asked for nothing never shows the inactive notice", async () => {
+      open();
+      await ready();
+
+      expect(screen.queryByText(/ese plan no está activo/)).not.toBeInTheDocument();
+    });
   });
 
   it("con una cancelación pendiente, avisa lo mismo que «Registrar pago»", async () => {
@@ -273,6 +418,17 @@ describe("RejectPaymentClaimDialog", () => {
     expect(note).toHaveTextContent("El dueño ve el motivo en su pantalla de pago (no se le manda un email)");
     expect(screen.getByText(/leen este motivo tal como lo escribas/)).toBeInTheDocument();
     expect(screen.getByText("Transferencia del Banco Nación, 1 mes del plan Pro")).toBeInTheDocument();
+  });
+
+  it("shows what the restaurant asked for next to the receipt, and the reject flow does not change", async () => {
+    const asked = makePaymentClaim({ requestedPlanType: "LIGHT", requestedMonths: 1 });
+    const ui = wrap(<RejectPaymentClaimDialog claim={asked} open onOpenChange={onOpenChange} />);
+
+    expect(screen.getByText("Plan que pidió", { selector: "dt" }).nextElementSibling).toHaveTextContent("Light · 1 mes");
+    await ui.type(screen.getByLabelText("Motivo"), "No coincide");
+    await ui.click(submitReject());
+
+    await waitFor(() => expect(billing.rejectPaymentClaimService).toHaveBeenCalledWith(asked.id, "No coincide"));
   });
 
   it("el motivo es obligatorio y admite hasta 500 caracteres, con contador", async () => {

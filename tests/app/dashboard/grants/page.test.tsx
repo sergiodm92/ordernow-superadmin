@@ -25,6 +25,14 @@ vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
   ...users,
 }));
 
+// The grant dialog reads the plans (only the active ones can be given).
+vi.mock("@/modules/admin/services/planService", () => ({
+  getPlansService: vi.fn().mockResolvedValue([]),
+  createPlanService: vi.fn(),
+  updatePlanService: vi.fn(),
+  deletePlanService: vi.fn(),
+}));
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 

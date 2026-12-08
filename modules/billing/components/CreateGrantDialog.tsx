@@ -9,6 +9,7 @@ import { InlineNotice } from "@/components/common/InlineNotice";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { usePlans } from "@/modules/admin/hooks/usePlans";
 import { useCreateGrants, useEstablishmentsBilling } from "../hooks/useBilling";
 import { PendingCancellationNotice } from "./PendingCancellationNotice";
 import type { BillablePlanType, SubscriptionGrantType } from "../types/billing";
@@ -79,6 +80,13 @@ export function CreateGrantDialog({ open, onOpenChange, initialEstablishmentIds 
   const createGrants = useCreateGrants();
 
   const establishmentIds = chosenIds ?? initialEstablishmentIds ?? [];
+  // Only the ACTIVE plans can be given (the same source and rule as `ChangePlanDialog`): the backend answers 400 to an
+  // inactive one, and the LIGHT plan is seeded inactive. While the list loads nothing is offered; if it cannot be loaded
+  // every paid plan is, and the backend has the last word (its refusal is worded in `billingErrors`).
+  const { plans, isError: plansFailed } = usePlans({ enabled: open });
+  const grantablePlanTypes = plansFailed
+    ? BILLABLE_PLAN_TYPES
+    : BILLABLE_PLAN_TYPES.filter((planType) => plans.some((plan) => plan.planType === planType && plan.active !== false));
   const { options } = useEstablishmentOptions(open);
   const names = new Map(options.map((establishment) => [Number(establishment.id), establishmentLabel(establishment)]));
   // The chosen restaurants whose cancellation is pending: a free period that covers past its end takes it back
@@ -244,7 +252,7 @@ export function CreateGrantDialog({ open, onOpenChange, initialEstablishmentIds 
             onChange={(event) => set("planType", event.target.value as BillablePlanType | "")}
           >
             <option value="">Elige un plan</option>
-            {BILLABLE_PLAN_TYPES.map((planType) => (
+            {grantablePlanTypes.map((planType) => (
               <option key={planType} value={planType}>
                 {planTypeLabel(planType)}
               </option>

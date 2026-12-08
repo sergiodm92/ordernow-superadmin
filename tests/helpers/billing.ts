@@ -141,6 +141,27 @@ export const makeLockedBilling = (overrides: Partial<EstablishmentBilling> = {},
     ...overrides,
   });
 
+/**
+ * The billing of a restaurant nothing covered where the FREE plan is on: ACTIVE on the FREE plan (`source` FREE_PLAN), with
+ * no payment, no end date and no `lastPlanType` (the backend only sends that one when LOCKED). LIGHT is the cheapest plan
+ * on the price list, so a form that suggested "the first plan with a price" would pick it.
+ */
+export const makeFreePlanBilling = (overrides: Partial<EstablishmentBilling> = {}): EstablishmentBilling =>
+  makeBilling({
+    entitlement: { state: "ACTIVE", source: "FREE_PLAN", planType: "FREE", lastPlanType: null, coveredUntil: null, subscriptionId: null, paymentId: null, grantId: null },
+    quote: {
+      prices: [
+        { planType: "LIGHT", displayName: "Light", monthlyPriceArs: 10000 },
+        { planType: "BASIC", displayName: "Basic", monthlyPriceArs: 20000 },
+        { planType: "PRO", displayName: "Pro", monthlyPriceArs: 50000 },
+        { planType: "ENTERPRISE", displayName: "Enterprise", monthlyPriceArs: null },
+      ],
+      discount: null,
+      nextPeriodStart: "2026-12-04T18:00:00.000Z",
+    },
+    ...overrides,
+  });
+
 export const makePage = <T,>(content: T[], overrides: Partial<PageResult<T>> = {}): PageResult<T> => ({
   content,
   totalElements: content.length,
@@ -150,7 +171,11 @@ export const makePage = <T,>(content: T[], overrides: Partial<PageResult<T>> = {
   ...overrides,
 });
 
-/** GET /subscriptions/admin/payment-claims: a PENDING receipt La Parrilla's owner sent for a transfer, with a note. */
+/**
+ * GET /subscriptions/admin/payment-claims: a PENDING receipt La Parrilla's owner sent for a transfer, with a note. It asks
+ * for no plan (`requestedPlanType` and `requestedMonths` null, as on a receipt sent before the owner could pick one):
+ * pass both to build one that does.
+ */
 export const makePaymentClaim = (overrides: Partial<PaymentClaim> = {}): PaymentClaim => ({
   id: "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e",
   establishmentId: 12,
@@ -162,6 +187,8 @@ export const makePaymentClaim = (overrides: Partial<PaymentClaim> = {}): Payment
   submittedByName: "Juan Pérez",
   submittedAt: "2026-12-03T15:30:00.000Z",
   note: "Transferencia del Banco Nación, 1 mes del plan Pro",
+  requestedPlanType: null,
+  requestedMonths: null,
   status: "PENDING",
   receipt: makeReceipt({ fileName: "transferencia-diciembre.pdf", uploadedAt: "2026-12-03T15:30:00.000Z" }),
   reviewedAt: null,

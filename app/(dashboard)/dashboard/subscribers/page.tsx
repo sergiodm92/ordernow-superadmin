@@ -67,7 +67,8 @@ export default function SubscribersPage() {
       label: "Plan",
       value: filters.plan,
       onChange: (value) => updateFilters({ plan: value }),
-      options: BILLABLE_PLAN_TYPES.map((value) => ({ value, label: planTypeLabel(value) })),
+      // FREE too: it is not sold, but where the Free plan is on, restaurants that nothing covers sit on it.
+      options: ["FREE", ...BILLABLE_PLAN_TYPES].map((value) => ({ value, label: planTypeLabel(value) })),
       allLabel: "Todos los planes",
     },
   ];

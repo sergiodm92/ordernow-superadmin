@@ -7,7 +7,7 @@ const tierIndex = (planType: string): number => {
 };
 
 /**
- * Los planes en un orden fijo: FREE, BASIC, PRO, ENTERPRISE (un tipo que no se conoce, al final) y,
+ * Los planes en un orden fijo: FREE, LIGHT, BASIC, PRO, ENTERPRISE (un tipo que no se conoce, al final) y,
  * a igual tipo, por id. `GET /plans` no ordena y Postgres devuelve la fila recién actualizada al
  * final, así que sin esto el plan que se acaba de editar saltaría al fondo de la tabla.
  */

@@ -13,7 +13,7 @@ import { MAX_PAYMENT_MONTHS, MIN_PAYMENT_MONTHS } from "../utils/paymentQuote";
 import { PAYMENT_NOTES_MAX_LENGTH, PAYMENT_REFERENCE_MAX_LENGTH } from "../validations/registerPaymentValidation";
 import { DATE_INPUT_CLASS, FORM_INPUT_CLASS, SELECT_CLASS } from "./formClasses";
 import { PendingCancellationNotice } from "./PendingCancellationNotice";
-import type { PaymentFormState } from "./usePaymentForm";
+import { isOnFreePlan, type PaymentFormState } from "./usePaymentForm";
 
 /** Under the restaurant of a payment dialog: its quote is loading, or could not be loaded (with a retry). */
 export function QuoteLoadStatus({ query }: { query: Pick<UseQueryResult<EstablishmentBilling>, "isPending" | "isError" | "refetch"> }) {
@@ -130,7 +130,11 @@ export function PaymentTermsFields({ terms, idPrefix, establishmentId, billing, 
       {planMissing && (
         <InlineNotice tone="warning" role="status">
           <p id={id("plan-missing")}>
-            Elige el plan a propósito: este local está bloqueado y no tiene un plan anterior para sugerir. El botón se habilita cuando lo elijas.
+            {terms.requestedPlanUnavailable
+              ? "Elige el plan a propósito: no se sugiere ninguno porque el plan que pidió el restaurante no está activo. El botón se habilita cuando lo elijas."
+              : isOnFreePlan(billing)
+                ? "Elige el plan a propósito: este local está en el plan Free y no tiene un plan pago anterior para sugerir. El botón se habilita cuando lo elijas."
+                : "Elige el plan a propósito: este local está bloqueado y no tiene un plan anterior para sugerir. El botón se habilita cuando lo elijas."}
           </p>
         </InlineNotice>
       )}

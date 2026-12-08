@@ -30,6 +30,14 @@ vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
   ...users,
 }));
 
+// The grant dialog reads the plans (only the active ones can be given).
+vi.mock("@/modules/admin/services/planService", () => ({
+  getPlansService: vi.fn().mockResolvedValue([]),
+  createPlanService: vi.fn(),
+  updatePlanService: vi.fn(),
+  deletePlanService: vi.fn(),
+}));
+
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { EstablishmentSubscriptionTab } from "@/modules/billing/components/EstablishmentSubscriptionTab";
@@ -76,6 +84,20 @@ describe("EstablishmentSubscriptionTab: estado de la suscripción", () => {
     expect(valueOf("Cubierto hasta")).toHaveTextContent(/de marzo de 2027/);
     expect(valueOf("Origen")).toHaveTextContent("Pago registrado a mano");
     expect(valueOf("Dueño")).toHaveTextContent("juan@laparrilla.com");
+  });
+
+  it("a restaurant on the FREE plan reads as 'Free' with a readable source, not as a raw enum", async () => {
+    billing.getEstablishmentBillingService.mockResolvedValue(
+      makeBilling({
+        entitlement: { ...makeBilling().entitlement, state: "ACTIVE", source: "FREE_PLAN", planType: "FREE", coveredUntil: null, paymentId: null },
+      })
+    );
+    renderTab();
+
+    expect(await screen.findByText("Activo")).toBeInTheDocument();
+    expect(valueOf("Plan")).toHaveTextContent("Free");
+    expect(valueOf("Origen")).toHaveTextContent("Plan Free (sin suscripción, pago ni bonificación)");
+    expect(screen.queryByText("FREE_PLAN")).not.toBeInTheDocument();
   });
 
   it("un restaurante bloqueado lo dice con un aviso y no inventa una fecha de cobertura", async () => {

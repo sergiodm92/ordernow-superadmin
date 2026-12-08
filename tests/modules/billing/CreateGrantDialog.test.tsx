@@ -24,12 +24,21 @@ vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
   ...users,
 }));
 
+const planServices = vi.hoisted(() => ({
+  getPlansService: vi.fn(),
+  createPlanService: vi.fn(),
+  updatePlanService: vi.fn(),
+  deletePlanService: vi.fn(),
+}));
+vi.mock("@/modules/admin/services/planService", () => planServices);
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 import { CreateGrantDialog } from "@/modules/billing/components/CreateGrantDialog";
-import { makeCodedAxiosError } from "../../helpers/rbac";
+import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
 import { makeBilling, makeGrant } from "../../helpers/billing";
+import { makePlan } from "../../helpers/plans";
 import { makeOverview, makeOverviewOwner } from "../../helpers/establishments";
 import { makeAdminUser } from "../../helpers/users";
 
@@ -49,6 +58,21 @@ const renderDialog = (props: Partial<React.ComponentProps<typeof CreateGrantDial
 const submit = () => screen.getByRole("button", { name: "Crear bonificación" });
 const reasonField = () => screen.getByLabelText("Motivo") as HTMLTextAreaElement;
 const lastBody = () => billing.createGrantsService.mock.calls.at(-1)?.[0];
+// The plans of GET /plans as the seeded database has them: LIGHT exists but is INACTIVE until the super admin turns it on.
+const seededPlans = [
+  makePlan({ id: 1, planType: "FREE", displayName: "Free" }),
+  makePlan({ id: 2, planType: "LIGHT", displayName: "Light", active: false }),
+  makePlan({ id: 3, planType: "BASIC", displayName: "Basic" }),
+  makePlan({ id: 4, planType: "PRO", displayName: "Pro" }),
+  makePlan({ id: 5, planType: "ENTERPRISE", displayName: "Enterprise" }),
+];
+const planSelect = () => screen.getByLabelText("Plan que se regala") as HTMLSelectElement;
+const planOptionValues = () => Array.from(planSelect().querySelectorAll("option")).map((option) => option.value);
+// The options come with GET /plans: wait for the plan before picking it.
+const pickPlan = async (ui: ReturnType<typeof userEvent.setup>, planType: string) => {
+  await waitFor(() => expect(planOptionValues()).toContain(planType));
+  await ui.selectOptions(planSelect(), planType);
+};
 // The chip says "Restaurante #12" until the overview loads: wait for the name.
 const waitForChip = async (name = "La Parrilla · La Plata") => {
   await screen.findByText(name);
@@ -67,6 +91,7 @@ beforeEach(() => {
     makeOverview({ id: 16, name: "La Cantina", owner: makeOverviewOwner({ id: "owner-ana", email: "ana@example.com" }) }),
   ]);
   users.getUsersPageService.mockResolvedValue({ data: [ana], total: 1, page: 1, size: 20 });
+  planServices.getPlansService.mockResolvedValue(seededPlans);
 });
 
 describe("CreateGrantDialog: restaurantes con la suscripción cancelada", () => {
@@ -111,7 +136,7 @@ describe("CreateGrantDialog: meses gratis", () => {
     const ui = renderDialog();
     expect(await waitForChip()).toHaveTextContent("La Parrilla · La Plata");
 
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.type(reasonField(), "  Socio de lanzamiento  ");
     await ui.click(submit());
 
@@ -125,6 +150,58 @@ describe("CreateGrantDialog: meses gratis", () => {
     });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bonificación creada"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("does not offer an inactive plan (the seeded LIGHT): the backend would refuse it with a 400", async () => {
+    renderDialog();
+    await waitForChip();
+
+    await waitFor(() => expect(planOptionValues()).toEqual(["", "BASIC", "PRO", "ENTERPRISE"]));
+    expect(planOptionValues()).not.toContain("LIGHT");
+    expect(planOptionValues()).not.toContain("FREE");
+  });
+
+  it("offers LIGHT, between the placeholder and BASIC, once the super admin activated it, and gives it away", async () => {
+    planServices.getPlansService.mockResolvedValue(seededPlans.map((plan) => (plan.planType === "LIGHT" ? { ...plan, active: true } : plan)));
+    const ui = renderDialog();
+    await waitForChip();
+
+    await waitFor(() => expect(planOptionValues()).toEqual(["", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]));
+    await ui.selectOptions(planSelect(), "LIGHT");
+    await ui.type(reasonField(), "Piloto del plan Light");
+    await ui.click(submit());
+
+    await waitFor(() => expect(billing.createGrantsService).toHaveBeenCalledTimes(1));
+    expect(lastBody()).toMatchObject({ type: "FREE_PERIOD", planType: "LIGHT" });
+  });
+
+  it("a plan without the `active` flag (an older backend) still counts as active, like in the plan change dialog", async () => {
+    planServices.getPlansService.mockResolvedValue(seededPlans.map((plan) => (plan.planType === "LIGHT" ? { ...plan, active: undefined } : plan)));
+    renderDialog();
+    await waitForChip();
+
+    await waitFor(() => expect(planOptionValues()).toContain("LIGHT"));
+  });
+
+  it("when the plans cannot be loaded it offers every paid plan: the backend has the last word", async () => {
+    planServices.getPlansService.mockRejectedValue(new Error("network"));
+    renderDialog();
+    await waitForChip();
+
+    await waitFor(() => expect(planOptionValues()).toEqual(["", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]));
+  });
+
+  it("a plan that is inactive anyway (it was turned off meanwhile) is refused in Spanish, inside the dialog, not as a raw English toast", async () => {
+    billing.createGrantsService.mockRejectedValue(makeAxiosError(400, "The plan PRO is inactive"));
+    const ui = renderDialog();
+    await waitForChip();
+
+    await pickPlan(ui, "PRO");
+    await ui.type(reasonField(), "Socio de lanzamiento");
+    await ui.click(submit());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("El plan Pro no está activo, así que no se puede usar. Actívalo en Planes");
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
   it("sin plan, sin motivo y sin restaurante no manda nada y marca cada campo", async () => {
@@ -146,7 +223,7 @@ describe("CreateGrantDialog: meses gratis", () => {
   it("por fecha, manda endsAt (fin del día elegido, excluido) y nunca months", async () => {
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "BASIC");
+    await pickPlan(ui, "BASIC");
     await ui.selectOptions(screen.getByLabelText("Dura"), "date");
     expect(screen.queryByLabelText("Meses")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Último día que vale"), { target: { value: "2099-01-31" } });
@@ -164,7 +241,7 @@ describe("CreateGrantDialog: meses gratis", () => {
   it("una fecha de fin pasada se rechaza", async () => {
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "BASIC");
+    await pickPlan(ui, "BASIC");
     await ui.selectOptions(screen.getByLabelText("Dura"), "date");
     fireEvent.change(screen.getByLabelText("Último día que vale"), { target: { value: "2020-01-31" } });
     await ui.type(reasonField(), "Vieja");
@@ -178,7 +255,7 @@ describe("CreateGrantDialog: meses gratis", () => {
   it("una fecha de inicio futura va como instante y deja la bonificación programada", async () => {
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     fireEvent.change(screen.getByLabelText("Empieza el (opcional)"), { target: { value: "2099-06-01" } });
     expect(screen.getByText(/Una fecha futura la deja programada/)).toBeInTheDocument();
     await ui.type(reasonField(), "Programada");
@@ -194,7 +271,7 @@ describe("CreateGrantDialog: inicio pasado por meses", () => {
   it("un inicio tan viejo que la bonificación ya habría terminado se rechaza en español y no se manda", async () => {
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     fireEvent.change(screen.getByLabelText("Empieza el (opcional)"), { target: { value: "2020-01-01" } });
     await ui.type(reasonField(), "Retroactiva");
 
@@ -207,7 +284,7 @@ describe("CreateGrantDialog: inicio pasado por meses", () => {
   it("al corregir el inicio, el error desaparece y se manda", async () => {
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     fireEvent.change(screen.getByLabelText("Empieza el (opcional)"), { target: { value: "2020-01-01" } });
     await ui.type(reasonField(), "Retroactiva");
     await ui.click(submit());
@@ -256,7 +333,7 @@ describe("CreateGrantDialog: descuento", () => {
   it("una duración fuera de 1 a 36 meses se rechaza", async () => {
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.clear(screen.getByLabelText("Meses"));
     await ui.type(screen.getByLabelText("Meses"), "40");
     await ui.type(reasonField(), "Mucho");
@@ -281,7 +358,7 @@ describe("CreateGrantDialog: varios restaurantes", () => {
     expect(screen.getByText(/Si una no se puede, no se crea ninguna/)).toBeInTheDocument();
 
     await ui.keyboard("{Escape}");
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.type(reasonField(), "Dos locales");
     await ui.click(submit());
 
@@ -315,7 +392,7 @@ describe("CreateGrantDialog: varios restaurantes", () => {
     billing.createGrantsService.mockResolvedValue([makeGrant({ id: "g1" }), makeGrant({ id: "g2" })]);
     const ui = renderDialog({ initialEstablishmentIds: [12, 15] });
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.type(reasonField(), "Dos locales");
 
     await ui.click(submit());
@@ -329,7 +406,7 @@ describe("CreateGrantDialog: mientras se envía", () => {
     billing.createGrantsService.mockReturnValue(new Promise(() => undefined));
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.type(reasonField(), "En vuelo");
 
     await ui.click(submit());
@@ -353,7 +430,7 @@ describe("CreateGrantDialog: rechazos del backend en español", () => {
     );
     const ui = renderDialog({ initialEstablishmentIds: [12, 15] });
     await screen.findByRole("button", { name: "Quitar La Pizzería · La Plata" });
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.type(reasonField(), "Se superpone");
 
     await ui.click(submit());
@@ -373,7 +450,7 @@ describe("CreateGrantDialog: rechazos del backend en español", () => {
     );
     const ui = renderDialog();
     await waitForChip();
-    await ui.selectOptions(screen.getByLabelText("Plan que se regala"), "PRO");
+    await pickPlan(ui, "PRO");
     await ui.type(reasonField(), "Con proveedor");
 
     await ui.click(submit());

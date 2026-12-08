@@ -260,6 +260,7 @@ describe("etiquetas", () => {
 
   it("nombra un plan cuando solo se conoce su tipo", () => {
     expect(planTypeLabel("FREE")).toBe("Free");
+    expect(planTypeLabel("LIGHT")).toBe("Light");
     expect(planTypeLabel("ENTERPRISE")).toBe("Enterprise");
     expect(planTypeLabel("NUEVO")).toBe("NUEVO");
   });

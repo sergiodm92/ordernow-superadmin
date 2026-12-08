@@ -2,7 +2,8 @@ import * as z from "zod";
 import type { CreatePlanDto, Plan, UpdatePlanPayload } from "../types/plan";
 import { formatArsPrice, formatUsdPrice } from "../utils/formatPrice";
 
-export const PLAN_TYPES = ["FREE", "BASIC", "PRO", "ENTERPRISE"] as const;
+/** Every plan type the backend knows, lowest tier first: it is also the order of the plans list (see `sortPlans`). */
+export const PLAN_TYPES = ["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"] as const;
 
 /** La columna `description` del backend guarda 255 caracteres: con más, el guardado falla con 409. */
 export const PLAN_DESCRIPTION_MAX_LENGTH = 255;

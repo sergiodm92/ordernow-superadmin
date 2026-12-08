@@ -26,6 +26,22 @@ describe("billingErrorMessage: los 409 del backend, en español", () => {
     expect(message).not.toMatch(/The restaurant/);
   });
 
+  it("a plan that is not active (the 400 'The plan LIGHT is inactive') is worded in Spanish with the plan name", () => {
+    const error = makeAxiosError(400, "The plan LIGHT is inactive");
+
+    expect(billingErrorMessage(error)).toBe(
+      "El plan Light no está activo, así que no se puede usar. Actívalo en Planes (revisa antes sus límites y precios) o elige otro. No se guardó nada."
+    );
+    // So the interceptor does not toast the English text on top of it.
+    expect(isWordedBillingError(error)).toBe(true);
+  });
+
+  it("only that exact 400 is worded: another 400, or the same text with another status, keeps the backend's own message", () => {
+    expect(billingErrorMessage(makeAxiosError(400, "Plan not found"))).toBeUndefined();
+    expect(billingErrorMessage(makeAxiosError(400, "The plan LIGHT is inactive, really"))).toBeUndefined();
+    expect(billingErrorMessage(makeAxiosError(409, "The plan LIGHT is inactive"))).toBeUndefined();
+  });
+
   it("sin contexto igual explica el rechazo, sin inventar un proveedor", () => {
     expect(billingErrorMessage(makeCodedAxiosError(409, "SUBSCRIPTION_BILLED_BY_PROVIDER", "billed"))).toMatch(/Stripe o Mercado Pago/);
   });

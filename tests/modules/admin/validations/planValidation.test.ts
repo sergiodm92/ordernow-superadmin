@@ -7,6 +7,7 @@ import {
   MAX_USD_PRICE,
   PLAN_DESCRIPTION_MAX_LENGTH,
   PLAN_DISPLAY_NAME_MAX_LENGTH,
+  PLAN_TYPES,
   type PlanFormValues,
   USD_PRICE_MESSAGES,
   buildCreatePlanPayload,
@@ -347,6 +348,37 @@ describe("getPlanFormDefaults", () => {
 
   it("un plan sin dato de `active` no se convierte en activo ni en inactivo", () => {
     expect(getPlanFormDefaults(makePlan({ active: undefined })).active).toBeUndefined();
+  });
+});
+
+describe("the LIGHT plan type", () => {
+  it("PLAN_TYPES lists every type lowest tier first, with LIGHT between FREE and BASIC", () => {
+    expect([...PLAN_TYPES]).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  });
+
+  it("is a valid type to create and to edit: no rule limits the plan types", () => {
+    const values = makeValues({ planType: "LIGHT", displayName: "Light", description: "Entry plan" });
+
+    expect(createPlanSchema.safeParse(values).success).toBe(true);
+    expect(editPlanSchema.safeParse(values).success).toBe(true);
+  });
+
+  it("lets the super admin review the seeded placeholders and activate it from the edit form", () => {
+    // The seeded LIGHT row is inactive, with placeholder limits and prices.
+    const seeded = makePlan({ planType: "LIGHT", displayName: "Light", active: false, maxTables: 5, monthlyPriceArs: null, yearlyPriceArs: null });
+    const defaults = getPlanFormDefaults(seeded);
+    expect(defaults).toMatchObject({ planType: "LIGHT", active: false, maxTables: 5, monthlyPriceArs: "", yearlyPriceArs: "" });
+
+    const reviewed = { ...defaults, maxTables: 12, monthlyPriceArs: "9900", yearlyPriceArs: "99000", active: true };
+    expect(editPlanSchema.safeParse(reviewed).success).toBe(true);
+
+    const payload = buildUpdatePlanPayload(reviewed);
+    expect(payload).toMatchObject({ maxTables: 12, monthlyPriceArs: 9900, yearlyPriceArs: 99000, active: true });
+    expect(payload).not.toHaveProperty("planType");
+  });
+
+  it("buildCreatePlanPayload sends LIGHT as the plan type", () => {
+    expect(buildCreatePlanPayload(makeValues({ planType: "LIGHT" })).planType).toBe("LIGHT");
   });
 });
 

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { KeyValueList } from "@/modules/admin/components/establishments/detail/DetailCard";
 import type { EntitlementState, PaymentClaim } from "../types/billing";
 import { claimEstablishmentName, formatDateTime, personLabel } from "../utils/billingFormat";
-import { planTypeLabel } from "../utils/billingLabels";
+import { claimRequestLabel, planTypeLabel } from "../utils/billingLabels";
 import { formatFileSize } from "../utils/receiptFile";
 import { EntitlementPill } from "./BillingPills";
 
@@ -20,14 +20,17 @@ interface PaymentClaimSummaryProps {
 }
 
 /**
- * What a restaurant sent, at the top of the confirm and reject dialogs: who, when, its note and its receipt. The note
- * is the restaurant's own text (often the bank, the months, the plan it means to pay), so it is shown as written.
+ * What a restaurant sent, at the top of the confirm and reject dialogs: who, when, the plan and months it says the receipt
+ * pays for, its note and its receipt. The note is the restaurant's own text (often the bank, the months, the plan it means
+ * to pay), so it is shown as written.
  */
 export function PaymentClaimSummary({ claim, onViewReceipt, entitlementState, lastPlanType }: PaymentClaimSummaryProps) {
   const owner = personLabel(claim.ownerName, claim.ownerEmail);
   const sender = personLabel(claim.submittedByName, claim.submittedByEmail);
   // The owner sends it most of the time; an employee with an admin role can too, and then it is worth saying.
   const sentBySomeoneElse = sender !== null && claim.submittedByEmail !== claim.ownerEmail;
+  // What the owner picked when sending the receipt (null on a receipt sent without saying).
+  const requested = claimRequestLabel(claim);
 
   return (
     <div className="rounded-lg border border-zinc-200 p-3 dark:border-white/10">
@@ -39,6 +42,10 @@ export function PaymentClaimSummary({ claim, onViewReceipt, entitlementState, la
           {
             label: "Enviado",
             value: sentBySomeoneElse ? `${formatDateTime(claim.submittedAt)}, por ${sender}` : formatDateTime(claim.submittedAt),
+          },
+          {
+            label: "Plan que pidió",
+            value: requested ?? <span className="text-zinc-500 dark:text-zinc-400">No indicó qué plan paga.</span>,
           },
           {
             label: "Nota del restaurante",
