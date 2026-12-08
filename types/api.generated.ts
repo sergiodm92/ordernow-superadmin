@@ -619,7 +619,7 @@ export interface paths {
         put?: never;
         /**
          * Register a user
-         * @description Creates a user with the roles listed in `roles`; an omitted or empty list means `ROLE_USER`. Each role must rank strictly below the caller's highest role (`ROLE_SUPER_ADMIN` > `ROLE_MULTI_ADMIN` > `ROLE_ADMIN` > `ROLE_WAITER` = `ROLE_TICKET_HANDLER` = `ROLE_CASHIER` = `ROLE_DELIVERY` > `ROLE_USER`), so an owner can create staff and plain users only. `ROLE_SUPER_ADMIN` can grant any role, including roles created through POST /roles, which nobody else can grant. The email starts unverified, so the user must verify it before logging in, except for a staff account placed at a workplace (`establishmentId` or `employeeId`): the administrator who creates it chooses its password and vouches for its email, so it starts verified and can log in at once, and changing its password later still needs the code that `POST /auth/2fa/generate` mails to that address. A staff account (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`: the courier, who logs in to the OrderNow app) is placed at an establishment with `establishmentId`, which also creates its active employee record in the same transaction (`department` names that record's department; a ticket handler's production areas are chosen with `ticketTypeIds`, one or several, which must be ticket types of that establishment and are saved in the same transaction, the department then mirroring the one with the lowest id; with `department` alone, which old clients still send, the area of the establishment named exactly like it becomes the only area), or is given to an employee record already on file with `employeeId`; without either, and for every other role, the user is not linked to any establishment. A FREE subscription is created for the new user in the background.
+         * @description Creates a user with the roles listed in `roles`; an omitted or empty list means `ROLE_USER`. Each role must rank strictly below the caller's highest role (`ROLE_SUPER_ADMIN` > `ROLE_MULTI_ADMIN` > `ROLE_ADMIN` > `ROLE_WAITER` = `ROLE_TICKET_HANDLER` = `ROLE_CASHIER` = `ROLE_DELIVERY` > `ROLE_USER`), so an owner can create staff and plain users only, except that the OWNER of an establishment (a `ROLE_MULTI_ADMIN` that owns it included) can add `ROLE_ADMIN` as the only role of an account with `establishmentId` (the administrator of that establishment, placed through an employee record like the staff; no other administrator can). `ROLE_SUPER_ADMIN` can grant any role, including roles created through POST /roles, which nobody else can grant. The email starts unverified, so the user must verify it before logging in, except for a staff account placed at a workplace (`establishmentId` or `employeeId`): the administrator who creates it chooses its password and vouches for its email, so it starts verified and can log in at once, and changing its password later still needs the code that `POST /auth/2fa/generate` mails to that address. A staff account (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`: the courier, who logs in to the OrderNow app) is placed at an establishment with `establishmentId`, which also creates its active employee record in the same transaction (`department` names that record's department; a ticket handler's production areas are chosen with `ticketTypeIds`, one or several, which must be ticket types of that establishment and are saved in the same transaction, the department then mirroring the one with the lowest id; with `department` alone, which old clients still send, the area of the establishment named exactly like it becomes the only area), or is given to an employee record already on file with `employeeId`; without either, and for every other role, the user is not linked to any establishment. A FREE subscription is created for the new user in the background.
          *
          *     **Required permission** (any of): `user:create`
          */
@@ -1157,7 +1157,7 @@ export interface paths {
         };
         /**
          * Get the title and the subtitle of the online menu
-         * @description Public lookup by exact, case-sensitive name (URL-encode it). Returns the title and the subtitle the owner wrote for the top of the online menu; `title` is null while the name of the establishment applies and `subtitle` is null while the default one ("Restaurante & Bar") applies, or an empty string when the owner took it away.
+         * @description Public lookup by exact, case-sensitive name (URL-encode it). Returns the title and the subtitle the owner wrote for the top of the online menu; `title` is null while the name of the establishment applies and `subtitle` is null while the default one ("Restaurante & Bar") applies, or an empty string when the owner took it away. `showLogo` is the owner's switch to draw the establishment's profile image to the left of them and `logoUrl` is that image (null while there is none).
          */
         get: operations["EstablishmentsController_findMenuHeaderByName"];
         put?: never;
@@ -1199,8 +1199,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set the title and the subtitle of the online menu
-         * @description Sets both in one call. An omitted, null or blank `title` goes back to the name of the establishment; an omitted or null `subtitle` goes back to the default one ("Restaurante & Bar") and a blank string removes it. Each is one line of up to 80 characters and is stored trimmed.
+         * Set the title, the subtitle and the logo of the online menu
+         * @description Sets all in one call. An omitted, null or blank `title` goes back to the name of the establishment; an omitted or null `subtitle` goes back to the default one ("Restaurante & Bar") and a blank string removes it. Each is one line of up to 80 characters and is stored trimmed. `showLogo` draws the profile image of the establishment to the left of the title; omitted is false.
          *
          *     **Required permission** (any of): `establishment:update`
          */
@@ -2804,6 +2804,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/establishment/{establishmentId}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order of the items inside each category
+         * @description For every category of the establishment that has items, the ids of its items in the order the public menu lists them: the ones the owner placed (`PUT .../categories/{categoryId}/order`) by their place, then the rest alphabetically. An item filed under several categories appears in each, with its own place in every one. Categories without items are left out.
+         *
+         *     **Required permission** (any of): `item:read`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["ItemsController_getItemOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/establishment/{establishmentId}/filter": {
         parameters: {
             query?: never;
@@ -2877,6 +2901,30 @@ export interface paths {
          *     **Required permission** (any of): `item:delete`
          */
         delete: operations["ItemsController_deleteItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/establishment/{establishmentId}/categories/{categoryId}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order the items of a category
+         * @description Sets the order of the items filed under one category (as primary or secondary category: the place belongs to the item and the category). `itemIds` takes the first places of the category in the order given; the items left out follow in the order they are listed in today, and every item of the category ends up placed (1, 2, 3…). The public menu lists the items of a category in that order, the same in every menu. Answers the new order of the category. An item filed under the category later, and never placed, goes after the placed ones, alphabetically.
+         *
+         *     **Required permission** (any of): `item:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["ItemsController_reorderItemsInCategory"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3065,7 +3113,7 @@ export interface paths {
         put?: never;
         /**
          * Quote a cart
-         * @description Public — no token needed. Prices the cart with the same rules an order would use right now (active menus and their price overrides, options, splits, pack prices and promotions for `channel`) and returns the breakdown. Nothing is saved and no stock is reserved.
+         * @description Public — no token needed. Prices the cart with the same rules an order would use right now (active menus and their price overrides, options, splits, pack prices and promotions for `channel`) and returns the breakdown. For `channel` `DELIVERY` the fixed delivery fee joins the total after the discounts. With `paymentMethod` (`ONLINE`, `TRANSFER`, `CASH`...) the discount the establishment gives for that method is applied, for a delivery and a take-away cart alike, so the cart shows what the diner will be charged. Nothing is saved and no stock is reserved.
          */
         post: operations["MenuCardController_quoteCart"];
         delete?: never;
@@ -3660,7 +3708,7 @@ export interface paths {
         post?: never;
         /**
          * Delete the account of the diner
-         * @description Diner access token. Deletes the account, its sessions (every device signs out), its saved addresses and its sign-in codes. The orders stay in the establishments, without the account.
+         * @description Diner access token. Deletes the account, its sessions (every device signs out), its saved addresses, its favorites and its sign-in codes. The orders stay in the establishments, without the account.
          */
         delete: operations["CustomersController_remove"];
         options?: never;
@@ -3723,6 +3771,70 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/me/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dishes the diner starred
+         * @description Diner access token. The ids of the starred items (`item.id` of the menu card), the one starred last first: of the establishment named by `establishmentName` or, with no name, of all of them. The web draws the favorites by looking each id up in the menu card, so an id whose dish is not on the menu right now simply does not show.
+         */
+        get: operations["CustomersController_listFavorites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/me/favorites/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the favorites the diner starred while signed out
+         * @description Diner access token. The web keeps the stars of a diner who is not signed in in the browser and sends them here the first time they sign in. Ids that are not an item are ignored, the ones the account already has are not counted, and only as many as fit under the limit of 200 favorites are added (it never fails for a full account). Answers how many were added.
+         */
+        post: operations["CustomersController_importFavorites"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/me/favorites/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Star a dish
+         * @description Diner access token. Idempotent: starring a dish that is already a favorite changes nothing. The dish only has to exist (not be on the menu right now).
+         */
+        put: operations["CustomersController_addFavorite"];
+        post?: never;
+        /**
+         * Remove the star of a dish
+         * @description Diner access token. Idempotent: removing a dish that was not a favorite is fine.
+         */
+        delete: operations["CustomersController_removeFavorite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3843,7 +3955,7 @@ export interface paths {
         put?: never;
         /**
          * Send the receipt of a bank transfer
-         * @description Public — no login needed, the order's tracking token is the credential. The diner of a **delivery order paid by transfer** sends the receipt (a screenshot of the banking app) in the `proof` file: a JPEG, PNG or WebP image of up to 5 MB, checked by its content. It is accepted only while the order waits for the cashier (`PENDING_APPROVAL`) with its transfer payment pending, and at most 5 times per order: a new receipt REPLACES the previous one, and clears the cashier's request for another. The cashier hears `PAYMENT_PROOF_UPLOADED` on `/topic/checkout/{establishmentId}` and sees the receipt in the approval queue; approving the order approves the payment. Answers the tracking data of the order, as `GET /orders/track/{trackingToken}` does. Limited to 10 requests per minute for one order tracking token from one client IP address. The receipt is stored in the public bucket under an unguessable name: it is not private.
+         * @description Public — no login needed, the order's tracking token is the credential. The diner of a **delivery or take-away order paid by transfer** sends the receipt (a screenshot of the banking app) in the `proof` file: a JPEG, PNG or WebP image of up to 5 MB, checked by its content. It is accepted only while the order waits for the cashier (`PENDING_APPROVAL`) with its transfer payment pending, and at most 5 times per order: a new receipt REPLACES the previous one, and clears the cashier's request for another. The cashier hears `PAYMENT_PROOF_UPLOADED` on `/topic/checkout/{establishmentId}` and sees the receipt in the approval queue; approving the order approves the payment. Answers the tracking data of the order, as `GET /orders/track/{trackingToken}` does. Limited to 10 requests per minute for one order tracking token from one client IP address. The receipt is stored in the public bucket under an unguessable name: it is not private.
          */
         post: operations["OrdersController_uploadTransferProof"];
         delete?: never;
@@ -3863,7 +3975,7 @@ export interface paths {
         put?: never;
         /**
          * Create a guest order
-         * @description Public — no login needed. There are three kinds of order, told apart by the `qrToken` and the `channel`: (1) a **table order** carries the `qrToken` of the table (the `?t=` of its QR code link): it names the table inside the establishment, and the order is placed on that table (a guessed table number cannot place an order); (2) `channel` `TAKEAWAY` with NO `qrToken` is a **take-away order** the diner picks up at the local (see below); (3) `channel` `DELIVERY` with NO `qrToken` and with its `delivery` data is a **delivery order**. With a `qrToken`, `TAKEAWAY` and `DELIVERY` only pick the menus: it stays a table order. For a table order, a token that is unknown, retired by a regeneration or from another establishment, and a `tableNumber` that is not the number of the table the token names, answer a 404 (the same status). The table is checked before the cart is looked at, so nothing is created, no stock is taken and nothing is announced. Prices the cart on the server, then takes the stock of tracked items and creates the order with a tracking token, all in one transaction: either everything is saved or nothing is, and a failed order leaves the stock as it was. A table order in a **POST_PAID** establishment starts as `PENDING_APPROVAL` until staff approve it (`POST /check-out/approve/{orderId}`). A table order in a **PRE_PAID** establishment starts as `PENDING` with a pending payment, and `paymentLink` is returned; tickets are generated once the payment is approved and `POST /check-out/finish` runs. **Take-away from the online menu:** `channel` `TAKEAWAY` with NO `qrToken` places an order the diner picks up at the local and pays there. It needs `customerName` and `customerPhone` (`delivery` and `tableNumber` must not be sent, 400) and the establishment taking take-away orders (switch `takeawayOrdersEnabled` on and no pause; otherwise 409 `TAKEAWAY_NOT_AVAILABLE`, the public menu card says it in `takeaway`). It has no table, no delivery, no fee and no payment: `paymentMethod` is not read, it starts `PENDING_APPROVAL` whatever the checkout mode and the cashier approves it (`POST /check-out/approve/{orderId}`) like any order waiting for approval; online payment and transfer are not available for it. The diner follows it on `GET /orders/track/{token}` and is told when it is ready. A take-away order whose phone (compared by its digits) already has 2 take-away orders waiting for approval at the establishment gets 409 `TOO_MANY_WAITING_ORDERS` (each order reserves real stock until it is approved or rejected). This only stops an accidental duplicate and one phone tying up the stock: the phone is typed by the caller, so it is NOT protection against abuse. Delivery orders and table orders are never counted nor capped. A take-away or delivery order nobody answers does not wait for ever: once it has waited `ORDER_PENDING_APPROVAL_TTL_MINUTES` (30 by default) in `PENDING_APPROVAL` the system closes it like a rejection (state `CANCELED`, stock given back) and the tracking page says `cancelCause` `EXPIRED`. An order with a payment to resolve (a transfer or an online payment that is not rejected) is never closed this way, and neither is a table order or an order a cashier took. A signed-in diner sends their diner access token (`Authorization: Bearer`, from `/customer-auth/...`): the order is linked to the account (`GET /customers/me/orders`) and, for a delivery order, its address is saved to the account and its phone too when the account has none. Without the header nothing changes.
+         * @description Public — no login needed. There are three kinds of order, told apart by the `qrToken` and the `channel`: (1) a **table order** carries the `qrToken` of the table (the `?t=` of its QR code link): it names the table inside the establishment, and the order is placed on that table (a guessed table number cannot place an order); (2) `channel` `TAKEAWAY` with NO `qrToken` is a **take-away order** the diner picks up at the local (see below); (3) `channel` `DELIVERY` with NO `qrToken` and with its `delivery` data is a **delivery order**. With a `qrToken`, `TAKEAWAY` and `DELIVERY` only pick the menus: it stays a table order. For a table order, a token that is unknown, retired by a regeneration or from another establishment, and a `tableNumber` that is not the number of the table the token names, answer a 404 (the same status). The table is checked before the cart is looked at, so nothing is created, no stock is taken and nothing is announced. Prices the cart on the server, then takes the stock of tracked items and creates the order with a tracking token, all in one transaction: either everything is saved or nothing is, and a failed order leaves the stock as it was. A table order in a **POST_PAID** establishment starts as `PENDING_APPROVAL` until staff approve it (`POST /check-out/approve/{orderId}`). A table order in a **PRE_PAID** establishment starts as `PENDING` with a pending payment, and `paymentLink` is returned; tickets are generated once the payment is approved and `POST /check-out/finish` runs. **Take-away from the online menu:** `channel` `TAKEAWAY` with NO `qrToken` places an order the diner picks up at the local. It needs `customerName` and `customerPhone` (`delivery` and `tableNumber` must not be sent, 400) and the establishment taking take-away orders (switch `takeawayOrdersEnabled` on and no pause; otherwise 409 `TAKEAWAY_NOT_AVAILABLE`, the public menu card says it in `takeaway`). It has no table, no delivery and no fee, and it starts `PENDING_APPROVAL` whatever the checkout mode. The diner chooses how to pay with `paymentMethod`: `CASH` (or none) is paid at the local when it is picked up and the cashier approves the order (`POST /check-out/approve/{orderId}`) like any order waiting for approval; `ONLINE` (Mercado Pago or MODO) and `TRANSFER` create the pending payment with the order, exactly as for a delivery order (the delivery plan is not needed): the diner pays with `POST /orders/track/{token}/online-payment` and the accredited payment sends the order to the kitchen by itself (the cashier can only reject it while that payment is pending), or sends the receipt with `POST /orders/track/{token}/transfer-proof` and the cashier approving the order verifies it (and needs an open shift). Another value is a 400, a gateway-less `ONLINE` is a 409 `ONLINE_PAYMENTS_UNAVAILABLE` and a `TRANSFER` with no alias or CBU a 409 `TRANSFER_NOT_AVAILABLE`. The diner follows it on `GET /orders/track/{token}` (`paymentExpiresAt` says when an unpaid one is canceled) and is told when it is ready. A take-away order whose phone (compared by its digits) already has 2 take-away orders waiting for approval at the establishment gets 409 `TOO_MANY_WAITING_ORDERS` (each order reserves real stock until it is approved or rejected). This only stops an accidental duplicate and one phone tying up the stock: the phone is typed by the caller, so it is NOT protection against abuse. Delivery orders and table orders are never counted nor capped. A take-away or delivery order nobody answers does not wait for ever: once it has waited `ORDER_PENDING_APPROVAL_TTL_MINUTES` (30 by default) in `PENDING_APPROVAL` the system closes it like a rejection (state `CANCELED`, stock given back) and the tracking page says `cancelCause` `EXPIRED`. An order with a payment to resolve (a transfer or an online payment that is not rejected) is never closed this way, and neither is a table order or an order a cashier took. A take-away order with a payment waits for it instead: an `ONLINE` one is canceled once its payment link has run out plus 15 minutes of grace for the gateway (after reading every gateway the order has a link at, to know whether the diner paid: if one did, the order goes to the kitchen, and if any of them cannot be read the order is left for the next minute instead of canceled), and a `TRANSFER` with no receipt after `ORDER_TRANSFER_WINDOW_MINUTES` (60 by default); a receipt waiting for the cashier never expires. A signed-in diner sends their diner access token (`Authorization: Bearer`, from `/customer-auth/...`): the order is linked to the account (`GET /customers/me/orders`) and, for a delivery order, its address is saved to the account and its phone too when the account has none. Without the header nothing changes.
          */
         post: operations["OrdersController_createGuestOrder"];
         delete?: never;
@@ -4295,7 +4407,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a pending order
-         * @description Accepts a `PENDING_APPROVAL` order: sets it to IN_PROGRESS, generates its kitchen tickets (one per sector) and marks its table OCCUPIED, in one transaction. The state moves first, with a compare-and-set, and only the call that moves it generates tickets, so approving twice, or twice at once, prints each ticket once: the second call answers the 409 below. A failure keeps nothing, so the approval can be sent again. Returns the text `Order #{orderId} approved. Tickets generated.`
+         * @description Accepts a `PENDING_APPROVAL` order: sets it to IN_PROGRESS, generates its kitchen tickets (one per sector) and marks its table OCCUPIED, in one transaction. A delivery or take-away order paid by transfer has its transfer approved with it (needs an open shift). A take-away order whose diner pays online cannot be approved while that payment is pending: the accredited payment sends it to the kitchen by itself (409 `ORDER_AWAITING_ONLINE_PAYMENT`); the cashier can only reject it. The state moves first, with a compare-and-set, and only the call that moves it generates tickets, so approving twice, or twice at once, prints each ticket once: the second call answers the 409 below. A failure keeps nothing, so the approval can be sent again. Returns the text `Order #{orderId} approved. Tickets generated.`
          */
         post: operations["CheckOutController_approveOrder"];
         delete?: never;
@@ -4545,13 +4657,37 @@ export interface paths {
         };
         /**
          * List the payments of a day
-         * @description Every payment of a day of the establishment (its calendar, today by default) or, with `scope=SHIFT`, of the till shift that is open now (from when it was opened, even if that was on an earlier day), newest first: the ones collected (`APPROVED`), the ones taken back (`VOIDED`) and the ones turned down (`REJECTED`); the pending ones are the cashier's queue and only come with `status=PENDING`. Each row says which order and table it was for, who collected it and, for an `APPROVED` one, whether it can be voided now (`voidable`) or why not (`voidBlockedBy`).
+         * @description Every payment of a day of the establishment (its calendar, today by default), of the till shift that is open now with `scope=SHIFT` (from when it was opened, even if that was on an earlier day), of the days from `from` to `to` with `scope=RANGE` (both included, at most 92), of any till shift, open or closed, with `sessionId` (from when it opened until it closed) or of one order with `orderId` (whenever they happened), newest first: the ones collected (`APPROVED`), the ones taken back (`VOIDED`) and the ones turned down (`REJECTED`); the pending ones are the cashier's queue and only come with `status=PENDING`. Each row says which order and table it was for, who collected it and, for an `APPROVED` one, whether it can be voided now (`voidable`) or why not (`voidBlockedBy`) and where it stands for invoicing (`fiscal`: status and active document). `fiscal` is null on every row for a caller who could not call the fiscal routes (no `invoice:read`, no fiscal role, no fiscal configuration, or the fiscal module of the establishment off): hidden, not an error. `fiscalStatus` lists only the `APPROVED` payments in that fiscal status and is refused like the fiscal routes refuse. `GET .../ledger/{paymentId}` is the screen of one payment.
          *
          *     **Required permission** (any of): `payment:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
         get: operations["PaymentsController_getLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/establishment/{establishmentId}/ledger/{paymentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one payment with all its details
+         * @description The payment as the cashier's list shows it (who collected it, how it ended, whether it can be voided) plus the order it paid with its lines and how its total was made, the till shift it came into (`session`, null when the till was closed), the courier who collected it on delivery, the receipt of a transfer, the reference a gateway left on it (`note`), the refunds of money asked for the order and, for an `APPROVED` payment, where it stands for invoicing (`fiscal`, null for a caller who could not call the fiscal routes; its whole history is `GET /establishments/{establishmentId}/fiscal/payments/{paymentId}/documents`). Any status: pending, collected, voided or rejected.
+         *
+         *     **Required permission** (any of): `payment:read`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["PaymentsController_getLedgerDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4739,7 +4875,7 @@ export interface paths {
         };
         /**
          * Read the setup checklist of an establishment
-         * @description The eleven steps of the dashboard checklist, in four blocks, each with its EFFECTIVE status: what the real data shows (a dish exists, a table exists, the online menu has a banner...) beats what the user stored, which beats `pending`. So a dish created from the menu screen completes its step with nobody writing to the checklist, and a step heals itself if the data is deleted. Also: the step to continue at, the progress count, whether the user hid the checklist or finished it, the facts behind the steps, the plan limits of THIS establishment (`max: null` = no limit or unreadable plan, never a made-up number) and `defaultsReady`.
+         * @description The twelve steps of the dashboard checklist, in four blocks, each with its EFFECTIVE status: what the real data shows (a dish exists, a table exists, the online menu has a banner...) beats what the user stored, which beats `pending`. So a dish created from the menu screen completes its step with nobody writing to the checklist, and a step heals itself if the data is deleted. Also: the step to continue at, the progress count, whether the user hid the checklist or finished it, the facts behind the steps, the plan limits of THIS establishment (`max: null` = no limit or unreadable plan, never a made-up number) and `defaultsReady`.
          *
          *     The first visit of a new establishment creates its row. Establishments that existed before the checklist start dismissed and completed. When a default area, category or menu is missing from an establishment older than 30 seconds (a background listener failed), this call creates it. Needs `establishment:update`.
          *
@@ -4766,12 +4902,13 @@ export interface paths {
         get?: never;
         /**
          * Write what the user did with one step
-         * @description Stores `status` (and the `meta` the client keeps with the step) for step `stepId`, 0 to 10, in one atomic write; answers the checklist as `GET` does. Idempotent: the same call twice leaves the same state (only `updatedAt` moves).
+         * @description Stores `status` (and the `meta` the client keeps with the step) for step `stepId`, 0 to 11, in one atomic write; answers the checklist as `GET` does. Idempotent: the same call twice leaves the same state (only `updatedAt` moves).
          *
          *     - Touching any step after the welcome also marks the welcome step `completed` (the user is past it).
          *     - `in_progress` opens the step: it becomes the current step while it is not done.
          *     - `skipped` is refused (400 `STEP_NOT_SKIPPABLE`) for steps 0, 1 and 10.
          *     - Completing step 10 finishes the checklist, like `POST .../onboarding/complete`.
+         *     - Step 11 (`plan`, the plan to start with) is stored only: the data never completes it and finishing the checklist does not need it.
          *     - A step the data already completed stays `completed` in the answer, whatever is written (the stored status is kept for when the data goes away).
          *     - `meta` REPLACES the stored one; leave it out (or `null`) to store none. At most 2000 characters of JSON.
          *
@@ -7398,7 +7535,7 @@ export interface paths {
         put?: never;
         /**
          * Send OrderNow the receipt of a transfer that pays the plan (administrators)
-         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. Multipart: the file in `receipt` (a PDF, JPEG, PNG or WebP of up to 10 MB, checked by its first bytes, never by its name or declared type) and, optionally, a `data` text part with the JSON `{"note": "..."}` (up to 280 characters, for OrderNow). Allowed in any state of the restaurant: paying in advance, in its grace, LOCKED or cancelled.
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. Multipart: the file in `receipt` (a PDF, JPEG, PNG or WebP of up to 10 MB, checked by its first bytes, never by its name or declared type) and, optionally, a `data` text part with the JSON `{"note": "...", "requestedPlanType": "PRO", "requestedMonths": 1}`, every property optional: `note` (up to 280 characters, for OrderNow), `requestedPlanType` (the paid plan the receipt pays for: it must be an ACTIVE paid plan, one of those listed by `GET /plans/active`) and `requestedMonths` (1 or 12, only with a plan, default 1). OrderNow sees them next to the receipt; they pay for nothing and do not decide what OrderNow registers. Allowed in any state of the restaurant: paying in advance, in its grace, LOCKED or cancelled.
          *
          *     It pays for NOTHING by itself: the restaurant stays where it is (a LOCKED one stays LOCKED) until OrderNow looks at the receipt and confirms it, which registers the payment (and emails the owner, as every registered payment does), or rejects it with a reason. The file is kept in the private bucket like the receipt of a payment (the bytes as received, their SHA-256), never public. One at a time: while one is PENDING another is refused (withdraw it first). Answers the billing, as `GET /establishments/{establishmentId}/billing` does, with `paymentClaim` PENDING. Limited to 10 requests per hour from one client IP address.
          *
@@ -7446,7 +7583,7 @@ export interface paths {
         };
         /**
          * Whether a restaurant is locked (anybody who works there)
-         * @description For ANY account with access to the restaurant (its owner, any of its active employees whatever the role: waiter, cook, cashier..., a super admin): `locked` is true when nothing entitles the restaurant to a plan (the entitlement is LOCKED), with `reason` CANCELLED, UNPAID or NO_PLAN. A restaurant whose owner is a super admin (nothing limits it) is never locked here. Nothing about money: the administrators read why and how to pay in `GET /establishments/{establishmentId}/billing`. A screen shows "restaurant suspended" instead of failing. Cheap: one read of the entitlement, and of the history only when it is LOCKED.
+         * @description For ANY account with access to the restaurant (its owner, any of its active employees whatever the role: waiter, cook, cashier..., a super admin): `locked` is true when nothing entitles the restaurant to a plan (the entitlement is LOCKED), with `reason` CANCELLED, UNPAID or NO_PLAN. Where the FREE plan is on (`FREE_PLAN_ENABLED`), a restaurant that nothing ever covered (NO_PLAN) is NOT locked: it is on the FREE plan, so only CANCELLED and UNPAID are answered (a restaurant that had a plan and lost it stays locked). A restaurant whose owner is a super admin (nothing limits it) is never locked here. Nothing about money: the administrators read why and how to pay in `GET /establishments/{establishmentId}/billing`. A screen shows "restaurant suspended" instead of failing. Cheap: one read of the entitlement, and of the history only when it is LOCKED.
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
@@ -7574,7 +7711,7 @@ export interface paths {
         put?: never;
         /**
          * Get the link to pay an order with Mercado Pago or MODO
-         * @description Public — no login needed, the order's tracking token is the credential. Returns the page where the diner pays, at the gateway chosen in the optional body (`gateway`; the first one the establishment has connected when omitted — Mercado Pago before MODO); the money goes straight to the establishment's own account. Idempotent: while a link is alive the same one is returned, and once it expired (a MODO one lives about 10 minutes) a new one is opened for the same payment. Nothing is charged by this call, and the order only moves when the gateway confirms the payment. Works for an order of a **PRE_PAID** establishment that waits (`PENDING`) with an `ONLINE` payment, and for an order of a **POST_PAID** one that the kitchen served completely (`AWAITING_PAYMENT`), which the diner pays from the phone. Limited to 10 requests per minute for one order tracking token from one client IP address.
+         * @description Public — no login needed, the order's tracking token is the credential. Returns the page where the diner pays, at the gateway chosen in the optional body (`gateway`; the first one the establishment has connected when omitted — Mercado Pago before MODO); the money goes straight to the establishment's own account. Idempotent: while a link is alive the same one is returned, and once it expired (a MODO one lives about 10 minutes) a new one is opened for the same payment. Nothing is charged by this call, and the order only moves when the gateway confirms the payment. Works for an order of a **PRE_PAID** establishment that waits (`PENDING`) with an `ONLINE` payment, for an order of a **POST_PAID** one that the kitchen served completely (`AWAITING_PAYMENT`), which the diner pays from the phone, and for a **delivery or take-away order with no table** that waits for its `ONLINE` payment. A take-away order is canceled by the system when its link has run out (the link lives `MERCADOPAGO_PREFERENCE_MINUTES`, 30 by default) plus 15 minutes of grace, unless the gateway says it was paid: `paymentExpiresAt` of the tracking says when. Limited to 10 requests per minute for one order tracking token from one client IP address.
          */
         post: operations["OnlinePaymentsController_openLink"];
         delete?: never;
@@ -7597,6 +7734,808 @@ export interface paths {
          * @description Public — no login needed, the order's tracking token is the credential. Looks the diner's payment up at Mercado Pago (as the establishment, by the payment's `external_reference`) and at MODO (the payment requests opened for it) and, if one is approved for exactly the amount owed, settles the order the same way the gateway's notification does: PRE_PAID orders go to the kitchen, POST_PAID orders are paid and closed. The web app calls it when the diner comes back from the gateway, so that a notification that never reached the API does not leave a paid order waiting. Nothing the caller sends is believed; it is idempotent and safe to repeat. Answers `paymentStatus: null` for an order with no online payment. Limited to 20 requests per minute for one order tracking token from one client IP address.
          */
         post: operations["OnlinePaymentsController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fiscal/admin/encryption-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read where the rotation of the credentials encryption key stands
+         * @description Counts only, never key material: the version of the key that encrypts new credentials and how many credentials still hold a private key under each version. The old key can be retired when no row names its version. It is a platform route (no `establishmentId`) and answers on a deployment without fiscal configuration too, with `currentKeyVersion` null.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["FiscalAdminController_getEncryptionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fiscal/admin/establishments/{establishmentId}/module": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the invoicing module switch of an establishment
+         * @description An establishment the module never reached reads `enabled = false` with `changedBy`, `changedAt` and `profileStatus` null: the read never creates the profile. `changedBy` and `changedAt` are returned by the superadmin routes only.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["FiscalAdminController_getModule"];
+        /**
+         * Switch the invoicing module on or off for an establishment
+         * @description The first `enabled: true` creates the fiscal profile (`NOT_CONFIGURED`, `OWN_CERTIFICATE`, not locked, no taxpayer or legal data, Transparencia block on) in the environment the deployment decides: `PRODUCTION` when `FISCAL_PRODUCTION_ENABLED` is on, `HOMOLOGATION` when it is off. A profile that already exists keeps its environment. Repeating the current value changes nothing and answers 200. Switching off keeps every row and is refused with 409 `FISCAL_DOCUMENTS_IN_FLIGHT` (`context.count`) while documents are pending, sending or unknown. The change records who made it and when.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["FiscalAdminController_setModule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the fiscal profile of an establishment
+         * @description The taxpayer, the environment, the status of the onboarding, the issuer legal data a printed voucher shows, whether that data is complete and which required fields are missing. It carries no key material, certificate or token. Needs `fiscal:read` (the administrators), so the cashier is refused. Answers 403 `FISCAL_MODULE_DISABLED` while the module is off and 503 `FISCAL_UNAVAILABLE` on a deployment without fiscal configuration.
+         *
+         *     **Required permission** (any of): `fiscal:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalProfileController_getProfile"];
+        /**
+         * Save the fiscal profile of an establishment
+         * @description Saves the CUIT, the legal name, the tax regime and an optional concepto, and answers the profile. The `environment` is optional too: left out, the stored one stays (a new profile takes it from the platform flag `FISCAL_PRODUCTION_ENABLED`: `PRODUCTION` when on, `HOMOLOGATION` when off), and it is still accepted so that an older client keeps working. Needs `fiscal:configure` (the administrators): the cashier and an administrator with `fiscal:read` alone get 403 before the body is validated. `moduleEnabled`, `status`, `regimeLocked` and `credentialMode` belong to the system and are refused as unknown properties. The CUIT cannot change while a credential is in use, and neither it nor the regime can change once the first production voucher locked them; a new CUIT or legal name discards the certificate request that waits. Sending a different environment is refused while documents are in flight and, to `PRODUCTION`, while the platform does not allow it; the status is then recomputed from the credentials of the new environment. A body without `environment` never changes it, so none of those refusals applies.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["FiscalProfileController_updateProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the credentials of an establishment
+         * @description The certificate in use (or the last that expired) with the alert it raises, the request that waits for its certificate and the latest connection test, for the current environment of the profile only. Public metadata: it never carries the private key, the request, the certificate text or a token. Needs `fiscal:read` (the administrators), so the cashier is refused. Answers 403 `FISCAL_MODULE_DISABLED` while the module is off and 503 `FISCAL_UNAVAILABLE` on a deployment without fiscal configuration.
+         *
+         *     **Required permission** (any of): `fiscal:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalCredentialsController_getCredentials"];
+        put?: never;
+        /**
+         * Generate a certificate request (key and CSR)
+         * @description Generates a new RSA 2048 key on the server and a PKCS#10 request (SHA-256) for the CUIT and legal name of the profile, in its current environment. The private key is kept encrypted and is never returned: the answer carries the public request, to be taken to ARCA. A renewal makes a new key too, and the certificate in use keeps working until the new one is uploaded. A request that already waits answers 409 `FISCAL_CSR_ALREADY_PENDING` unless `replacePending` is true, which destroys its key. A profile without CUIT or legal name answers 409 `FISCAL_PROFILE_INCOMPLETE`. Needs `fiscal:configure` (the administrators), so the cashier is refused. The body takes no other property: a private key or the clave fiscal is refused with 400.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalCredentialsController_requestCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/credentials/{credentialId}/csr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a certificate request
+         * @description The PEM of the request (PKCS#10) of one credential of the establishment, to be taken to ARCA, as a file attachment and not wrapped in the JSON envelope: `Content-Type: application/pkcs10` and `Content-Disposition: attachment; filename="ordernow-<cuit>-<environment>.csr"`. It is public material and carries no key. A credential of another establishment answers the same 404 as an unknown id. Needs `fiscal:read` (the administrators), so the cashier is refused.
+         *
+         *     **Required permission** (any of): `fiscal:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalCredentialsController_downloadCsr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/credentials/{credentialId}/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload the certificate ARCA issued for the pending request
+         * @description Checks the certificate in order and activates it only if every check passes: a PEM certificate block (found by content, with CRLF, blank lines and notes around it tolerated), no private key anywhere in the text, one readable certificate, a request that still waits, a validity that covers now, the CUIT of the profile, an issuer of the current environment and the public key of the pending request. Each refusal answers 400 with its own code and leaves the request waiting: `FISCAL_CERTIFICATE_NOT_PEM`, `FISCAL_CERTIFICATE_PRIVATE_KEY_SUBMITTED`, `FISCAL_CERTIFICATE_UNREADABLE`, `FISCAL_CERTIFICATE_EXPIRED`, `FISCAL_CERTIFICATE_NOT_YET_VALID`, `FISCAL_CERTIFICATE_CUIT_MISMATCH`, `FISCAL_CERTIFICATE_WRONG_ENVIRONMENT`, `FISCAL_CERTIFICATE_UNTRUSTED_ISSUER`, `FISCAL_CERTIFICATE_KEY_MISMATCH`; the text is never repeated in an answer, a log or the audit. On success, in one transaction, the request becomes the certificate in use; a certificate it replaces is superseded, its private key destroyed and its access tickets deleted, so the next login uses the new certificate. Needs `fiscal:configure` (the administrators), so the cashier is refused. The body takes `certificatePem` and no other property.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["FiscalCredentialsController_uploadCertificate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/credentials/{credentialId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a certificate request or the certificate in use
+         * @description Revokes the credential: a request that waits or the certificate in use becomes `REVOKED`, its private key and its key version are destroyed (the certificate, a public value, is kept as history) and, for the certificate in use, its access tickets are deleted and the profile moves to `SUSPENDED` (to `CSR_GENERATED` when a renewal request is waiting, and to `NOT_CONFIGURED` when a request is revoked and no certificate is in use). Revoking the certificate in use is refused with 409 `FISCAL_DOCUMENTS_IN_FLIGHT` (with `context.count`) while documents are pending, sending or unknown for its environment, and a credential that is already revoked, expired or superseded answers 409 `FISCAL_CREDENTIAL_ALREADY_FINAL`. Every revoke, and each 409 refusal, is audited with the email of the caller. The body is empty. Answers the credentials of the current environment of the profile. Needs `fiscal:configure` (the administrators), so the cashier is refused.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalCredentialsController_revokeCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/connection-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the connection to ARCA ("Probar conexión")
+         * @description Logs in to WSAA with the certificate in use (reusing a valid access ticket; the first test after a new certificate always logs in), asks `FEDummy` and makes one authenticated WSFE call (`FEParamGetPtosVenta`), which proves the certificate is associated to `wsfe` and the ticket is accepted. It succeeds only when the login went through, the three servers answer `OK` and the authenticated call was accepted; then the last test is stored with `ok = true`, the profile becomes `READY` (also from `SUSPENDED` after a renewal, and with the legal data incomplete) and every point of sale of the current environment is checked again with that same answer, counted in `pointsOfSale`: one ARCA refuses never fails the test. A failure stores `ok = false` with its code as the last test and leaves the status as it was (an expired certificate suspends the profile). Each call may be a login: it has the limit of the validation of a point of sale (the `fiscalConnection` throttler), counted per route. Every outcome is audited. The body is empty. Needs `fiscal:configure` (the administrators), so the cashier is refused.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalCredentialsController_testConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/points-of-sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the points of sale of an establishment
+         * @description The points of sale of the current environment of the profile, ordered by number, not paginated; `[]` when there is none. The same fields reach every caller: the number, its status, what ARCA said about it and, when it is `INVALID`, a Spanish hint as plain text. Needs `fiscal:read` OR `invoice:read` (either one suffices), so the administrators and the cashier can list. Makes no call to ARCA. Answers 403 `FISCAL_MODULE_DISABLED` while the module is off and 503 `FISCAL_UNAVAILABLE` on a deployment without fiscal configuration.
+         *
+         *     **Required permission** (any of): `fiscal:read`, `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalPointsOfSaleController_list"];
+        put?: never;
+        /**
+         * Register a point of sale
+         * @description Registers the number in the current environment of the profile, `UNVERIFIED`. With a certificate in use and ARCA reachable it is checked in the same call (listed, not blocked and not cancelled: `VALID`; otherwise `INVALID` with a Spanish hint). Without a certificate, with an incomplete profile or with an unreachable ARCA it stays `UNVERIFIED` and the call still answers 201: an unreachable ARCA never makes a point of sale `INVALID`. The same number may exist once per environment. The body takes `number` and no other property: `status`, `emissionType`, `isBlocked` and `fchBaja` come only from ARCA. Needs `fiscal:configure` (the administrators), so the cashier is refused.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalPointsOfSaleController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/points-of-sale/{pointOfSaleId}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate a point of sale against ARCA
+         * @description Re-runs the rule of PV-02 over a fresh list of ARCA for the current environment of the profile and answers the point of sale as stored: after a fix in ARCA an `INVALID` one becomes `VALID` with its error fields cleared. A point of sale of another establishment, an unknown id and one of the other environment answer the same 404 and ARCA is not asked. When the check cannot be completed the stored status is left as it was: 409 `FISCAL_CREDENTIALS_REQUIRED` (no certificate in use), 409 `FISCAL_PROFILE_INCOMPLETE`, 502 `ARCA_UNAVAILABLE`, 409 `ARCA_COMPUTER_NOT_AUTHORIZED` (ARCA does not accept the ticket for the CUIT), or the faults of the login of ARCA. Each call may be a login: it has the limit of the connection test (the `fiscalConnection` throttler), counted per route. The body is empty. Needs `fiscal:configure` (the administrators), so the cashier is refused.
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalPointsOfSaleController_validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the fiscal module is ready to issue
+         * @description The module probe for the users who invoice: the environment and the status of the profile, whether its required legal data is complete (and which fields are missing, by name), and `canIssue`, which is true only when the profile is `READY`, the legal data is complete, the environment has a `VALID` point of sale and it has an `ACTIVE` credential. `canIssue` is advisory: issuing a voucher still checks everything and may refuse for another reason. The answer carries no taxpayer, legal name, regime, certificate, key, token or other configuration. Needs `fiscal:read` OR `invoice:read` (either one suffices), so the administrators and the cashier can read it. It is read-only, makes no call to ARCA and is never cached, so it follows a profile edit, a connection test or a point of sale validation on the next request. A 200 means the module is on: answers 403 `FISCAL_MODULE_DISABLED` while it is off (or has no profile) and 503 `FISCAL_UNAVAILABLE` on a deployment without fiscal configuration.
+         *
+         *     **Required permission** (any of): `fiscal:read`, `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalStatusController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/receiver-vat-conditions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Receiver IVA conditions ARCA accepts for a class of voucher
+         * @description The `CondicionIVAReceptorId` values ARCA accepts for the voucher class given by `letter` (the letter is the class), with the description ARCA gives each, so a client can offer them without hard-coding them. The table is read from ARCA (`FEParamGetCondicionIvaReceptor`) for the current environment of the profile and cached in memory for 24 hours per environment and letter; `fetchedAt` is the moment ARCA was queried and a warm cache answers with no ARCA call. A cold cache needs an ARCA call made with the credentials of the establishment: a profile that is not `READY` answers 409 `FISCAL_NOT_READY` (with `context.status`), and an ARCA fault or timeout answers 503 `FISCAL_ARCA_UNAVAILABLE`, unless an expired copy exists, which is then served with its old `fetchedAt`. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalReferenceController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft an invoice from approved payments
+         * @description Creates a `DRAFT` invoice from 1 to 20 `APPROVED` payments of the establishment, prefilled for review: the lines (the payments own items when they add up to what was collected, else the items of their orders when they do, else one `Consumo — pago #<id>` line per payment), `collectedAmount`, `amountToInvoice` equal to it, a Consumidor Final receiver, the concepto of the profile and the voucher type of the regime (letter C for a Monotributo or Exento profile, letter B for a Responsable Inscripto one, whose lines take the IVA rate of their catalog item). The point of sale defaults to the only `VALID` one of the current environment. The payments are locked for the duration of the request so a void or another draft of the same payment cannot interleave; no payment or order is ever modified. The profile need not be `READY` but must hold the CUIT, the legal name and the regime. Needs `invoice:create`.
+         *
+         *     **Required permission** (any of): `invoice:create`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalDocumentsController_createDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one document
+         * @description The whole document: amounts, the issuer legal block frozen when it was issued (`issuer` is `null` while it is a `DRAFT`), the receiver with its address and the IVA condition label frozen at issue, the sale channel, the lines, the payments it invoices, and the CAE data and ARCA observations or errors once ARCA answered. A document of another establishment answers the same 404 as an unknown id. A client that received 202 from the issue reads this route until the status settles. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalDocumentsController_detail"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a draft, or a discarded document that never reached ARCA
+         * @description Deletes a `DRAFT` document, or a `DISCARDED` one that was never sent to ARCA, with its lines and payment links. The payments, their orders and their shifts are not touched: a payment of a deleted draft can be invoiced again. Only those two statuses can be deleted. An `AUTHORIZED` voucher is never deleted: reverse it with a credit note (and a credit note, by issuing the invoice again). Any other status answers 409 `FISCAL_DOCUMENT_NOT_DELETABLE` (`context { status, kind }`). A `DISCARDED` document that already has calls to ARCA on record (it came from `REJECTED` or `NEEDS_REVIEW`) answers 409 `FISCAL_DOCUMENT_HAS_ARCA_HISTORY` (`context { status, kind, attempts }`) and is kept as the audit. Needs `invoice:create` for an invoice and `invoice:credit` for a credit note. The body is empty.
+         *
+         *     **Required permission** (any of): `invoice:create`, `invoice:credit`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        delete: operations["FiscalDocumentsController_deleteDocument"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a draft or a rejected document
+         * @description Edits a `DRAFT` or `REJECTED` document: the amount to invoice (greater than zero, at most two decimals and 13 integer digits), the reason of the difference, the point of sale, the whole list of lines and the receiver (its document must suit its type: a CUIT or CUIL with a valid check digit, a DNI of 7 or 8 digits, "0" for a Consumidor Final; the address is typed by the user and never copied from a customer account). `revision` is required and must equal the stored one, otherwise 409 `FISCAL_DOCUMENT_REVISION_CONFLICT` with `context.currentRevision`; the write increments it. A document in any other status answers 409 `FISCAL_DOCUMENT_NOT_EDITABLE`. The body refuses `status`, `cae`, `cbteNro`, `collectedAmount`, `kind`, `saleChannel`, `issuer` and `paymentIds`. Needs `invoice:create` for an invoice and `invoice:credit` for a credit note (a credit note takes only `revision`, `amountToInvoice`, `lines` and `creditReason`).
+         *
+         *     **Required permission** (any of): `invoice:create`, `invoice:issue`, `invoice:credit`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        patch: operations["FiscalDocumentsController_updateDraft"];
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard a draft, a rejected or a reviewed document
+         * @description Discards a `DRAFT`, `REJECTED` or `NEEDS_REVIEW` document and releases its payments (released reason `DISCARDED`), so they can be invoiced again. A `PENDING`, `SENDING`, `UNKNOWN` or `AUTHORIZED` document answers 409 `FISCAL_DOCUMENT_NOT_DISCARDABLE`. Needs `invoice:create` for an invoice, `invoice:credit` for a credit note, or `invoice:issue` for a document of either kind in `NEEDS_REVIEW`. The body is empty.
+         *
+         *     **Required permission** (any of): `invoice:create`, `invoice:issue`, `invoice:credit`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalDocumentsController_discard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a draft or a rejected document
+         * @description Issues a `DRAFT` or `REJECTED` document: every precondition is checked first (profile `READY`, issuer legal data complete, a `VALID` point of sale, an `ACTIVE` credential, a total above zero that equals the sum of the lines, the reason of a difference, a receiver identified above the configured threshold, concepto 1 and a receiver condition ARCA accepts), then in ONE step the document becomes `PENDING` and freezes the issuer legal block, the receiver condition label and the Transparencia decision. The queue of its point of sale and voucher type is then run in the background: the number is reserved before anything is sent and ARCA is asked for the CAE. The call waits for the run at most `FISCAL_ISSUE_SYNC_WAIT_MS` (default 4000 ms) and answers the document as it stands: **200** when it has settled (`AUTHORIZED`, `REJECTED` or `NEEDS_REVIEW`), **202** with `Retry-After: 2` and a `Location` header when it is still `PENDING`, `SENDING` or `UNKNOWN` (the run keeps going; read the document with the detail route until it settles, which the reconciler also guarantees). Issuing is idempotent: a document that is already `PENDING`, `SENDING`, `UNKNOWN` or `AUTHORIZED` is answered as it is under the same 200 or 202 rule and nothing is sent again. The body is empty. Needs `invoice:issue` for an invoice and `invoice:credit` for a credit note.
+         *
+         *     **Required permission** (any of): `invoice:issue`, `invoice:credit`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalDocumentsController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/credit-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft a credit note that reverses an authorized invoice
+         * @description Creates a `CREDIT_NOTE` draft (Nota de Crédito C, `cbteTipo` 13) that reverses, fully or partially, the `AUTHORIZED` invoice of the route. It copies the letter, the receiver (frozen), the `concepto` and the environment of the invoice and defaults to its point of sale. With no `amount` and no `lines` it credits the whole creditable remainder and copies the lines of the invoice; with only `amount` it has one line that names the voucher it reverses; with `lines` their sum is the amount. The sum of the credit notes of an invoice that are not `DISCARDED` or `REJECTED` (drafts and credit notes in flight included) can never exceed its total: the check runs under a lock on the invoice, so two simultaneous requests cannot both pass it. `creditReason` (5 to 500 characters) is required. A credit note is issued, edited and discarded with `invoice:credit` through the routes of the documents. Needs `invoice:credit` (the administrators; the cashier is refused).
+         *
+         *     **Required permission** (any of): `invoice:credit`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalDocumentsController_createCreditNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/requeue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a document that waited for review back in its queue
+         * @description Moves a `NEEDS_REVIEW` document back to `PENDING` with no number and a NEW place at the back of the queue (behind the documents issued while it waited). It keeps the issuer legal block it froze. Nothing is sent by this call: the document is sent in its turn. It is never done automatically. Any other status answers 409 `FISCAL_DOCUMENT_NOT_REVIEWABLE`. It is also refused (409) when the document could never be sent from where the profile is now: a profile that is not `READY`, or moved to another environment or CUIT than the document (`FISCAL_NOT_READY`, `context.reason` `OTHER_ENVIRONMENT` or `OTHER_CUIT`), a point of sale that is not `VALID` (`FISCAL_POS_NOT_VALID`) or no active credential (`FISCAL_CREDENTIALS_REQUIRED`); such a document can still be discarded. WARNING: if the first send was in fact authorized by ARCA, sending it again can create a duplicate voucher, which only a credit note reverses. The body is empty. Needs `invoice:issue`.
+         *
+         *     **Required permission** (any of): `invoice:issue`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalDocumentsController_requeue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the documents of the establishment
+         * @description One page of summaries, newest first, never lines or payments (read one document for those). Every filter is optional and they combine: `status`, `kind`, `letter`, `pointOfSaleId`, `number` (exact voucher number; a document with no number never matches), `from` and `to` (days of the Argentina calendar on the creation time, both inclusive), `voucherFrom` and `voucherTo` (the voucher date, both inclusive, either one alone; together at most 366 days, with the start not after the end) and `paymentId` (the documents that link the payment, released links included). An unknown value or a range that is not valid answers 400. The scope is always the establishment of the route. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalDocumentsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every call made to ARCA for a document
+         * @description The audit of the calls the issuance engine made to ARCA for the document, oldest first: the operation (`FECompUltimoAutorizado`, `FECAESolicitar` or `FECompConsultar`), the voucher number, when it started and ended, how it ended (`OK`, `REJECTED`, `NOT_SENT`, `AMBIGUOUS`, `FAULT` or `PARSE_ERROR`), the codes ARCA answered, the request and response XML with Token and Sign replaced by `[REDACTED]`, and who triggered the call (a user e-mail or `system:reconciler`). A document that was never sent has none. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalDocumentsController_attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The approved payments of a day with their fiscal status
+         * @description One page of the `APPROVED` payments of the establishment collected on one day of its calendar (`day`, today by default), newest first, so a client can pick what to invoice. Each item carries the payment, its order and channel (found through either link between payment and order, null when there is none), its table (null for a delivery payment) and `fiscal`: `NOT_INVOICED` (never invoiced, or its document was discarded or fully credited), `IN_DRAFT` (a `DRAFT` or `REJECTED` document), `IN_PROGRESS` (`PENDING`, `SENDING`, `UNKNOWN` or `NEEDS_REVIEW`) or `INVOICED` (`AUTHORIZED`; a partial credit keeps it), with the id and status of the active document. Filters: `tableId`, `channel`, `fiscalStatus`. `size` defaults to 20 and is at most 50. Only reads. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalPaymentsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/payments/{paymentId}/fiscal-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a payment is invoiced
+         * @description Whether the payment sits in an active fiscal document and which one (`activeDocumentId`, `status`): what the "Facturar" button reads. A payment of a discarded document, or of an invoice that a credit note fully reversed, is not invoiced; a partial credit leaves it invoiced. A payment of another establishment is the same 404 as an unknown one. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalPaymentsController_fiscalStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/payments/{paymentId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fiscal history of a payment
+         * @description Where the payment stands now (`status`: `NOT_INVOICED`, `IN_DRAFT`, `IN_PROGRESS` or `INVOICED`, from its active link only, the same rule as `GET .../fiscal/payments`, and `activeDocumentId`, the invoice it is on now) and every invoice that ever held it, newest link first: the active one and the released ones (`releasedReason` `DISCARDED` or `CREDITED`, with `releasedAt`), each with its credit notes (id, number, total, status, dates) and what they take of it (`credited`). Each `id` opens with `GET .../fiscal/documents/{id}`. A payment whose invoice was fully credited reads `NOT_INVOICED` and can be invoiced again; its old invoice stays in the list as `CREDITED`. Any status of payment; one that is not `APPROVED` was never on a document. A payment of another establishment is the same 404 as an unknown one. Only reads. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalPaymentsController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/items/{itemId}/tax-rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the IVA rate of a catalog item
+         * @description Sets the ARCA IVA rate id of an item of the establishment (3 = 0%, 4 = 10.5%, 5 = 21%, 6 = 27%, 8 = 5%, 9 = 2.5%), creating its one row or replacing it. The rate is what the lines of the vouchers of letters A and B take for that item when they are drafted; a document that exists never changes with it. The catalog itself is not written. An item of another establishment is the same 404 as an unknown one. Needs `fiscal:configure` (the administrators).
+         *
+         *     **Required permission** (any of): `fiscal:configure`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["FiscalVatRatesController_setItemTaxRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/exports/sales.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the sales CSV of a period
+         * @description One row per `AUTHORIZED` invoice or credit note of the current environment of the profile whose voucher date falls between `from` and `to`, both inclusive, ordered by voucher date, voucher type, point of sale and number. A credit note carries negative amounts, so a column sum is the net of the period. 24 columns, RFC 4180 (comma, CRLF, UTF-8 with no byte-order mark); the receiver name is neutralised against spreadsheet formulas. An empty period answers the header row only. A raw file, not wrapped in the JSON envelope: `Content-Type: text/csv; charset=utf-8` and `Content-Disposition: attachment; filename="ventas-<cuit>-<from>-<to>.csv"`. Needs `invoice:read`; at most 10 requests a minute from one address.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalExportsController_salesCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/voucher": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The printable view of an authorized voucher
+         * @description Every datum needed to print or preview the voucher, built only from the stored document (the frozen issuer legal block, the receiver, the lines, the IVA rows, the CAE and the QR): amounts are integer cents with their text, the totals rows, the Transparencia block and the legends are decided by the server and a client prints what the view says. The same document always gives the same view, so a reprint equals the original. Only an `AUTHORIZED` document has a view (409 `FISCAL_DOCUMENT_NOT_AUTHORIZED` otherwise); `isTest` marks a homologation voucher. ARCA is never called. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalVouchersController_voucher"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The email attempts of a voucher
+         * @description The newest attempts to email the voucher, newest first and at most 50, each with the channel, the layout, the MASKED recipient (`j***@g***.com`; the clear address is stored and answered nowhere), the status (`SENDING`, `SENT` or `FAILED`), the consent as it was required and given, the error code of a failed send, who asked and when. A document never emailed answers an empty list, and so does one that is not `AUTHORIZED`. Readable even when email is not configured. Needs `invoice:read`.
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalVouchersController_deliveriesOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/deliveries/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email an authorized voucher
+         * @description Emails the PDF of the voucher (fixed subject, body and attachment: the route is not a generic relay). Checks, in this order, the first failure wins: the document is `AUTHORIZED` (404 / 409 `FISCAL_DOCUMENT_NOT_AUTHORIZED`); email is configured (503 `FISCAL_EMAIL_UNAVAILABLE`, `context.missing` names `MAIL_HOST` and/or `MAIL_FROM`); the diner consented when the voucher was issued in the venue (409 `FISCAL_DELIVERY_CONSENT_REQUIRED`: every `saleChannel` but `DELIVERY`, an unknown one included, needs `deliveryConsent: true`); the daily cap of the document (429 `FISCAL_DELIVERY_LIMIT_REACHED`); the PDF of the layout fits `FISCAL_VOUCHER_MAX_PDF_BYTES` (422 `FISCAL_VOUCHER_TOO_LARGE`). A refusal writes nothing. Then a delivery row is written with the MASKED recipient and the send waits at most `FISCAL_EMAIL_SYNC_WAIT_MS`: 200 with the row `SENT`, or `FAILED` with its `errorCode` (a failed send is data, not an HTTP error); 202 with the row `SENDING` while it runs (`Retry-After` and `Location` point at the log). Needs `invoice:send`; an `invoice:read` grant alone is refused.
+         *
+         *     **Required permission** (any of): `invoice:send`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FiscalVouchersController_sendEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/fiscal/documents/{documentId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The PDF of an authorized voucher
+         * @description Renders the stored voucher as a PDF: `layout=A4` (default, a sheet) or `TICKET80` / `TICKET58` (a thermal ticket of 80 or 58 mm whose page height is exactly its content, with the QR drawn as vectors). A raw file, not wrapped in the JSON envelope: `Content-Type: application/pdf` and `Content-Disposition: inline; filename="factura-c-00003-00000008.pdf"` (`attachment` with `download=true`; `nota-de-credito-c-...` for a credit note). Printing again is the same call: the render only reads the stored document, never calls ARCA and writes nothing, so a reprint is identical. A file above `FISCAL_VOUCHER_MAX_PDF_BYTES` answers 422 `FISCAL_VOUCHER_TOO_LARGE` with no PDF. Needs `invoice:read` (`invoice:send` alone is not enough).
+         *
+         *     **Required permission** (any of): `invoice:read`
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FiscalVouchersController_pdf"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8979,7 +9918,7 @@ export interface components {
              */
             phoneNumber?: string | null;
             /**
-             * @description Role names to assign. Honored only by POST /auth/register: every name must exist (400 otherwise) and rank strictly below the caller's highest role unless the caller is `ROLE_SUPER_ADMIN` (403 otherwise); an omitted, null or empty list assigns `ROLE_USER`. POST /auth/signup always assigns `ROLE_ADMIN` and POST /auth/register-first-user always assigns `ROLE_SUPER_ADMIN`
+             * @description Role names to assign. Honored only by POST /auth/register: every name must exist (400 otherwise) and rank strictly below the caller's highest role unless the caller is `ROLE_SUPER_ADMIN` (403 otherwise), except `ROLE_ADMIN` as the ONLY role together with an `establishmentId` that the caller OWNS (the administrator of that establishment); an omitted, null or empty list assigns `ROLE_USER`. POST /auth/signup always assigns `ROLE_ADMIN` and POST /auth/register-first-user always assigns `ROLE_SUPER_ADMIN`
              * @example [
              *       "ROLE_WAITER"
              *     ]
@@ -8991,7 +9930,7 @@ export interface components {
              */
             planType?: string | null;
             /**
-             * @description Workplace of a staff account. Honored only by POST /auth/register, and only when every role is a staff role (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`; 400 otherwise). The caller must have access to the establishment (403), which must exist (404) and have room for one more employee on the owner's plan (403 `PLAN_LIMIT_EXCEEDED`). With `ROLE_DELIVERY` the plan of the establishment has to include delivery too (403 `PLAN_LIMIT_EXCEEDED`; also with `employeeId`). The account and its active employee record are created in one transaction; the employee takes the account's name, email and phone, with position and department derived from the role (`department` overrides the department). Omitted, a staff account has no workplace, unless `employeeId` gives it one. To give the account to an employee already on file instead, send `employeeId`; with both, the employee has to work at this establishment (400 otherwise). POST /auth/signup and POST /auth/register-first-user ignore it
+             * @description Workplace of a staff account. Honored only by POST /auth/register, and only when every role is a staff role (`ROLE_WAITER`, `ROLE_CASHIER`, `ROLE_TICKET_HANDLER`, `ROLE_DELIVERY`) or the only role is `ROLE_ADMIN` (400 otherwise); for `ROLE_ADMIN` the caller must OWN the establishment (403 `Only the owner of the establishment can add an administrator to it`, also for an id that does not exist) and the record gets the position `Administrador` and the department `Administración`. The caller must have access to the establishment (403), which must exist (404) and have room for one more employee on the owner's plan (403 `PLAN_LIMIT_EXCEEDED`). With `ROLE_DELIVERY` the plan of the establishment has to include delivery too (403 `PLAN_LIMIT_EXCEEDED`; also with `employeeId`). The account and its active employee record are created in one transaction; the employee takes the account's name, email and phone, with position and department derived from the role (`department` overrides the department). Omitted, a staff account has no workplace, unless `employeeId` gives it one. To give the account to an employee already on file instead, send `employeeId`; with both, the employee has to work at this establishment (400 otherwise). POST /auth/signup and POST /auth/register-first-user ignore it
              * @example 12
              */
             establishmentId?: number | null;
@@ -9477,7 +10416,7 @@ export interface components {
          * @description Subscription plan tier
          * @enum {string}
          */
-        PlanType: "FREE" | "BASIC" | "PRO" | "ENTERPRISE";
+        PlanType: "FREE" | "LIGHT" | "BASIC" | "PRO" | "ENTERPRISE";
         /**
          * @description Lifecycle state of a subscription
          * @enum {string}
@@ -9615,6 +10554,16 @@ export interface components {
              * @example Cocina de autor
              */
             subtitle: string | null;
+            /**
+             * @description Whether the owner wants the logo drawn next to the title. It is only drawn when `logoUrl` is not null too
+             * @example true
+             */
+            showLogo: boolean;
+            /**
+             * @description The profile image of the establishment, which is its logo on the menu; null while it has none
+             * @example https://bucket.example.com/establishments/1/profile.webp
+             */
+            logoUrl: string | null;
         };
         CreateEstablishmentDto: {
             /**
@@ -9866,6 +10815,12 @@ export interface components {
              * @example Cocina de autor
              */
             subtitle?: string | null;
+            /**
+             * @description Show the profile image of the establishment (its logo) to the left of the title and the subtitle. Omitted: false
+             * @default false
+             * @example true
+             */
+            showLogo: boolean;
         };
         DeletedEstablishmentResponseDto: {
             /**
@@ -10257,6 +11212,11 @@ export interface components {
              */
             allowSeparateServing: boolean;
             /**
+             * @description Whether the public menu offers diners the "avoid allergens" filter. Off by default; the owner turns it on once the allergens of the dishes are loaded. The public menu card carries the same flag
+             * @example false
+             */
+            allergenFilterEnabled: boolean;
+            /**
              * @description Whether the establishment takes the diners' orders for delivery. The plan must also include delivery: the public menu card says whether it is accepting. The staff can still load a delivery order by hand whatever this says
              * @example false
              */
@@ -10480,6 +11440,11 @@ export interface components {
              * @example true
              */
             allowSeparateServing?: boolean;
+            /**
+             * @description Whether the public menu offers diners the "avoid allergens" filter: they pick allergens and every dish (or option of a dish) that declares one is hidden from the menu. Off by default: the filter is only as good as the allergens declared on the dishes and ingredients, so the owner turns it on once they are loaded. Even on, the menu shows nothing when no dish declares an allergen
+             * @example false
+             */
+            allergenFilterEnabled?: boolean;
             /**
              * @description Whether the establishment takes the diners' orders for delivery. Turning it on needs a plan that includes delivery (403 `PLAN_LIMIT_EXCEEDED`); turning it off needs nothing. The staff can still load a delivery order by hand whatever this says
              * @example false
@@ -12481,7 +13446,7 @@ export interface components {
          * @description What a notification of the system tells about; null for a notification written by hand. A client that does not know a kind shows its title and body as they are
          * @enum {string}
          */
-        SystemNotificationKind: "CASH_DIFFERENCE" | "CASH_OPENING_DIFFERENCE" | "CASH_WHILE_CLOSED" | "CASH_OPEN_OVERDUE" | "WAITER_TABLES_CHANGED" | "INGREDIENT_OUT" | "INGREDIENT_LOW" | "DELIVERY_ASSIGNED" | "COURIER_SETTLEMENT_REQUESTED" | "COURIER_SETTLEMENT_DIFFERENCE";
+        SystemNotificationKind: "CASH_DIFFERENCE" | "CASH_OPENING_DIFFERENCE" | "CASH_WHILE_CLOSED" | "CASH_OPEN_OVERDUE" | "WAITER_TABLES_CHANGED" | "INGREDIENT_OUT" | "INGREDIENT_LOW" | "DELIVERY_ASSIGNED" | "FISCAL_CERT_EXPIRING" | "FISCAL_CERT_EXPIRED" | "COURIER_SETTLEMENT_REQUESTED" | "COURIER_SETTLEMENT_DIFFERENCE";
         NotificationResponseDto: {
             /**
              * Format: uuid
@@ -12999,7 +13964,7 @@ export interface components {
             /** @description Recipe lines. Used only when the establishment's ingredient mode is BASIC or FULL — ignored in NONE */
             recipeIngredients?: components["schemas"]["RecipeIngredientInputDto"][];
             /**
-             * @description Allergens set directly on the item. Used only when the establishment's ingredient mode is NONE — in BASIC and FULL, allergens come from the recipe ingredients
+             * @description Allergens the owner declares on the item itself, in every ingredient mode. With recipe lines (BASIC and FULL) the item also carries the allergens of its recipe ingredients: `effectiveAllergens` is the union of both
              * @example [
              *       "GLUTEN",
              *       "DAIRY"
@@ -13319,14 +14284,14 @@ export interface components {
             /** @description Recipe lines (BASIC and FULL ingredient modes); empty when the item has none */
             recipeIngredients: components["schemas"]["RecipeIngredientResponseDto"][];
             /**
-             * @description Allergens set directly on the item (NONE ingredient mode)
+             * @description Allergens the owner declared on the item itself (any ingredient mode)
              * @example [
              *       "GLUTEN"
              *     ]
              */
             allergens: components["schemas"]["Allergen"][];
             /**
-             * @description Allergens that apply: the union of the recipe ingredients' allergens when the item has recipe lines, otherwise `allergens`
+             * @description Allergens that apply: the ones declared on the item (`allergens`) plus, when it has recipe lines, those of its recipe ingredients (a preparation counts everything it is made of), once each and in the order of the allergen list
              * @example [
              *       "GLUTEN",
              *       "DAIRY"
@@ -13389,6 +14354,30 @@ export interface components {
             optionGroups: components["schemas"]["OptionGroupResponseDto"][];
             /** @description The combo's components; empty for a `SIMPLE` item */
             comboComponents: components["schemas"]["ComboComponentResponseDto"][];
+        };
+        ItemCategoryOrderResponseDto: {
+            /** @example 3 */
+            categoryId: number;
+            /**
+             * @description Every dish filed under the category (as primary or secondary category), first to last: the ones the owner placed by their place, then the rest alphabetically
+             * @example [
+             *       12,
+             *       7,
+             *       30
+             *     ]
+             */
+            itemIds: number[];
+        };
+        ReorderItemsDto: {
+            /**
+             * @description Ids of dishes filed under the category, in the order they must be listed. They take the first places of the category in that order; the dishes left out follow, in the order they are listed in today
+             * @example [
+             *       12,
+             *       7,
+             *       30
+             *     ]
+             */
+            itemIds: number[];
         };
         UpdateItemDto: {
             /**
@@ -13495,7 +14484,7 @@ export interface components {
             /** @description Complete list of recipe lines, used when the establishment's ingredient mode is BASIC or FULL. In the NONE mode sending it only deletes the current lines */
             recipeIngredients?: components["schemas"]["RecipeIngredientInputDto"][];
             /**
-             * @description Complete set of allergens set directly on the item. Used only when the establishment's ingredient mode is NONE — ignored in BASIC and FULL
+             * @description Complete set of allergens the owner declares on the item itself, in every ingredient mode (replaces the current set). With recipe lines (BASIC and FULL) the item also carries the allergens of its recipe ingredients: `effectiveAllergens` is the union of both
              * @example [
              *       "GLUTEN",
              *       "DAIRY"
@@ -13842,6 +14831,11 @@ export interface components {
              * @example null
              */
             pausedUntil: string | null;
+            /**
+             * @description True when the establishment set an alias or a CBU, so a bank transfer can be offered as a way to pay a take-away order (the same as `delivery.transferAvailable`). Paying online with Mercado Pago or MODO is offered when `onlinePayments` (top level of the card) is true; paying at the local when the order is picked up is always possible
+             * @example true
+             */
+            transferAvailable: boolean;
         };
         MenuCardPromotionDto: {
             /** @example 9 */
@@ -13938,7 +14932,7 @@ export interface components {
             /** @example DISH */
             type: components["schemas"]["ItemType"];
             /**
-             * @description Allergens declared directly on the item. Allergens that only come from its ingredients are not included
+             * @description Allergens of the dish: the ones declared on the item plus those its recipe ingredients carry (a preparation counts everything it is made of, at any depth), in the order of the `Allergen` enum. The allergens of its options are not here: each choice of `optionGroups` says its own. An allergen nobody declared on the dish or in its recipe is simply absent: the list says what the venue declared, not that the dish is free of the rest
              * @example [
              *       "GLUTEN",
              *       "DAIRY"
@@ -14099,6 +15093,11 @@ export interface components {
              */
             allowSeparateServing: boolean;
             /**
+             * @description Whether the menu offers diners the "avoid allergens" filter (they pick allergens and every dish or option that declares one is hidden). True only when the owner turned it on; a settings row that never said reads as false. Always present. The menu still draws nothing when no dish declares an allergen (`effectiveAllergens`)
+             * @example false
+             */
+            allergenFilterEnabled: boolean;
+            /**
              * @description True when diners can pay their order online (with Mercado Pago or MODO): the establishment has connected at least one gateway and the platform has it on. When false, offer only the payment methods settled at the counter. Same as `onlineGateways` not being empty
              * @example false
              */
@@ -14121,7 +15120,7 @@ export interface components {
             };
             /** @description What the establishment offers for delivery: whether it takes delivery orders right now (switched on and the plan includes delivery), the fixed fee, its delivery radius (information only: nothing validates the address against it) and whether a transfer can be chosen. The bank data itself is NOT here: only whoever orders by transfer sees it. Order with `channel: DELIVERY` on `POST /orders/guest` */
             delivery: components["schemas"]["MenuCardDeliveryDto"];
-            /** @description What the establishment offers for take-away: whether it takes the diners' take-away orders right now (switched on and not paused). The diner picks it up and pays at the local. Order with `channel: TAKEAWAY`, `customerName` and `customerPhone` and no `qrToken` on `POST /orders/guest` */
+            /** @description What the establishment offers for take-away: whether it takes the diners' take-away orders right now (switched on and not paused). The diner picks it up, and pays at the local or, before that, online or by transfer (`transferAvailable`; `onlinePayments` at the top level). Order with `channel: TAKEAWAY`, `customerName` and `customerPhone` and no `qrToken` on `POST /orders/guest` */
             takeaway: components["schemas"]["MenuCardTakeawayDto"];
             /** @description Menus that are available, carry the requested channel and are inside their schedule right now, ordered by `priority` (highest first) then id */
             menus: components["schemas"]["MenuCardMenuDto"][];
@@ -15048,6 +16047,35 @@ export interface components {
             size: number;
             number: number;
         };
+        CustomerFavoritesDto: {
+            /**
+             * @description The ids of the starred items (`item.id` of the menu card), the one starred last first
+             * @example [
+             *       12,
+             *       7,
+             *       31
+             *     ]
+             */
+            itemIds: number[];
+        };
+        ImportCustomerFavoritesDto: {
+            /**
+             * @description The item ids the diner starred while signed out (kept in the browser). Ids that are not an item are ignored; up to 100
+             * @example [
+             *       12,
+             *       7,
+             *       31
+             *     ]
+             */
+            itemIds: number[];
+        };
+        ImportedCustomerFavoritesDto: {
+            /**
+             * @description How many favorites were added (the ones the account already had and the ids that are not an item are not counted)
+             * @example 3
+             */
+            added: number;
+        };
         MarketingConsentDto: {
             /** @example La Parrilla */
             establishmentName: string;
@@ -15078,7 +16106,7 @@ export interface components {
             establishmentName: string;
         };
         /**
-         * @description Why a canceled order was closed, so the page can tell the two apart: `REJECTED` when the local turned it down, `EXPIRED` when nobody at the local answered it in time and the system closed it (the stock went back and nothing was charged: an order with a payment waiting is never expired). Always read together with `status`: it is `CANCELED` for both. Null while the order is not canceled, and for an order canceled any other way or before this field existed: show the generic canceled message then
+         * @description Why a canceled order was closed, so the page can tell the two apart: `REJECTED` when the local turned it down, `EXPIRED` when nobody at the local answered it in time and the system closed it (the stock went back and nothing was charged). It also closes a take-away order whose payment was never made: an online one whose link ran out and a transfer nobody sent a receipt for (see `paymentExpiresAt`); a delivery order with a payment to resolve is never expired. Always read together with `status`: it is `CANCELED` for both. Null while the order is not canceled, and for an order canceled any other way or before this field existed: show the generic canceled message then
          * @enum {string}
          */
         OrderCancelCause: "REJECTED" | "EXPIRED";
@@ -15291,7 +16319,7 @@ export interface components {
              */
             status: components["schemas"]["OrderState"];
             /**
-             * @description Why a canceled order was closed, so the page can tell the two apart: `REJECTED` when the local turned it down, `EXPIRED` when nobody at the local answered it in time and the system closed it (the stock went back and nothing was charged: an order with a payment waiting is never expired). Always read together with `status`: it is `CANCELED` for both. Null while the order is not canceled, and for an order canceled any other way or before this field existed: show the generic canceled message then
+             * @description Why a canceled order was closed, so the page can tell the two apart: `REJECTED` when the local turned it down, `EXPIRED` when nobody at the local answered it in time and the system closed it (the stock went back and nothing was charged). It also closes a take-away order whose payment was never made: an online one whose link ran out and a transfer nobody sent a receipt for (see `paymentExpiresAt`); a delivery order with a payment to resolve is never expired. Always read together with `status`: it is `CANCELED` for both. Null while the order is not canceled, and for an order canceled any other way or before this field existed: show the generic canceled message then
              * @example EXPIRED
              */
             cancelCause: (string & components["schemas"]["OrderCancelCause"]) | null;
@@ -15334,7 +16362,7 @@ export interface components {
              */
             paymentStatus: (string & components["schemas"]["PaymentStatus"]) | null;
             /**
-             * @description Whether the diner can pay the order online right now, with any gateway: the establishment has one connected and the order is payable online (a PRE_PAID one waiting with an `ONLINE` payment, or a POST_PAID one served completely). Always false for a take-away order with no table: it is paid at the local, when picked up. When true, `POST /orders/track/{trackingToken}/online-payment` returns the page to pay at. Same as `onlinePaymentGateways` not being empty
+             * @description Whether the diner can pay the order online right now, with any gateway: the establishment has one connected and the order is payable online (a PRE_PAID one waiting with an `ONLINE` payment, a POST_PAID one served completely, or a delivery or take-away order with no table waiting with its `ONLINE` payment). False for a take-away order with no table that has no online payment: it is paid at the local, when picked up. When true, `POST /orders/track/{trackingToken}/online-payment` returns the page to pay at. Same as `onlinePaymentGateways` not being empty
              * @example false
              */
             onlinePaymentAvailable: boolean;
@@ -15350,8 +16378,14 @@ export interface components {
             deliveryFee: number;
             /** @description The delivery of a delivery order: its state, the estimated time, the courier's first name and the address it goes to. Null for any other order */
             delivery: components["schemas"]["TrackDeliveryDto"] | null;
-            /** @description Only for an order the diner chose to pay by transfer and that is not closed: the account to transfer to, the exact amount and the receipt. Alias and CBU are shown to nobody else. Null otherwise. Send the receipt with `POST /orders/track/{trackingToken}/transfer-proof` */
+            /** @description Only for an order with no table (delivery or take-away) that the diner chose to pay by transfer and that is not closed: the account to transfer to, the exact amount and the receipt. Alias and CBU are shown to nobody else. Null otherwise. Send the receipt with `POST /orders/track/{trackingToken}/transfer-proof` */
             transfer: components["schemas"]["TrackTransferDto"] | null;
+            /**
+             * Format: date-time
+             * @description The moment the system cancels this take-away order if it is still not paid (ISO 8601, UTC): for an `ONLINE` payment, when its link (and the grace the gateway needs to confirm a payment) has run out; for a `TRANSFER` with no receipt waiting for the cashier, `ORDER_TRANSFER_WINDOW_MINUTES` (60 by default) after the order was placed or after the cashier asked for another receipt. The page can show the countdown. Null when no deadline applies: the order is paid at the local when picked up, the receipt is waiting for the cashier to review (it never expires then), the payment is already made, the order is closed, or it is not a take-away order with no table
+             * @example 2026-12-06T15:45:00.000Z
+             */
+            paymentExpiresAt: string | null;
             /**
              * @description The gateways the diner can pay the order with right now (empty when it cannot be paid online). Offer one button per gateway and send the chosen one as `gateway` to `POST /orders/track/{trackingToken}/online-payment`
              * @example [
@@ -15498,12 +16532,12 @@ export interface components {
              */
             customerName: string;
             /**
-             * @description How the guest pays. Required when the establishment is PRE_PAID (the order fails with 400 without it); ignored when POST_PAID. **A delivery order always needs it** and takes `ONLINE`, `TRANSFER` or `CASH` (to the courier); `TRANSFER` needs the establishment to have set an alias or a CBU (409 `TRANSFER_NOT_AVAILABLE`). **A take-away order does not read it**: it is paid at the local when picked up
+             * @description How the guest pays. Required when the establishment is PRE_PAID (the order fails with 400 without it); ignored when POST_PAID. **A delivery order always needs it** and takes `ONLINE`, `TRANSFER` or `CASH` (to the courier); `TRANSFER` needs the establishment to have set an alias or a CBU (409 `TRANSFER_NOT_AVAILABLE`). **A take-away order** (no `qrToken`) takes `ONLINE` (Mercado Pago or MODO: needs a gateway connected, 409 `ONLINE_PAYMENTS_UNAVAILABLE`), `TRANSFER` (needs an alias or a CBU, 409 `TRANSFER_NOT_AVAILABLE`) or `CASH`, and `CASH` or no value means it is paid at the local when picked up; any other value is a 400. The discount the establishment gives for the method chosen is applied to the order
              * @example CASH
              */
             paymentMethod?: components["schemas"]["PaymentMethod"];
             /**
-             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. `DELIVERY` without a `qrToken` places an order for delivery (needs `delivery` and the establishment taking delivery orders: 409 `DELIVERY_NOT_AVAILABLE`); it starts `PENDING_APPROVAL` whatever the checkout mode and goes to the kitchen when the cashier approves it or when its online payment is accredited. `TAKEAWAY` without a `qrToken` places a take-away order picked up at the local (needs `customerPhone` and the establishment taking take-away orders: 409 `TAKEAWAY_NOT_AVAILABLE`); it has no table, no delivery and no fee, starts `PENDING_APPROVAL` whatever the checkout mode and is paid at the local when picked up. A take-away order from a phone that already has 2 take-away orders waiting for the local's approval is refused with 409 `TOO_MANY_WAITING_ORDERS` (it only stops an accidental duplicate: it is not protection against abuse)
+             * @description Ordering channel; decides which menus and promotions apply. Defaults to `DINE_IN`. `DELIVERY` without a `qrToken` places an order for delivery (needs `delivery` and the establishment taking delivery orders: 409 `DELIVERY_NOT_AVAILABLE`); it starts `PENDING_APPROVAL` whatever the checkout mode and goes to the kitchen when the cashier approves it or when its online payment is accredited. `TAKEAWAY` without a `qrToken` places a take-away order picked up at the local (needs `customerPhone` and the establishment taking take-away orders: 409 `TAKEAWAY_NOT_AVAILABLE`); it has no table, no delivery and no fee, starts `PENDING_APPROVAL` whatever the checkout mode and is paid at the local when picked up, or online or by transfer when `paymentMethod` says so (see `paymentMethod`). A take-away order from a phone that already has 2 take-away orders waiting for the local's approval is refused with 409 `TOO_MANY_WAITING_ORDERS` (it only stops an accidental duplicate: it is not protection against abuse)
              * @example DINE_IN
              */
             channel?: components["schemas"]["MenuChannel"];
@@ -16190,7 +17224,7 @@ export interface components {
              */
             paymentId: number | null;
             /**
-             * @description Method of the payment attached to the order (`paymentId`); null while the order has none. Filled in by the order lists (`GET /orders/establishment/{establishmentId}` with or without `state`, and `/active`) and by the `pendingOrders` snapshot sent when subscribing to `/topic/checkout/{establishmentId}` (the same list filtered to PENDING_APPROVAL, whose orders have no payment yet, so it is null there). `GET /orders/{id}`, the other routes that answer an order and the live events leave the field out, even when `paymentId` is set
+             * @description Method of the payment attached to the order (`paymentId`); null while the order has none. Filled in by the order lists (`GET /orders/establishment/{establishmentId}` with or without `state`, and `/active`), by `GET /orders/{id}` and by the `pendingOrders` snapshot sent when subscribing to `/topic/checkout/{establishmentId}` (the same list filtered to PENDING_APPROVAL: a delivery or take-away order of the online menu waits there with the `ONLINE` or `TRANSFER` payment the diner chose, and with none when it is paid at the local or to the courier). A take-away order with a PENDING `ONLINE` payment cannot be approved by the cashier, only rejected: the payment of the diner sends it to the kitchen by itself. The other routes that answer an order leave the field out, even when `paymentId` is set
              * @example null
              */
             paymentMethod?: (string & components["schemas"]["PaymentMethod"]) | null;
@@ -16206,7 +17240,7 @@ export interface components {
             deliveryFee: number;
             /** @description The delivery of an order of the `DELIVERY` channel: address, phone, how the diner chose to pay, the state and the courier. Absent for any other order */
             delivery?: components["schemas"]["OrderDeliveryDto"] | null;
-            /** @description The receipt of the transfer a delivery order is paid with, so the cashier can verify it before approving. Filled in where `paymentMethod` is (the order lists); null for an order not paid by transfer */
+            /** @description The receipt of the transfer an order with no table (delivery or take-away from the online menu) is paid with, so the cashier can verify it before approving. Filled in where `paymentMethod` is (the order lists and `GET /orders/{id}`); null for an order not paid by transfer */
             transferProof?: components["schemas"]["OrderTransferProofDto"] | null;
             /**
              * @description How many times staff replaced the lines of the order (`PUT /orders/{id}/items`): 0 when it is placed, +1 per edit. Send it back as `expectedRevision` when editing; a `409 ORDER_REVISION_CONFLICT` means the order changed since this copy was read, so read it again
@@ -16873,6 +17907,23 @@ export interface components {
              */
             processedAt: string | null;
         };
+        /**
+         * @description The rule of `GET /establishments/{establishmentId}/fiscal/payments`, from the ACTIVE fiscal link only: `NOT_INVOICED` (never invoiced, its draft discarded or its invoice fully credited: it can be invoiced), `IN_DRAFT` (a `DRAFT` or `REJECTED` document), `IN_PROGRESS` (`PENDING`, `SENDING`, `UNKNOWN` or `NEEDS_REVIEW`) or `INVOICED` (`AUTHORIZED`; a partial credit keeps it)
+         * @enum {string}
+         */
+        PaymentFiscalStatus: "NOT_INVOICED" | "IN_DRAFT" | "IN_PROGRESS" | "INVOICED";
+        PaymentLedgerFiscalDto: {
+            /**
+             * @description The rule of `GET /establishments/{establishmentId}/fiscal/payments`, from the ACTIVE fiscal link only: `NOT_INVOICED` (never invoiced, its draft discarded or its invoice fully credited: it can be invoiced), `IN_DRAFT` (a `DRAFT` or `REJECTED` document), `IN_PROGRESS` (`PENDING`, `SENDING`, `UNKNOWN` or `NEEDS_REVIEW`) or `INVOICED` (`AUTHORIZED`; a partial credit keeps it)
+             * @example INVOICED
+             */
+            status: components["schemas"]["PaymentFiscalStatus"];
+            /**
+             * @description The fiscal document the payment is on now (open it with `GET /establishments/{establishmentId}/fiscal/documents/{id}`); null when it is on none
+             * @example 41
+             */
+            documentId: number | null;
+        };
         PaymentLedgerRowDto: {
             /**
              * @description Payment id
@@ -16938,16 +17989,250 @@ export interface components {
             voidedAt?: string | null;
             /** @description VOIDED payments: why */
             voidReason?: string | null;
-            /** @description The cashier can void it now (`POST .../void`): it is APPROVED, in the shift of the till that is open, not an online or courier payment and the order has no refund */
+            /** @description The cashier can void it now (`POST .../void`): it is APPROVED, in the shift of the till that is open, not an online or courier payment, the order has no refund and the payment is not in a fiscal document that is still in force */
             voidable: boolean;
             /**
-             * @description Why an APPROVED payment cannot be voided; null when it can, and for a payment that is not APPROVED
+             * @description Why an APPROVED payment cannot be voided; null when it can, and for a payment that is not APPROVED. `FISCAL_DOCUMENT`: the payment is held by a fiscal document that is still in force (a draft, an invoice in process or an authorized one) and is evaluated last
              * @enum {string|null}
              */
-            voidBlockedBy: "ONLINE" | "COURIER" | "SHIFT_CLOSED" | "REFUNDED" | null;
+            voidBlockedBy: "ONLINE" | "COURIER" | "SHIFT_CLOSED" | "REFUNDED" | "FISCAL_DOCUMENT" | null;
+            /** @description Where the payment stands for invoicing. Null for a payment that is not `APPROVED` (only a collected payment can be invoiced), and null on EVERY row when the caller could not read the fiscal routes: no `invoice:read`, none of the roles `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`, the server has no fiscal configuration or the fiscal module of the establishment is off. That is not an error: the block is simply hidden */
+            fiscal: components["schemas"]["PaymentLedgerFiscalDto"] | null;
         };
         /** @enum {string} */
-        LedgerScope: "DAY" | "SHIFT";
+        LedgerScope: "DAY" | "SHIFT" | "RANGE";
+        PaymentLedgerOrderDto: {
+            /**
+             * @description State of the order
+             * @example COMPLETED
+             */
+            state: string;
+            /**
+             * Format: date-time
+             * @description When the order was placed
+             */
+            createdAt: string;
+            /** @description The phone the diner left (a delivery or an online take-away) */
+            customerPhone: string | null;
+            /** @description After packs, before discounts */
+            subtotal: number | null;
+            /** @description Every discount of the order (promotions and the payment method) */
+            discountTotal: number | null;
+            /**
+             * @description The part of the discount that comes from the way it was paid (the establishment’s discount for that method); 0 when none
+             * @example 0
+             */
+            paymentDiscount: number;
+            /**
+             * @description The delivery fee of a delivery order; 0 otherwise
+             * @example 0
+             */
+            deliveryFee: number;
+            /** @description What the order cost: subtotal - discounts + delivery fee */
+            total: number | null;
+        };
+        PaymentLedgerItemDto: {
+            /**
+             * @description The name of the dish when it was ordered
+             * @example Margherita Pizza
+             */
+            name: string;
+            /** @example 2 */
+            quantity: number;
+            /**
+             * @description Price of one unit: base price + options + pack surcharge
+             * @example 6250
+             */
+            unitPrice: number;
+            /**
+             * @description What the line costs after its own discount
+             * @example 12500
+             */
+            lineTotal: number;
+            /**
+             * @description The promotion discount of the line (0 when it has none)
+             * @example 0
+             */
+            discount: number;
+            /** @description The note the diner or the waiter wrote on the line */
+            notes: string | null;
+            /**
+             * @description Halves, options, extras and removals of the line, in the words of the kitchen ticket
+             * @example [
+             *       "Extra: Cheddar",
+             *       "Sin: Cebolla"
+             *     ]
+             */
+            modifiers: string[];
+        };
+        PaymentLedgerSessionDto: {
+            /** @example 12 */
+            id: number;
+            /**
+             * @example OPEN
+             * @enum {string}
+             */
+            status: "OPEN" | "CLOSED";
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            closedAt: string | null;
+            /** @description Email of whoever opened the till */
+            openedBy: string;
+        };
+        PaymentLedgerCourierDto: {
+            /** @description Name of the courier */
+            name: string | null;
+            /** @description The cash is still in the courier’s hands (he has not handed it in) */
+            cashHeld: boolean;
+            /** @description The courier handed it in with a settlement the cashier accepted */
+            settled: boolean;
+        };
+        PaymentLedgerProofDto: {
+            /** @description Where the image of the receipt is */
+            url: string;
+            /** Format: date-time */
+            uploadedAt: string | null;
+            /**
+             * @description How many receipts the diner has sent
+             * @example 1
+             */
+            sentCount: number;
+            /** @description The cashier asked for another receipt and the diner has not sent it yet */
+            requestedAnother: boolean;
+        };
+        PaymentLedgerRefundDto: {
+            /** @example 7 */
+            id: number;
+            /**
+             * @example APPROVED
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            /** @description The amount refunded */
+            amount: number | null;
+            /** @description Why it was asked for (the `OrderReturnReason` code) */
+            reason: string;
+            /** @description How the money went back, as the cashier chose it */
+            refundMethod: string | null;
+            /** @description Email of whoever asked for it */
+            requestedBy: string;
+            /** @description Email of whoever decided it */
+            resolvedBy: string | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PaymentLedgerDetailDto: {
+            /**
+             * @description Payment id
+             * @example 42
+             */
+            id: number;
+            /**
+             * @description The order the payment is for (the "#051" of the cashier’s screens); null for a payment with no order
+             * @example 51
+             */
+            orderId: number | null;
+            /**
+             * @description The table number, or the label of the group of joined tables ("4 + 5 + 6"); null for an order with no table (delivery, take-away at the counter) or a payment with no table
+             * @example 5
+             */
+            tableLabel: string | null;
+            /**
+             * @description The customer name of the order, when it has one
+             * @example Ana
+             */
+            customerName: string | null;
+            /**
+             * @description The channel of the order (`DINE_IN`, `DELIVERY`...), null with no order
+             * @example DINE_IN
+             */
+            channel: string | null;
+            /**
+             * @description How the payment was made
+             * @example CASH
+             */
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            /**
+             * @description Amount of the payment
+             * @example 12500.5
+             */
+            amount: number;
+            /**
+             * @description Where the payment stands
+             * @example APPROVED
+             */
+            status: components["schemas"]["PaymentStatus"];
+            /**
+             * @description Email of whoever collected it (the approver); null when nobody did (a gateway confirmation names the gateway)
+             * @example cashier@lapizzeria.com
+             */
+            collectedBy: string | null;
+            /**
+             * Format: date-time
+             * @description When the money came in (approval time), or when the payment was opened for one that was never approved
+             * @example 2026-11-28T21:20:47.000Z
+             */
+            collectedAt: string;
+            /** @description REJECTED payments: who turned it down */
+            rejectedBy?: string | null;
+            /** @description REJECTED payments: why */
+            rejectReason?: string | null;
+            /** @description VOIDED payments: who took it back */
+            voidedBy?: string | null;
+            /**
+             * Format: date-time
+             * @description VOIDED payments: when
+             */
+            voidedAt?: string | null;
+            /** @description VOIDED payments: why */
+            voidReason?: string | null;
+            /** @description The cashier can void it now (`POST .../void`): it is APPROVED, in the shift of the till that is open, not an online or courier payment, the order has no refund and the payment is not in a fiscal document that is still in force */
+            voidable: boolean;
+            /**
+             * @description Why an APPROVED payment cannot be voided; null when it can, and for a payment that is not APPROVED. `FISCAL_DOCUMENT`: the payment is held by a fiscal document that is still in force (a draft, an invoice in process or an authorized one) and is evaluated last
+             * @enum {string|null}
+             */
+            voidBlockedBy: "ONLINE" | "COURIER" | "SHIFT_CLOSED" | "REFUNDED" | "FISCAL_DOCUMENT" | null;
+            /** @description Where the payment stands for invoicing. Null for a payment that is not `APPROVED` (only a collected payment can be invoiced), and null on EVERY row when the caller could not read the fiscal routes: no `invoice:read`, none of the roles `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`, `ROLE_CASHIER`, the server has no fiscal configuration or the fiscal module of the establishment is off. That is not an error: the block is simply hidden */
+            fiscal: components["schemas"]["PaymentLedgerFiscalDto"] | null;
+            /**
+             * Format: date-time
+             * @description When the payment was opened
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When it was approved
+             */
+            approvedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When it was turned down (REJECTED payments)
+             */
+            rejectedAt: string | null;
+            /**
+             * @description What the approval left on it: a gateway payment names the gateway and its reference
+             * @example Mercado Pago #123
+             */
+            note: string | null;
+            /** @description The order it paid; null for a payment with no order */
+            order: components["schemas"]["PaymentLedgerOrderDto"] | null;
+            /** @description What was paid for: the lines of the order (or, with no order, of the payment itself) */
+            items: components["schemas"]["PaymentLedgerItemDto"][];
+            /** @description The till shift the money came into; null when the till was closed */
+            session: components["schemas"]["PaymentLedgerSessionDto"] | null;
+            /** @description Set when a courier collected it on delivery */
+            courier: components["schemas"]["PaymentLedgerCourierDto"] | null;
+            /** @description The receipt of a transfer, when the diner sent one */
+            proof: components["schemas"]["PaymentLedgerProofDto"] | null;
+            /** @description The refunds of money asked for the order */
+            refunds: components["schemas"]["PaymentLedgerRefundDto"][];
+            /** @description A fiscal document that is still in force holds the payment */
+            fiscallyLinked: boolean;
+        };
         PaymentSummaryDto: {
             /**
              * @description Payment method these totals belong to
@@ -17076,18 +18361,18 @@ export interface components {
         };
         OnboardingStepDto: {
             /**
-             * @description The id of the step, 0 to 10. The order of the checklist
+             * @description The id of the step, 0 to 11. Stable, and not the order the steps are shown in: `plan` (11) was added after the summary
              * @example 5
              */
             id: number;
             /**
-             * @description `welcome`, `local`, `hours`, `categories`, `menus`, `dishes`, `ingredients`, `areas`, `tables`, `payment` or `summary`. Stable: clients identify a step by it
+             * @description `welcome`, `local`, `hours`, `categories`, `menus`, `dishes`, `ingredients`, `areas`, `tables`, `payment`, `summary` or `plan`. Stable: clients identify a step by it
              * @example dishes
              * @enum {string}
              */
-            key: "welcome" | "local" | "hours" | "categories" | "menus" | "dishes" | "ingredients" | "areas" | "tables" | "payment" | "summary";
+            key: "welcome" | "local" | "hours" | "categories" | "menus" | "dishes" | "ingredients" | "areas" | "tables" | "payment" | "summary" | "plan";
             /**
-             * @description The block it belongs to: 1 base of the local (steps 0 to 2), 2 menu and offer (3 to 6), 3 operation and floor (7 to 9), 4 closing (10)
+             * @description The block it belongs to: 1 base of the local (steps 0 to 2 and 11), 2 menu and offer (3 to 6), 3 operation and floor (7 to 9), 4 closing (10)
              * @example 2
              */
             block: number;
@@ -17097,7 +18382,7 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "in_progress" | "completed" | "skipped";
-            /** @description Whether the step can be marked `skipped`. The welcome, the local and the summary cannot */
+            /** @description Whether the step can be marked `skipped`. The welcome, the local and the summary cannot; the plan can */
             skippable: boolean;
             /**
              * @description `derived`: the status comes from the data of the establishment. `stored`: it is what the user last did with the step (`pending` when they never touched it)
@@ -17194,10 +18479,10 @@ export interface components {
             tables: components["schemas"]["LimitUsageDto"];
         };
         OnboardingStateDto: {
-            /** @description The eleven steps, in order, with their effective status */
+            /** @description The twelve steps, in id order (clients order them as they show them), with their effective status */
             steps: components["schemas"]["OnboardingStepDto"][];
             /**
-             * @description The step the "continue" button opens: the one the user opened last while it is still in progress, else the first step that is neither completed nor skipped (the summary when all are done)
+             * @description The step the "continue" button opens: the one the user opened last while it is still in progress, else the first step in id order (not display order) that is neither completed nor skipped (the summary when all are done). Clients that show the steps in another order decide what to open next themselves
              * @example 5
              */
             currentStep: number;
@@ -17206,7 +18491,7 @@ export interface components {
              * @example 4
              */
             doneCount: number;
-            /** @example 11 */
+            /** @example 12 */
             totalSteps: number;
             /** @description The user hid the checklist. Establishments that existed before the checklist start dismissed */
             isDismissed: boolean;
@@ -17784,6 +19069,11 @@ export interface components {
              * @example EXPIRED
              */
             cancelCause: (string & components["schemas"]["OrderCancelCause"]) | null;
+            /**
+             * @description How the order was to be paid: the method of its payment, or null when it has none (an order paid at the local, when it is collected, or one canceled before any payment was made). It tells apart the two orders `cancelCause` `EXPIRED` covers: `EXPIRED` with `ONLINE` or `TRANSFER` means the diner did not pay in time (the system closed an order that waited for a payment); `EXPIRED` with `CASH`, a card or null means nobody answered it in time
+             * @example ONLINE
+             */
+            paymentMethod: (string & components["schemas"]["PaymentMethod"]) | null;
             items: components["schemas"]["CanceledOrderItemDto"][];
         };
         CanceledOrdersPageDto: {
@@ -20531,7 +21821,7 @@ export interface components {
          * @description Paid plan tier accepted by checkout, matched case-insensitively. FREE and unknown values are rejected with 400
          * @enum {string}
          */
-        PaidPlanType: "BASIC" | "PRO" | "ENTERPRISE";
+        PaidPlanType: "LIGHT" | "BASIC" | "PRO" | "ENTERPRISE";
         CreateSubscriptionDto: {
             /**
              * @description Paid plan tier accepted by checkout, matched case-insensitively. FREE and unknown values are rejected with 400
@@ -20682,7 +21972,7 @@ export interface components {
          * @description A plan tier that costs money: FREE is not one of them
          * @enum {string}
          */
-        BillablePlanType: "BASIC" | "PRO" | "ENTERPRISE";
+        BillablePlanType: "LIGHT" | "BASIC" | "PRO" | "ENTERPRISE";
         /**
          * @description Where a grant stands now, worked out from its dates and its revocation
          * @enum {string}
@@ -20831,31 +22121,31 @@ export interface components {
             reason: string;
         };
         /**
-         * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+         * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running (or, where the FREE plan is on, a restaurant nothing ever covered, on the FREE plan: `source` FREE_PLAN). GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan (where the FREE plan is on, only one that had a plan and lost it)
          * @enum {string}
          */
         EntitlementState: "ACTIVE" | "GRACE" | "ENDING" | "BONIFIED" | "LOCKED";
         /**
-         * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
+         * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant; FREE_PLAN when the restaurant is on the FREE plan because nothing ever covered it (only where the FREE plan is on). null when LOCKED
          * @enum {string}
          */
-        EntitlementSource: "SUBSCRIPTION" | "MANUAL_PAYMENT" | "GRANT";
+        EntitlementSource: "SUBSCRIPTION" | "MANUAL_PAYMENT" | "GRANT" | "FREE_PLAN";
         EstablishmentEntitlementDto: {
             /**
-             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running (or, where the FREE plan is on, a restaurant nothing ever covered, on the FREE plan: `source` FREE_PLAN). GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan (where the FREE plan is on, only one that had a plan and lost it)
              * @example BONIFIED
              */
             state: components["schemas"]["EntitlementState"];
             /**
-             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
+             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant; FREE_PLAN when the restaurant is on the FREE plan because nothing ever covered it (only where the FREE plan is on). null when LOCKED
              * @example GRANT
              */
             source: (string & components["schemas"]["EntitlementSource"]) | null;
             /**
-             * @description The plan the restaurant has right now. null when LOCKED
+             * @description The plan the restaurant has right now: FREE when it is on the FREE plan (`source` FREE_PLAN, only where that plan is on). null when LOCKED
              * @example PRO
              */
-            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            planType: (string & components["schemas"]["PlanType"]) | null;
             /**
              * @description Only when LOCKED: the plan of the last coverage the restaurant had (a manual payment, a free period, or its owner's paid subscription; a cancelled one included). It is the plan the owner's lock screen quotes (`renewalQuote.planType` of `GET /establishments/:establishmentId/billing`), so it is the one to confirm a receipt or register a payment for by default. null when the restaurant is not LOCKED, or when nothing ever covered it (`lockedReason` NO_PLAN)
              * @example null
@@ -21078,7 +22368,7 @@ export interface components {
             grantId: string;
         };
         BillingQuoteDto: {
-            /** @description The paid plans (BASIC, PRO, ENTERPRISE; FREE is not sold) that are active, lowest tier first */
+            /** @description The paid plans (LIGHT, BASIC, PRO, ENTERPRISE; FREE is not sold) that are active, lowest tier first */
             prices: components["schemas"]["BillingQuotePriceDto"][];
             /** @description The discount of the ACTIVE PERCENT_DISCOUNT grant of the restaurant, which a payment registered now would get. null when it has none running (a SCHEDULED one does not count yet). It is the only discount there is: the multi-location discount for owners of several restaurants is not applied yet */
             discount: components["schemas"]["BillingQuoteDiscountDto"] | null;
@@ -21126,7 +22416,7 @@ export interface components {
             cancellation: components["schemas"]["EstablishmentCancellationDto"] | null;
         };
         /**
-         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out)
+         * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out); where the FREE plan is on, that restaurant is not LOCKED but on FREE, so NO_PLAN is no longer answered there
          * @enum {string}
          */
         LockedReason: "CANCELLED" | "UNPAID" | "NO_PLAN";
@@ -21177,22 +22467,22 @@ export interface components {
              */
             ownerName: string;
             /**
-             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running (or, where the FREE plan is on, a restaurant nothing ever covered, on the FREE plan: `source` FREE_PLAN). GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan (where the FREE plan is on, only one that had a plan and lost it)
              * @example ACTIVE
              */
             state: components["schemas"]["EntitlementState"];
             /**
-             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
+             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant; FREE_PLAN when the restaurant is on the FREE plan because nothing ever covered it (only where the FREE plan is on). null when LOCKED
              * @example MANUAL_PAYMENT
              */
             source: (string & components["schemas"]["EntitlementSource"]) | null;
             /**
-             * @description The plan the restaurant has right now. null when LOCKED
+             * @description The plan the restaurant has right now: FREE when it is on the FREE plan (`source` FREE_PLAN, only where that plan is on). null when LOCKED
              * @example PRO
              */
-            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            planType: (string & components["schemas"]["PlanType"]) | null;
             /**
-             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null unless `state` is LOCKED
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out); where the FREE plan is on, that restaurant is not LOCKED but on FREE, so NO_PLAN is no longer answered there. null unless `state` is LOCKED
              * @example null
              */
             lockedReason: (string & components["schemas"]["LockedReason"]) | null;
@@ -21337,6 +22627,17 @@ export interface components {
             submittedAt: string;
             /** @example Transferencia del Banco Nación, 3 meses del plan Pro */
             note: string | null;
+            /**
+             * @description The paid plan the sender says the receipt pays for, or null when the claim was sent without saying. It pays for nothing and confirming the claim does not read it: OrderNow chooses the plan of the payment it registers
+             * @example PRO
+             */
+            requestedPlanType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description How many months the sender says the receipt pays for: 1 (monthly) or 12 (yearly). Set exactly when `requestedPlanType` is, null otherwise
+             * @example 1
+             * @enum {integer|null}
+             */
+            requestedMonths: 1 | 12 | null;
             /**
              * @description PENDING: sent, waiting for OrderNow (it pays for nothing yet; at most one per restaurant). CONFIRMED: OrderNow registered the payment it stands for. REJECTED: OrderNow did not accept it (see `rejectReason`)
              * @example PENDING
@@ -21496,20 +22797,20 @@ export interface components {
         };
         OwnerEntitlementDto: {
             /**
-             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running. GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan
+             * @description ACTIVE: a paid subscription in force, the month of a plan OrderNow assigned, or a manual payment whose period is running (or, where the FREE plan is on, a restaurant nothing ever covered, on the FREE plan: `source` FREE_PLAN). GRACE: payment is late but tolerated (5 days after a period paid by hand ends; then LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt). ENDING: a cancelled subscription still paid until its period ends, or a restaurant whose administrators cancelled it, covered until the end of that cancellation. BONIFIED: a free period granted by the super admin. LOCKED: nothing entitles the restaurant to any plan (where the FREE plan is on, only one that had a plan and lost it)
              * @example ACTIVE
              */
             state: components["schemas"]["EntitlementState"];
             /**
-             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant. null when LOCKED
+             * @description What entitles the restaurant: the owner's subscription (one a provider bills, or a plan OrderNow assigned, which covers one month from the day it was given), a manual payment or a free-period grant; FREE_PLAN when the restaurant is on the FREE plan because nothing ever covered it (only where the FREE plan is on). null when LOCKED
              * @example MANUAL_PAYMENT
              */
             source: (string & components["schemas"]["EntitlementSource"]) | null;
             /**
-             * @description The plan the restaurant has right now. null when LOCKED
+             * @description The plan the restaurant has right now: FREE when it is on the FREE plan (`source` FREE_PLAN, only where that plan is on). null when LOCKED
              * @example PRO
              */
-            planType: (string & components["schemas"]["BillablePlanType"]) | null;
+            planType: (string & components["schemas"]["PlanType"]) | null;
             /**
              * Format: date-time
              * @description Until when that plan is covered, following the renewals already registered (a plan OrderNow assigned covers one month from the day it was given). In GRACE it is the end of the grace. null when LOCKED, or when nothing says it ends: a subscription a provider keeps renewing, or a free period given with no end (a courtesy: a date a century away is never shown)
@@ -21554,7 +22855,7 @@ export interface components {
             /** @description The cancellation the administrators asked for that is PENDING: the restaurant keeps its plan until `endsAt` and is LOCKED from then on. While it is pending the `state` is ENDING, `coveredUntil` is `endsAt`, `paymentMode` is NONE and nothing is due (`nextPaymentAt` and `nextPaymentQuote` null). A manual payment or a free period OrderNow registers that covers past `endsAt` takes it back (the owner paid to stay). null when there is none, when it was taken back, and once it ended: then the restaurant is LOCKED, unless something registered to start at `endsAt` or later covers it (ACTIVE again). ALWAYS present (null or an object): a client tells a server that supports cancelling by the presence of the key. Only a restaurant paid by hand (`paymentMode` MANUAL, `state` ACTIVE or GRACE) can be cancelled (`POST /establishments/{establishmentId}/billing/cancellation`) */
             cancellation: components["schemas"]["OwnerCancellationDto"] | null;
             /**
-             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null unless `state` is LOCKED. ALWAYS present (null or a value): a client tells a server that explains the lock by the presence of the key. A LOCKED restaurant comes back only when OrderNow registers a payment, gives a free period or confirms a receipt it sent (`POST /establishments/{establishmentId}/billing/payment-claims`)
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out); where the FREE plan is on, that restaurant is not LOCKED but on FREE, so NO_PLAN is no longer answered there. null unless `state` is LOCKED. ALWAYS present (null or a value): a client tells a server that explains the lock by the presence of the key. A LOCKED restaurant comes back only when OrderNow registers a payment, gives a free period or confirms a receipt it sent (`POST /establishments/{establishmentId}/billing/payment-claims`)
              * @example null
              */
             lockedReason: (string & components["schemas"]["LockedReason"]) | null;
@@ -21634,6 +22935,17 @@ export interface components {
              * @example Transferencia del Banco Nación
              */
             note: string | null;
+            /**
+             * @description The paid plan the sender says the receipt pays for, or null when the claim was sent without saying. It pays for nothing and confirming the claim does not read it: OrderNow chooses the plan of the payment it registers
+             * @example PRO
+             */
+            requestedPlanType: (string & components["schemas"]["BillablePlanType"]) | null;
+            /**
+             * @description How many months the sender says the receipt pays for: 1 (monthly) or 12 (yearly). Set exactly when `requestedPlanType` is, null otherwise
+             * @example 1
+             * @enum {integer|null}
+             */
+            requestedMonths: 1 | 12 | null;
             /**
              * @description Why OrderNow did not accept it, written for the restaurant: only when REJECTED, null otherwise
              * @example null
@@ -21860,15 +23172,26 @@ export interface components {
              * @example Transferencia del Banco Nación, 3 meses del plan Pro
              */
             note?: string;
+            /**
+             * @description The paid plan this receipt pays for, so OrderNow sees it next to the receipt. It must be an ACTIVE paid plan (FREE is not one, nor is a plan OrderNow has not activated): otherwise 400, nothing is stored. It pays for nothing by itself. Omit it to send the file alone
+             * @example PRO
+             */
+            requestedPlanType?: components["schemas"]["BillablePlanType"];
+            /**
+             * @description How many months the receipt pays for: 1 (monthly) or 12 (yearly). Only with `requestedPlanType` (without it: 400). Default 1 when `requestedPlanType` is sent
+             * @example 1
+             * @enum {integer}
+             */
+            requestedMonths?: 1 | 12;
         };
         BillingAccessDto: {
             /**
-             * @description true when the restaurant is LOCKED: nothing entitles it to a plan. Its administrators see why and how to pay in `GET /establishments/{establishmentId}/billing`. Always false for a restaurant whose owner is a super admin (nothing limits it)
+             * @description true when the restaurant is LOCKED: nothing entitles it to a plan (where the FREE plan is on, a restaurant nothing ever covered is on FREE and is not locked). Its administrators see why and how to pay in `GET /establishments/{establishmentId}/billing`. Always false for a restaurant whose owner is a super admin (nothing limits it)
              * @example false
              */
             locked: boolean;
             /**
-             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out). null when it is not locked
+             * @description Why the restaurant is LOCKED. CANCELLED: its administrators cancelled it ("no renovar") and that cancellation ended with nothing after it, or its owner cancelled the plan that covered it last. UNPAID: it had a coverage (a payment, a free period, a plan of its owner while the restaurant existed) that ran out, its grace included. NO_PLAN: nothing ever covered it (also a restaurant created after its owner plan had run out); where the FREE plan is on, that restaurant is not LOCKED but on FREE, so NO_PLAN is no longer answered there. null when it is not locked
              * @example null
              */
             reason: (string & components["schemas"]["LockedReason"]) | null;
@@ -22064,6 +23387,1092 @@ export interface components {
              * @example REJECTED
              */
             modoStatus: string | null;
+        };
+        FiscalEncryptionStatusDto: {
+            /**
+             * @description Version of the key that encrypts new credentials, or `null` on a deployment that has no fiscal encryption key
+             * @example 2
+             */
+            currentKeyVersion: number | null;
+            /**
+             * @description How many credentials still hold a private key encrypted under each key version (the version is the key of the object)
+             * @example {
+             *       "1": 2,
+             *       "2": 5
+             *     }
+             */
+            rowsByKeyVersion: {
+                [key: string]: number;
+            };
+        };
+        FiscalModuleStatusDto: {
+            /** @example 7 */
+            establishmentId: number;
+            /** @description Whether the invoicing module is on. An establishment the module never reached reads `false` */
+            enabled: boolean;
+            /**
+             * @description Email of the superadmin who last flipped the switch
+             * @example root@ordernow.test
+             */
+            changedBy: string | null;
+            /**
+             * Format: date-time
+             * @description When the switch was last flipped
+             * @example 2026-11-18T15:30:00.000Z
+             */
+            changedAt: string | null;
+            /**
+             * @description Status of the fiscal profile, or `null` while the module was never switched on and there is no profile
+             * @enum {string|null}
+             */
+            profileStatus: "NOT_CONFIGURED" | "CSR_GENERATED" | "CERTIFICATE_UPLOADED" | "READY" | "SUSPENDED" | null;
+        };
+        SetFiscalModuleDto: {
+            /**
+             * @description The value the switch must have. Repeating the current value changes nothing. Switching off is refused while documents are in flight
+             * @example true
+             */
+            enabled: boolean;
+        };
+        FiscalExpiryAlertDto: {
+            /**
+             * @description The stage reached: 30, 15 or 7 days before the expiry, and 0 once expired
+             * @enum {number}
+             */
+            stage: 30 | 15 | 7 | 0;
+            /** @example 20 */
+            daysLeft: number;
+            /** Format: date-time */
+            notAfter: string;
+        };
+        FiscalAuthErrorDto: {
+            /** @example ARCA_COMPUTER_NOT_AUTHORIZED */
+            code: string;
+            /** @example Asocie el certificado al servicio wsfe. */
+            message: string;
+            /** Format: date-time */
+            at: string;
+        };
+        FiscalProfileDto: {
+            /** @example 7 */
+            establishmentId: number;
+            /** @description Always true here: a profile whose module is off answers 403 `FISCAL_MODULE_DISABLED` instead */
+            moduleEnabled: boolean;
+            /**
+             * @description The 11 digits of the CUIT, or null while it was never set
+             * @example 20123456786
+             */
+            cuit: string | null;
+            /** @example Parrilla Don Juan */
+            legalName: string | null;
+            /** @enum {string|null} */
+            taxRegime: "RESPONSABLE_INSCRIPTO" | "MONOTRIBUTO" | "EXENTO" | null;
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /**
+             * @description How far the onboarding of the CURRENT environment got. It describes credentials only: a profile may be `READY` with legal data missing
+             * @enum {string}
+             */
+            status: "NOT_CONFIGURED" | "CSR_GENERATED" | "CERTIFICATE_UPLOADED" | "READY" | "SUSPENDED";
+            /** @enum {string} */
+            credentialMode: "OWN_CERTIFICATE" | "DELEGATED";
+            /**
+             * @description ARCA concepto of every voucher: 1 products, 2 services, 3 both
+             * @enum {number}
+             */
+            concepto: 1 | 2 | 3;
+            /** @description True once the first PRODUCTION voucher was authorized: the regime and the CUIT can no longer change */
+            regimeLocked: boolean;
+            /** @description Optional trade name */
+            tradeName: string | null;
+            /** @description ONE free-text line: the domicile ARCA holds for the point of sale */
+            commercialAddress: string | null;
+            /** @description Printed after "Ingresos Brutos:" */
+            grossIncomeLabel: string | null;
+            /**
+             * Format: date
+             * @description Start of activity as `yyyy-MM-dd`
+             * @example 2019-03-01
+             */
+            activityStartDate: string | null;
+            /** @description Whether a letter C voucher prints the fiscal transparency block (on by default) */
+            showFiscalTransparencyBlock: boolean;
+            /** @description True when the three required legal fields are all set; an issue is refused while it is false */
+            legalDataComplete: boolean;
+            /** @description The required legal fields that are not set, in the order commercialAddress, grossIncomeLabel, activityStartDate; empty when complete */
+            missingLegalFields: ("commercialAddress" | "grossIncomeLabel" | "activityStartDate")[];
+            /** @description Null while the certificate in use is more than 30 days from its expiry, or there is none */
+            expiryAlert: components["schemas"]["FiscalExpiryAlertDto"] | null;
+            /** @description The latest ARCA login failure, cleared by the next success */
+            lastAuthError: components["schemas"]["FiscalAuthErrorDto"] | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        UpdateFiscalProfileDto: {
+            /**
+             * @description The CUIT of the taxpayer: 11 digits with a correct check digit, no hyphens. Cannot change while a credential is in use, nor once the regime is locked
+             * @example 20123456786
+             */
+            cuit: string;
+            /**
+             * @description Legal name of the taxpayer, 1 to 100 characters after trimming. A change discards a waiting certificate request
+             * @example Parrilla Don Juan
+             */
+            legalName: string;
+            /**
+             * @description Cannot change once the first PRODUCTION voucher locked it
+             * @enum {string}
+             */
+            taxRegime: "RESPONSABLE_INSCRIPTO" | "MONOTRIBUTO" | "EXENTO";
+            /**
+             * @description Optional: left out, the stored environment stays as it is. A new profile takes its environment from the platform flag `FISCAL_PRODUCTION_ENABLED` (`PRODUCTION` when on, `HOMOLOGATION` when off); this field is still accepted for older clients. When it differs from the stored one, changing it needs no document in flight, and `PRODUCTION` needs the platform to allow it. The status is then recomputed from the credentials of the new environment
+             * @enum {string}
+             */
+            environment?: "HOMOLOGATION" | "PRODUCTION";
+            /**
+             * @description ARCA concepto of every voucher: 1 products, 2 services, 3 both. Left out, it stays as it is (1 on a new profile)
+             * @enum {number}
+             */
+            concepto?: 1 | 2 | 3;
+            /** @description Optional trade name ("nombre de fantasía"), 1 to 120 characters after trimming. Left out it stays as it is; `null` clears it */
+            tradeName?: string | null;
+            /** @description ONE free-text line: the domicile ARCA holds for the point of sale, 5 to 200 characters after trimming. Its content is not checked. Left out it stays as it is; `null` clears it */
+            commercialAddress?: string | null;
+            /** @description Free text printed after "Ingresos Brutos:", 1 to 80 characters after trimming. Left out it stays as it is; `null` clears it */
+            grossIncomeLabel?: string | null;
+            /**
+             * Format: date
+             * @description "Inicio de actividades" written yyyy-MM-dd, from 1900-01-01 and not after today on the Argentina calendar. Left out it stays as it is; `null` clears it
+             * @example 2019-03-01
+             */
+            activityStartDate?: string | null;
+            /** @description Whether a letter C voucher prints the fiscal transparency block. Left out it stays as it is; it cannot be `null` */
+            showFiscalTransparencyBlock?: boolean;
+        };
+        FiscalActiveCredentialDto: {
+            /** @example 12 */
+            credentialId: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "EXPIRED";
+            /** @example Parrilla Don Juan */
+            subjectCn: string;
+            /** @example 20123456786 */
+            cuit: string;
+            /**
+             * @description Serial number of the certificate, in hex
+             * @example 0a1b2c
+             */
+            serial: string;
+            /** Format: date-time */
+            notBefore: string;
+            /** Format: date-time */
+            notAfter: string;
+            /** @description Null while the certificate is more than 30 days from its end; stage 0 once it expired */
+            expiryAlert: components["schemas"]["FiscalExpiryAlertDto"] | null;
+        };
+        FiscalCsrSubjectDto: {
+            /** @example AR */
+            C: string;
+            /**
+             * @description The legal name
+             * @example Parrilla Don Juan
+             */
+            O: string;
+            /**
+             * @description The alias of the request
+             * @example Parrilla Don Juan
+             */
+            CN: string;
+            /** @example CUIT 20123456786 */
+            serialNumber: string;
+        };
+        FiscalPendingCredentialDto: {
+            /** @example 13 */
+            credentialId: number;
+            /** Format: date-time */
+            createdAt: string;
+            subject: components["schemas"]["FiscalCsrSubjectDto"];
+        };
+        FiscalLastConnectionTestDto: {
+            /** Format: date-time */
+            at: string;
+            ok: boolean;
+            /** @example ARCA_COMPUTER_NOT_AUTHORIZED */
+            errorCode: string | null;
+        };
+        FiscalCredentialStatusDto: {
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            active: components["schemas"]["FiscalActiveCredentialDto"] | null;
+            pending: components["schemas"]["FiscalPendingCredentialDto"] | null;
+            lastConnectionTest: components["schemas"]["FiscalLastConnectionTestDto"] | null;
+        };
+        RequestCredentialDto: {
+            /**
+             * @description The alias of the certificate (the CN of the request), 1 to 100 characters after trimming; the request cuts it at 64 characters. Left out, it is the legal name
+             * @example Caja 1
+             */
+            commonName?: string;
+            /**
+             * @description Replaces the request that already waits for its certificate: its key is destroyed and a new key and request take its place. Without it, a waiting request answers 409 `FISCAL_CSR_ALREADY_PENDING`
+             * @default false
+             */
+            replacePending: boolean;
+        };
+        RequestedCredentialDto: {
+            /** @example 13 */
+            credentialId: number;
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** @enum {string} */
+            status: "PENDING_CERTIFICATE";
+            subject: components["schemas"]["FiscalCsrSubjectDto"];
+            /** @description The certificate request (PKCS#10) as PEM, RSA 2048 signed with SHA-256: the same text the CSR route downloads */
+            csrPem: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UploadCertificateDto: {
+            /**
+             * @description The certificate that ARCA issued for the pending request, as PEM text (the block between BEGIN CERTIFICATE and END CERTIFICATE; line endings and text around the block are tolerated). 1 to 16384 characters by default: the deployment sets the limit (`FISCAL_CERTIFICATE_MAX_BODY_CHARS`, from 2048 to 65536) and a longer text answers 400
+             * @example -----BEGIN CERTIFICATE-----
+             *     MIIDXTCCAkWgAwIBAgIIA...
+             *     -----END CERTIFICATE-----
+             */
+            certificatePem: string;
+        };
+        ConnectionTestWsaaDto: {
+            /** @example true */
+            ok: boolean;
+            /**
+             * Format: date-time
+             * @description When the access ticket ARCA issued stops being valid (the instant ARCA answered, never computed)
+             */
+            ticketExpiresAt: string;
+        };
+        ConnectionTestWsfeDto: {
+            /** @example true */
+            ok: boolean;
+            /** @example OK */
+            appServer: string;
+            /** @example OK */
+            dbServer: string;
+            /** @example OK */
+            authServer: string;
+            /**
+             * @description The authenticated call (`FEParamGetPtosVenta`) was accepted: the certificate is associated to `wsfe` and the access ticket is valid
+             * @example true
+             */
+            authenticatedCallOk: boolean;
+        };
+        ConnectionTestPointsOfSaleDto: {
+            /**
+             * @description Points of sale that ARCA lists and that are now `VALID`
+             * @example 1
+             */
+            validated: number;
+            /**
+             * @description Points of sale that are now `INVALID`: they do not fail the test, issuing needs a `VALID` one
+             * @example 0
+             */
+            invalid: number;
+        };
+        ConnectionTestResultDto: {
+            /** @example true */
+            ok: boolean;
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** Format: date-time */
+            checkedAt: string;
+            wsaa: components["schemas"]["ConnectionTestWsaaDto"];
+            wsfe: components["schemas"]["ConnectionTestWsfeDto"];
+            pointsOfSale: components["schemas"]["ConnectionTestPointsOfSaleDto"];
+            /**
+             * @description The status of the profile once the test is recorded: `READY` after a test that succeeded
+             * @example READY
+             * @enum {string}
+             */
+            profileStatus: "NOT_CONFIGURED" | "CSR_GENERATED" | "CERTIFICATE_UPLOADED" | "READY" | "SUSPENDED";
+        };
+        PointOfSaleDto: {
+            /** @example 4 */
+            id: number;
+            /** @example 3 */
+            number: number;
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /**
+             * @description `VALID` (ARCA lists it, not blocked and not cancelled), `INVALID` (checked and refused: see `lastErrorMessage`) or `UNVERIFIED` (not checked yet, or the check could not be completed)
+             * @enum {string}
+             */
+            status: "VALID" | "INVALID" | "UNVERIFIED";
+            /**
+             * @description `EmisionTipo` as ARCA returned it, never interpreted. ARCA names the web-services system after the taxpayer condition, so the text differs between a Monotributo and a Responsable Inscripto issuer
+             * @example Factura Electronica - Monotributo - Web Services
+             */
+            emissionType: string | null;
+            /** @example false */
+            isBlocked: boolean;
+            /**
+             * @description The date ARCA cancelled the point of sale, `yyyy-MM-dd`
+             * @example 2025-03-01
+             */
+            fchBaja: string | null;
+            /**
+             * @description Short code of why an INVALID point of sale is not usable
+             * @example POS_NOT_LISTED
+             */
+            lastErrorCode: string | null;
+            /** @description Spanish hint of why an INVALID point of sale is not usable (plain text, for any reader) */
+            lastErrorMessage: string | null;
+            /**
+             * Format: date-time
+             * @description When the last check that reached ARCA ran
+             */
+            validatedAt: string | null;
+        };
+        RegisterPointOfSaleDto: {
+            /**
+             * @description The number of the point of sale in ARCA, an integer from 1 to 99999
+             * @example 3
+             */
+            number: number;
+        };
+        FiscalStatusDto: {
+            /**
+             * @description The environment the profile is in: the one the other fields describe
+             * @enum {string}
+             */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /**
+             * @description How far the onboarding of that environment got, as the profile reads it. It describes credentials only: a profile may be `READY` with legal data missing
+             * @enum {string}
+             */
+            profileStatus: "NOT_CONFIGURED" | "CSR_GENERATED" | "CERTIFICATE_UPLOADED" | "READY" | "SUSPENDED";
+            /** @description True when the three required legal fields are all set; an issue is refused while it is false */
+            legalDataComplete: boolean;
+            /** @description The names of the required legal fields that are not set, in the order commercialAddress, grossIncomeLabel, activityStartDate; empty when complete. Names only, never values */
+            missingLegalFields: ("commercialAddress" | "grossIncomeLabel" | "activityStartDate")[];
+            /** @description True only when the profile is `READY`, the legal data is complete, the environment has a `VALID` point of sale and it has an `ACTIVE` credential. Advisory: the issue route still checks everything and may refuse for another reason */
+            canIssue: boolean;
+        };
+        ReceiverVatConditionDto: {
+            /**
+             * @description The `CondicionIVAReceptorId` to send on the voucher
+             * @example 5
+             */
+            id: number;
+            /**
+             * @description The description ARCA gives the condition, as it came
+             * @example Consumidor Final
+             */
+            description: string;
+        };
+        ReceiverVatConditionsDto: {
+            /**
+             * @description The environment of the profile the table was read for
+             * @enum {string}
+             */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            conditions: components["schemas"]["ReceiverVatConditionDto"][];
+            /**
+             * Format: date-time
+             * @description The moment ARCA was queried (ISO 8601); a table older than 24 hours is only served when ARCA cannot be asked
+             */
+            fetchedAt: string;
+        };
+        CreateDraftDto: {
+            /**
+             * @description The approved payments to invoice together, 1 to 20 distinct payment ids of this establishment
+             * @example [
+             *       9,
+             *       10
+             *     ]
+             */
+            paymentIds: number[];
+            /**
+             * @description The point of sale to issue from. Defaults to the only `VALID` point of sale of the current environment; required when there are several
+             * @example 4
+             */
+            pointOfSaleId?: number;
+        };
+        FiscalDocumentAmountsDto: {
+            total: number;
+            net: number;
+            vat: number;
+            nonTaxed: number;
+            exempt: number;
+            tributes: number;
+        };
+        FiscalDocumentIssuerDto: {
+            cuit: string;
+            legalName: string;
+            taxRegime: string;
+            tradeName: string | null;
+            commercialAddress: string;
+            grossIncomeLabel: string;
+            /** @description `yyyy-MM-dd` */
+            activityStartDate: string;
+        };
+        FiscalDocumentReceiverDto: {
+            /** @description ARCA `DocTipo`: 99 is a Consumidor Final */
+            docTipo: number;
+            /** @description ARCA `DocNro` as text: "0" for a Consumidor Final */
+            docNro: string;
+            name: string | null;
+            address: string | null;
+            /** @description ARCA `CondicionIVAReceptorId` */
+            condicionIvaReceptorId: number;
+            /** @description The description ARCA gave the condition, frozen when the document became `PENDING`; null before */
+            condicionIvaLabel: string | null;
+        };
+        FiscalDocumentLineDto: {
+            position: number;
+            description: string;
+            quantity: number;
+            unitPrice: number;
+            lineTotal: number;
+            ivaId: number | null;
+        };
+        FiscalDocumentPaymentDto: {
+            paymentId: number;
+            /** @description The amount of the payment when the draft was made */
+            amount: number;
+            method: string;
+            /**
+             * Format: date-time
+             * @description When the money came in
+             */
+            paymentDate: string;
+            /** Format: date-time */
+            releasedAt: string | null;
+            /** @enum {string|null} */
+            releasedReason: "DISCARDED" | "CREDITED" | null;
+            /** @description The order the payment paid (found through either link between payment and order, as the payments ledger finds it), read now; null for a payment with no order. Open it with the order screen or `GET /payments/establishment/{establishmentId}/ledger?orderId=` */
+            orderId: number | null;
+            /**
+             * @description The channel of that order, read now; null with no order
+             * @enum {string|null}
+             */
+            channel: "DINE_IN" | "TAKEAWAY" | "DELIVERY" | null;
+            /** @description The table of the payment as the cashier screens name it (its number, or "4 + 5 + 6" for a group of joined tables), read now; null for a payment with no table */
+            tableLabel: string | null;
+        };
+        FiscalCreditedDto: {
+            /** @description The sum of its `AUTHORIZED` credit notes */
+            authorizedTotal: number;
+            /** @description The sum of its credit notes in `DRAFT`, `PENDING`, `SENDING`, `UNKNOWN` or `NEEDS_REVIEW` */
+            inFlightTotal: number;
+            /** @description The total of the invoice less the two sums above */
+            remaining: number;
+        };
+        FiscalCreditNoteItemDto: {
+            id: number;
+            /** @enum {string} */
+            status: "DRAFT" | "PENDING" | "SENDING" | "AUTHORIZED" | "REJECTED" | "UNKNOWN" | "NEEDS_REVIEW" | "DISCARDED";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            cbteTipo: number;
+            ptoVta: number;
+            cbteNro: number | null;
+            /** @description A decimal with two fractions */
+            total: number;
+            /** @description 14 digits */
+            cae: string | null;
+            /** Format: date-time */
+            authorizedAt: string | null;
+        };
+        FiscalAssociatedDto: {
+            id: number;
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            cbteTipo: number;
+            ptoVta: number;
+            cbteNro: number | null;
+            /** @description `yyyy-MM-dd` */
+            cbteFch: string | null;
+        };
+        FiscalArcaMessageDto: {
+            code: string;
+            message: string;
+        };
+        FiscalDocumentDto: {
+            id: number;
+            /** @enum {string} */
+            kind: "INVOICE" | "CREDIT_NOTE";
+            /** @enum {string} */
+            status: "DRAFT" | "PENDING" | "SENDING" | "AUTHORIZED" | "REJECTED" | "UNKNOWN" | "NEEDS_REVIEW" | "DISCARDED";
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            cbteTipo: number;
+            pointOfSaleId: number;
+            ptoVta: number;
+            cbteNro: number | null;
+            /** @description `yyyy-MM-dd` */
+            cbteFch: string | null;
+            concepto: number;
+            amounts: components["schemas"]["FiscalDocumentAmountsDto"];
+            /** @description What was collected; null for a credit note */
+            collectedAmount: number | null;
+            /** @description What the voucher states */
+            amountToInvoice: number;
+            /** @description `amountToInvoice - collectedAmount`; 0 for a credit note. Negative when less is invoiced than was collected */
+            difference: number;
+            differenceReason: string | null;
+            /** @description The legal snapshot frozen when the document became `PENDING`; null while `DRAFT` */
+            issuer: components["schemas"]["FiscalDocumentIssuerDto"] | null;
+            receiver: components["schemas"]["FiscalDocumentReceiverDto"];
+            /** @enum {string|null} */
+            saleChannel: "DINE_IN" | "TAKEAWAY" | "DELIVERY" | null;
+            lines: components["schemas"]["FiscalDocumentLineDto"][];
+            payments: components["schemas"]["FiscalDocumentPaymentDto"][];
+            associatedDocumentId: number | null;
+            /** @description Why a credit note reverses its invoice (5 to 500 characters); null on an invoice */
+            creditReason: string | null;
+            /** @description On the detail of an INVOICE: what its credit notes take of its total */
+            credited?: components["schemas"]["FiscalCreditedDto"];
+            /** @description On the detail of an INVOICE: every credit note of it but the discarded ones, oldest first (a rejected one is listed although it does not count in `credited`) */
+            creditNotes?: components["schemas"]["FiscalCreditNoteItemDto"][];
+            /** @description On the detail of a CREDIT NOTE: the invoice it reverses */
+            associated?: components["schemas"]["FiscalAssociatedDto"];
+            /** @description 14 digits */
+            cae: string | null;
+            /** @description `yyyy-MM-dd` */
+            caeDueDate: string | null;
+            /** Format: date-time */
+            authorizedAt: string | null;
+            arcaObservations: components["schemas"]["FiscalArcaMessageDto"][] | null;
+            arcaErrors: components["schemas"]["FiscalArcaMessageDto"][] | null;
+            /** @description The optimistic lock of the draft edits */
+            revision: number;
+            createdBy: string;
+            issuedBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        UpdateDraftLineDto: {
+            description: string;
+            /**
+             * @description Greater than zero, at most three decimals
+             * @example 2
+             */
+            quantity: number;
+            /**
+             * @description Zero or more, at most two decimals
+             * @example 3000
+             */
+            unitPrice: number;
+            /**
+             * @description Zero or more, at most two decimals
+             * @example 6000
+             */
+            lineTotal: number;
+            /**
+             * @description The ARCA IVA rate id of the line (3 = 0%, 4 = 10.5%, 5 = 21%, 6 = 27%, 8 = 5%, 9 = 2.5%). Only for a letter A or B voucher (400 on a letter C one; ignored when the same edit turns an A or B draft into C); a letter A or B line without a rate blocks the issue
+             * @enum {number}
+             */
+            ivaId?: 3 | 4 | 5 | 6 | 8 | 9;
+        };
+        UpdateDraftReceiverDto: {
+            /**
+             * @description ARCA `DocTipo`: 80 CUIT, 86 CUIL, 96 DNI, 99 Consumidor Final
+             * @enum {number}
+             */
+            docTipo: 80 | 86 | 96 | 99;
+            /**
+             * @description ARCA `DocNro` as text: 11 digits with a valid check digit for a CUIT or CUIL, 7 or 8 digits for a DNI, "0" for a Consumidor Final
+             * @example 20123456786
+             */
+            docNro: string;
+            /** @description The name of the receiver, printed when present */
+            name?: string | null;
+            /** @description The address of the receiver, typed by the user and printed when present. Never filled from a customer account */
+            address?: string | null;
+            /**
+             * @description ARCA `CondicionIVAReceptorId`; it must be in the table ARCA accepts for the letter, which is checked at issue
+             * @example 5
+             */
+            condicionIvaReceptorId: number;
+        };
+        UpdateDraftDto: {
+            /**
+             * @description The revision the client read: it must equal the stored one, otherwise 409 `FISCAL_DOCUMENT_REVISION_CONFLICT`
+             * @example 0
+             */
+            revision: number;
+            /**
+             * @description What the voucher states: greater than zero, at most two decimals and 13 integer digits
+             * @example 14000
+             */
+            amountToInvoice?: number;
+            /** @description Why the amount to invoice differs from what was collected; required to issue when it does */
+            differenceReason?: string;
+            /** @description A point of sale of the establishment, in the document environment */
+            pointOfSaleId?: number;
+            /** @description The whole list of lines: it replaces the current one */
+            lines?: components["schemas"]["UpdateDraftLineDto"][];
+            /** @description Why a credit note reverses its invoice. Only a credit note takes it (400 on an invoice) */
+            creditReason?: string;
+            receiver?: components["schemas"]["UpdateDraftReceiverDto"];
+        };
+        CreditNoteLineDto: {
+            description: string;
+            /**
+             * @description Greater than zero, at most three decimals
+             * @example 2
+             */
+            quantity: number;
+            /**
+             * @description Zero or more, at most two decimals
+             * @example 3000
+             */
+            unitPrice: number;
+            /**
+             * @description Zero or more, at most two decimals
+             * @example 6000
+             */
+            lineTotal: number;
+            /**
+             * @description The ARCA IVA rate id of the line (3 = 0%, 4 = 10.5%, 5 = 21%, 6 = 27%, 8 = 5%, 9 = 2.5%). Only for a letter A or B voucher (400 on a letter C one; ignored when the same edit turns an A or B draft into C); a letter A or B line without a rate blocks the issue
+             * @enum {number}
+             */
+            ivaId?: 3 | 4 | 5 | 6 | 8 | 9;
+        };
+        CreateCreditNoteDto: {
+            /**
+             * @description Why the invoice is reversed
+             * @example Pedido anulado por el cliente
+             */
+            creditReason: string;
+            /**
+             * @description The amount to credit: greater than zero, at most two decimals, at most what the invoice has left. Left out with no `lines`, the whole creditable remainder is credited
+             * @example 5000
+             */
+            amount?: number;
+            /** @description The lines of the credit note; their sum is the amount. Left out, the credit note copies the lines of the invoice (a full credit) or has one referencing line (a partial one) */
+            lines?: components["schemas"]["CreditNoteLineDto"][];
+            /** @description A point of sale of the establishment in the environment of the invoice; defaults to the one of the invoice */
+            pointOfSaleId?: number;
+        };
+        FiscalDocumentSummaryDto: {
+            id: number;
+            /** @enum {string} */
+            kind: "INVOICE" | "CREDIT_NOTE";
+            /** @enum {string} */
+            status: "DRAFT" | "PENDING" | "SENDING" | "AUTHORIZED" | "REJECTED" | "UNKNOWN" | "NEEDS_REVIEW" | "DISCARDED";
+            /**
+             * @description A `HOMOLOGATION` document is a test voucher with no legal value
+             * @enum {string}
+             */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            cbteTipo: number;
+            ptoVta: number;
+            cbteNro: number | null;
+            /** @description `yyyy-MM-dd` */
+            cbteFch: string | null;
+            /** @description The amount of the voucher */
+            total: number;
+            receiverName: string | null;
+            /** @description 14 digits */
+            cae: string | null;
+            associatedDocumentId: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            authorizedAt: string | null;
+        };
+        FiscalDocumentAttemptDto: {
+            id: number;
+            /** @enum {string} */
+            operation: "FECompUltimoAutorizado" | "FECAESolicitar" | "FECompConsultar";
+            /** @description The voucher number the call was about, when it had one */
+            cbteNro: number | null;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description Null while the call is still in flight
+             */
+            finishedAt: string | null;
+            /**
+             * @description Null while the call is still in flight
+             * @enum {string|null}
+             */
+            outcome: "OK" | "REJECTED" | "NOT_SENT" | "AMBIGUOUS" | "FAULT" | "PARSE_ERROR" | null;
+            httpStatus: number | null;
+            /** @description The codes ARCA answered, never its messages */
+            errorCodes: string[] | null;
+            /** @description The request as sent, with Token and Sign as `[REDACTED]` */
+            requestXml: string | null;
+            /** @description The response as received, redacted the same way */
+            responseXml: string | null;
+            /** @description The e-mail of the user who triggered the call, or `system:reconciler` */
+            actor: string;
+        };
+        InvoiceablePaymentTableDto: {
+            id: number;
+            /** @description The label of the table, as the staff knows it */
+            number: string;
+        };
+        InvoiceablePaymentFiscalDto: {
+            /** @enum {string} */
+            status: "NOT_INVOICED" | "IN_DRAFT" | "IN_PROGRESS" | "INVOICED";
+            documentId: number | null;
+            documentStatus: string | null;
+            /**
+             * @description The ARCA environment of the document (`HOMOLOGATION` vouchers are tests with no fiscal value); null when no document holds the payment. Clients should treat a missing field as unknown
+             * @enum {string|null}
+             */
+            environment: "HOMOLOGATION" | "PRODUCTION" | null;
+        };
+        InvoiceablePaymentDto: {
+            paymentId: number;
+            /** @description A decimal, as in `FiscalDocumentDto` */
+            amount: number;
+            method: string;
+            /**
+             * Format: date-time
+             * @description When the money came in: the approval time when known, else the payment date
+             */
+            collectedAt: string;
+            orderId: number | null;
+            /** @enum {string|null} */
+            channel: "DINE_IN" | "TAKEAWAY" | "DELIVERY" | null;
+            table: components["schemas"]["InvoiceablePaymentTableDto"] | null;
+            fiscal: components["schemas"]["InvoiceablePaymentFiscalDto"];
+        };
+        PaymentFiscalStatusDto: {
+            paymentId: number;
+            /** @description Whether an active fiscal document holds the payment */
+            invoiced: boolean;
+            activeDocumentId: number | null;
+            /** @description The status of the active document */
+            status: string | null;
+            /**
+             * @description The ARCA environment of the document (`HOMOLOGATION` vouchers are tests with no fiscal value); null when no document holds the payment (the active document). Clients should treat a missing field as unknown
+             * @enum {string|null}
+             */
+            environment: "HOMOLOGATION" | "PRODUCTION" | null;
+        };
+        PaymentFiscalHistoryCreditNoteDto: {
+            /** @description Open it with `GET .../fiscal/documents/{id}` */
+            id: number;
+            /** @enum {string} */
+            status: "DRAFT" | "PENDING" | "SENDING" | "AUTHORIZED" | "REJECTED" | "UNKNOWN" | "NEEDS_REVIEW" | "DISCARDED";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            cbteTipo: number;
+            ptoVta: number;
+            cbteNro: number | null;
+            /** @description A decimal with two fractions */
+            total: number;
+            /** @description The voucher date, `yyyy-MM-dd` */
+            cbteFch: string | null;
+            /** Format: date-time */
+            authorizedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PaymentFiscalHistoryDocumentDto: {
+            /** @description Open it with `GET .../fiscal/documents/{id}` */
+            id: number;
+            /** @enum {string} */
+            status: "DRAFT" | "PENDING" | "SENDING" | "AUTHORIZED" | "REJECTED" | "UNKNOWN" | "NEEDS_REVIEW" | "DISCARDED";
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            cbteTipo: number;
+            ptoVta: number;
+            cbteNro: number | null;
+            /** @description The voucher date, `yyyy-MM-dd` */
+            cbteFch: string | null;
+            /** @description A decimal with two fractions */
+            total: number;
+            /** Format: date-time */
+            authorizedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The link of the payment to this invoice is the active one: this is the document the payment is on now */
+            active: boolean;
+            /**
+             * Format: date-time
+             * @description When the payment left this invoice; null while it is on it
+             */
+            releasedAt: string | null;
+            /**
+             * @description `DISCARDED`: the draft was given up. `CREDITED`: credit notes reversed the whole invoice. Null while the payment is on it
+             * @enum {string|null}
+             */
+            releasedReason: "DISCARDED" | "CREDITED" | null;
+            /** @description What its credit notes take of its total */
+            credited: components["schemas"]["FiscalCreditedDto"];
+            /** @description Every credit note of the invoice but the discarded ones, oldest first (a rejected one is listed although it does not count in `credited`) */
+            creditNotes: components["schemas"]["PaymentFiscalHistoryCreditNoteDto"][];
+        };
+        PaymentFiscalHistoryDto: {
+            paymentId: number;
+            /**
+             * @description Where the payment stands now, from its ACTIVE link only, with the rules of `GET .../fiscal/payments`: `NOT_INVOICED` (never invoiced, its draft discarded or its invoice fully credited: it can be invoiced again), `IN_DRAFT`, `IN_PROGRESS` or `INVOICED`. For a payment that is not `APPROVED` it is `NOT_INVOICED` (it cannot be on a document)
+             * @enum {string}
+             */
+            status: "NOT_INVOICED" | "IN_DRAFT" | "IN_PROGRESS" | "INVOICED";
+            /** @description The invoice the payment is on now (its active link); null when it is on none */
+            activeDocumentId: number | null;
+            /** @description Every invoice that ever held the payment, the active one and the released ones, newest link first; empty when it was never invoiced */
+            documents: components["schemas"]["PaymentFiscalHistoryDocumentDto"][];
+        };
+        SetItemTaxRateDto: {
+            /**
+             * @description The ARCA IVA rate id of the item: 3 = 0%, 4 = 10.5%, 5 = 21%, 6 = 27%, 8 = 5%, 9 = 2.5%
+             * @example 5
+             * @enum {number}
+             */
+            ivaId: 3 | 4 | 5 | 6 | 8 | 9;
+        };
+        ItemTaxRateDto: {
+            itemId: number;
+            /** @enum {number} */
+            ivaId: 3 | 4 | 5 | 6 | 8 | 9;
+            /**
+             * @description The rate as a percentage: `ivaId` 5 is 21, 4 is 10.5
+             * @example 21
+             */
+            rate: number;
+            /** @description The e-mail of who set the rate */
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        VoucherHeaderDto: {
+            /** @enum {string} */
+            voucherName: "FACTURA" | "NOTA DE CRÉDITO";
+            /** @enum {string} */
+            letter: "A" | "B" | "C";
+            /** @example 11 */
+            cbteTipo: number;
+            /** @example 011 */
+            codigo: string;
+            /** @example COD. 011 */
+            codeLabel: string;
+            /** @example 00003 */
+            ptoVta: string;
+            /** @example 00000008 */
+            nro: string;
+            /** @example 00003-00000008 */
+            fullNumber: string;
+            /** @example 10/11/2026 */
+            issueDate: string;
+            /** @example 2026-11-10 */
+            cbteFch: string;
+        };
+        VoucherIssuerDto: {
+            legalName: string;
+            tradeName: string | null;
+            /** @example 20123456786 */
+            cuit: string;
+            /** @example 20-12345678-6 */
+            cuitText: string;
+            /** @example RESPONSABLE MONOTRIBUTO */
+            vatConditionLegend: string;
+            commercialAddress: string;
+            /** @example Ingresos Brutos: 901-123456-7 */
+            grossIncomeText: string;
+            /** @example Inicio de actividades: 01/03/2019 */
+            activityStartText: string;
+        };
+        VoucherReceiverDto: {
+            /** @example A CONSUMIDOR FINAL */
+            finalConsumerLegend: string | null;
+            /** @example IVA Responsable Inscripto */
+            vatConditionText: string;
+            /** @example CUIT 20-11111111-2 */
+            docText: string | null;
+            name: string | null;
+            address: string | null;
+            docTipo: number;
+            /** @example 20111111112 */
+            docNro: string;
+            condicionIvaReceptorId: number;
+        };
+        VoucherMoneyDto: {
+            /** @example 1500000 */
+            cents: number;
+            /** @example $ 15.000,00 */
+            text: string;
+        };
+        VoucherLineDto: {
+            description: string;
+            /** @example 2 */
+            quantityText: string;
+            unitPrice: components["schemas"]["VoucherMoneyDto"];
+            lineTotal: components["schemas"]["VoucherMoneyDto"];
+            /** @example 21% */
+            vatRateText: string | null;
+        };
+        VoucherTotalRowDto: {
+            /** @enum {string} */
+            key: "subtotal" | "netTaxed" | "vat" | "nonTaxed" | "exempt" | "otherTaxes" | "total";
+            /** @example Importe total */
+            label: string;
+            amount: components["schemas"]["VoucherMoneyDto"];
+        };
+        VoucherAmountsDto: {
+            /** @description Cents */
+            total: number;
+            /** @description Cents */
+            net: number;
+            /** @description Cents */
+            vat: number;
+            /** @description Cents */
+            nonTaxed: number;
+            /** @description Cents */
+            exempt: number;
+            /** @description Cents */
+            tributes: number;
+        };
+        VoucherVatEntryDto: {
+            /** @example 5 */
+            ivaId: number;
+            /**
+             * @description The rate in percent
+             * @example 21
+             */
+            rate: number;
+            base: components["schemas"]["VoucherMoneyDto"];
+            amount: components["schemas"]["VoucherMoneyDto"];
+        };
+        VoucherCurrencyDto: {
+            /** @enum {string} */
+            code: "PES";
+            /** @example 1 */
+            rate: number;
+            /** @description Only when the rate is not 1 */
+            text: string | null;
+        };
+        VoucherTransparencyRowDto: {
+            /** @example IVA Contenido */
+            label: string;
+            amount: components["schemas"]["VoucherMoneyDto"];
+        };
+        VoucherTransparencyDto: {
+            title: string;
+            rows: components["schemas"]["VoucherTransparencyRowDto"][];
+        };
+        VoucherAssociatedDto: {
+            /** @example 11 */
+            cbteTipo: number;
+            /** @example 00003 */
+            ptoVta: string;
+            /** @example 00000008 */
+            nro: string;
+            /** @example Comprobante asociado: FACTURA C 00003-00000008 del 10/11/2026 */
+            text: string;
+        };
+        VoucherCaeDto: {
+            /** @example 70123456789012 */
+            number: string;
+            /**
+             * @description yyyy-MM-dd
+             * @example 2026-11-20
+             */
+            dueDate: string;
+            /** @example CAE N°: 70123456789012 Fecha Vto.: 20/11/2026 */
+            text: string;
+            /**
+             * @description The CAE line of the A4 footer
+             * @example CAE: 70123456789012
+             */
+            numberText: string;
+            /**
+             * @description The CAE due date line of the A4 footer
+             * @example Fecha de vencimiento CAE: 20/11/2026
+             */
+            dueDateText: string;
+        };
+        VoucherQrDto: {
+            /** @example https://www.arca.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9 */
+            url: string;
+            /** @description The thirteen properties of the RG 4892 payload, version 1 */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        VoucherViewDto: {
+            documentId: number;
+            /** @enum {string} */
+            kind: "INVOICE" | "CREDIT_NOTE";
+            /** @enum {string} */
+            environment: "HOMOLOGATION" | "PRODUCTION";
+            /** @description True for a homologation voucher: a client marks it as a test */
+            isTest: boolean;
+            header: components["schemas"]["VoucherHeaderDto"];
+            issuer: components["schemas"]["VoucherIssuerDto"];
+            receiver: components["schemas"]["VoucherReceiverDto"];
+            lines: components["schemas"]["VoucherLineDto"][];
+            totals: components["schemas"]["VoucherTotalRowDto"][];
+            amounts: components["schemas"]["VoucherAmountsDto"];
+            vat: components["schemas"]["VoucherVatEntryDto"][];
+            currency: components["schemas"]["VoucherCurrencyDto"];
+            transparency: components["schemas"]["VoucherTransparencyDto"] | null;
+            /** @description IVA contenido in cents, letter B to a Consumidor Final only */
+            ivaContenido: number | null;
+            associated: components["schemas"]["VoucherAssociatedDto"] | null;
+            /** @description Ordered legends, printed as they are */
+            legends: string[];
+            cae: components["schemas"]["VoucherCaeDto"];
+            qr: components["schemas"]["VoucherQrDto"];
+        };
+        FiscalDocumentDeliveryDto: {
+            id: number;
+            /** @enum {string} */
+            channel: "EMAIL";
+            /** @enum {string} */
+            layout: "A4" | "TICKET80" | "TICKET58";
+            /** @example j***@g***.com */
+            recipientMasked: string;
+            /** @enum {string} */
+            status: "SENDING" | "SENT" | "FAILED";
+            /** @description Whether the diner had to consent (an in-store voucher) */
+            consentRequired: boolean;
+            deliveryConsent: boolean;
+            /** @description SMTP_AUTH, SMTP_UNAVAILABLE, RECIPIENT_REJECTED, SMTP_ERROR or INTERRUPTED when the send failed */
+            errorCode: string | null;
+            /**
+             * @description The user who asked for the send
+             * @example cajero@example.com
+             */
+            requestedBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            sentAt: string | null;
+        };
+        SendVoucherEmailDto: {
+            /**
+             * Format: email
+             * @description One address; the domain is lower-cased, the local part keeps its case
+             * @example cliente@example.com
+             */
+            to: string;
+            /**
+             * @default A4
+             * @enum {string}
+             */
+            layout: "A4" | "TICKET80" | "TICKET58";
+            /**
+             * @description Whether the diner accepted to receive the voucher by email. Exactly `true` is required for an in-store voucher (dine-in, takeaway or no order); a delivery voucher needs none
+             * @default false
+             */
+            deliveryConsent: boolean;
         };
         PlatformEstablishmentDetailEstablishmentDto: {
             /**
@@ -25290,7 +27699,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed (`details` lists every rejected field), or the email is already in use, `roles` names a role that does not exist (`Unknown roles: <names>`), `establishmentId`, `employeeId` or `department` is sent with a role that is not a staff role, `department` comes without `establishmentId` or together with `employeeId`, `ticketTypeIds` is sent for a role that is not `ROLE_TICKET_HANDLER`, without `establishmentId`, together with `employeeId` or with an id that is not a ticket type of that establishment, an employee with that email already exists (when creating one), or the employee of `employeeId` does not work at `establishmentId` or has an email other than the account's */
+            /** @description Validation failed (`details` lists every rejected field), or the email is already in use, `roles` names a role that does not exist (`Unknown roles: <names>`), `establishmentId`, `employeeId` or `department` is sent with a role that is not a staff role (`ROLE_ADMIN` as the only role takes `establishmentId` and `department`, never `employeeId`), `department` comes without `establishmentId` or together with `employeeId`, `ticketTypeIds` is sent for a role that is not `ROLE_TICKET_HANDLER`, without `establishmentId`, together with `employeeId` or with an id that is not a ticket type of that establishment, an employee with that email already exists (when creating one), or the employee of `employeeId` does not work at `establishmentId` or has an email other than the account's */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25308,7 +27717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `user:create`, asks for a role it cannot grant (`You cannot grant these roles: <names>`), has no access to `establishmentId` (also the answer for an id that does not exist) or to the establishment of `employeeId`, or the plan of that establishment does not allow it (`PLAN_LIMIT_EXCEEDED`): it has no room for another employee (not checked with `employeeId`), or it does not include delivery and `roles` has `ROLE_DELIVERY` (checked after the access to the establishment, with `establishmentId` or `employeeId`; the plan of a restaurant is never revealed to a caller without access to it) */
+            /** @description The caller lacks `user:create`, asks for a role it cannot grant (`You cannot grant these roles: <names>`), asks for `ROLE_ADMIN` with an `establishmentId` it does not own (`Only the owner of the establishment can add an administrator to it`; also for an id that does not exist), has no access to `establishmentId` (also the answer for an id that does not exist) or to the establishment of `employeeId`, or the plan of that establishment does not allow it (`PLAN_LIMIT_EXCEEDED`): it has no room for another employee (not checked with `employeeId`), or it does not include delivery and `roles` has `ROLE_DELIVERY` (checked after the access to the establishment, with `establishmentId` or `employeeId`; the plan of a restaurant is never revealed to a caller without access to it) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33285,6 +35694,69 @@ export interface operations {
             };
         };
     };
+    ItemsController_getItemOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item order fetched successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ItemCategoryOrderResponseDto"][];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (checked before the lookup, so an unknown `establishmentId` also answers 403) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found (only callers who reach every establishment get this far with an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     ItemsController_getItemsExcludingAllergens: {
         parameters: {
             query?: {
@@ -33637,6 +36109,75 @@ export interface operations {
             };
             /** @description `Data integrity violation` — the item is referenced by orders, tickets, payments or stock movements, or a choice of a library COMBO option group that no item uses still links to it */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    ItemsController_reorderItemsInCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Category ID */
+                categoryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderItemsDto"];
+            };
+        };
+        responses: {
+            /** @description Items reordered successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ItemCategoryOrderResponseDto"];
+                    };
+                };
+            };
+            /** @description An id in the path is not an integer; validation failed (`details` lists each rejected field: an empty list, more than 1000 ids, a repeated or non-positive id); or an item is not filed under the category (`INVALID_REQUEST_BODY`, message starts with `ITEM_ORDER_NOT_IN_CATEGORY`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (checked before the lookup, so an unknown `establishmentId` also answers 403) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found; the category is not one of the establishment (`Category not found`, the same for a category of another establishment); or an id is not an item of the establishment (`Item not found with ID: …`, the same for an item of another establishment). Nothing is written */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36478,6 +39019,182 @@ export interface operations {
             };
         };
     };
+    CustomersController_listFavorites: {
+        parameters: {
+            query?: {
+                /** @description Only the favorites of this establishment, by its name as `GET /menu-card/establishment-name/{name}` takes it (the same comparison). Left out: the favorites of every establishment */
+                establishmentName?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["CustomerFavoritesDto"];
+                    };
+                };
+            };
+            /** @description The query is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The diner access token is missing, invalid or expired, or its session was revoked (`CUSTOMER_TOKEN_INVALID`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No establishment has this name */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    CustomersController_importFavorites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportCustomerFavoritesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ImportedCustomerFavoritesDto"];
+                    };
+                };
+            };
+            /** @description The body is not valid (more than 100 ids, or not integers) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The diner access token is missing, invalid or expired, or its session was revoked (`CUSTOMER_TOKEN_INVALID`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    CustomersController_addFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `item.id` of the menu card */
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dish is a favorite */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The diner access token is missing, invalid or expired, or its session was revoked (`CUSTOMER_TOKEN_INVALID`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No item has this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The account already keeps 200 favorites (`CUSTOMER_FAVORITES_FULL`, `context.max`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    CustomersController_removeFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `item.id` of the menu card */
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dish is not a favorite */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The diner access token is missing, invalid or expired, or its session was revoked (`CUSTOMER_TOKEN_INVALID`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     CustomersController_getMarketingConsent: {
         parameters: {
             query: {
@@ -36825,7 +39542,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The order is not waiting for a transfer receipt (it is not a delivery order paid by transfer, or it was approved, rejected or paid), or 5 receipts were already sent (`TRANSFER_PROOF_NOT_ACCEPTED`) */
+            /** @description The order is not waiting for a transfer receipt (it is not a delivery or take-away order paid by transfer, or it was approved, rejected, canceled or paid), or 5 receipts were already sent (`TRANSFER_PROOF_NOT_ACCEPTED`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36882,7 +39599,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation failed (a missing or malformed `qrToken` on a table order included; a take-away order with no valid `customerPhone`; `customerPhone` on an order that is not a take-away one, or `delivery` on one that is not a delivery); the establishment is PRE_PAID and `paymentMethod` is missing; or the cart breaks a catalog rule (`INVALID_REQUEST_BODY`; the message starts with the reason: `ITEM_NOT_IN_ACTIVE_MENU`, `ITEM_UNAVAILABLE`, `OPTION_*` or `SPLIT_*`) */
+            /** @description Validation failed (a missing or malformed `qrToken` on a table order included; a take-away order with no valid `customerPhone`; `customerPhone` on an order that is not a take-away one, or `delivery` on one that is not a delivery; a take-away order with a `paymentMethod` other than `ONLINE`, `TRANSFER` or `CASH`); the establishment is PRE_PAID and `paymentMethod` is missing; or the cart breaks a catalog rule (`INVALID_REQUEST_BODY`; the message starts with the reason: `ITEM_NOT_IN_ACTIVE_MENU`, `ITEM_UNAVAILABLE`, `OPTION_*` or `SPLIT_*`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36909,7 +39626,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description An item, or a component of a combo, has not enough stock (code `INSUFFICIENT_STOCK`, message `Stock insuficiente para "{name}"`). Nothing is saved and no stock is taken, not even for the lines before it. Two orders racing for the last unit: exactly one wins, the other gets this error. Also: a take-away order and the establishment does not take them (`TAKEAWAY_NOT_AVAILABLE`, switched off or paused), a delivery one and it does not take them (`DELIVERY_NOT_AVAILABLE`), or a take-away order from a phone that already has 2 take-away orders waiting for approval (`TOO_MANY_WAITING_ORDERS`) */
+            /** @description An item, or a component of a combo, has not enough stock (code `INSUFFICIENT_STOCK`, message `Stock insuficiente para "{name}"`). Nothing is saved and no stock is taken, not even for the lines before it. Two orders racing for the last unit: exactly one wins, the other gets this error. Also: a take-away order and the establishment does not take them (`TAKEAWAY_NOT_AVAILABLE`, switched off or paused), a delivery one and it does not take them (`DELIVERY_NOT_AVAILABLE`), a take-away or delivery order paid `ONLINE` and the establishment has no gateway connected (`ONLINE_PAYMENTS_UNAVAILABLE`), one paid by `TRANSFER` and it has no alias or CBU (`TRANSFER_NOT_AVAILABLE`), or a take-away order from a phone that already has 2 take-away orders waiting for approval (`TOO_MANY_WAITING_ORDERS`; an unpaid online or transfer one counts) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38289,7 +41006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description `ORDER_NOT_AWAITING_APPROVAL`: the order is no longer `PENDING_APPROVAL`: it expired (nobody answered it in time), it was rejected, or it was approved a moment ago (a cashier on a screen that has not refreshed). Nothing was written. The message is written for the cashier and `context` is `{orderId, state, cancelCause}` (`cancelCause` is `EXPIRED` or `REJECTED` for a canceled order, else null): refresh the order */
+            /** @description `ORDER_NOT_AWAITING_APPROVAL`: the order is no longer `PENDING_APPROVAL`: it expired (nobody answered it in time), it was rejected, or it was approved a moment ago (a cashier on a screen that has not refreshed). Nothing was written. The message is written for the cashier and `context` is `{orderId, state, cancelCause}` (`cancelCause` is `EXPIRED` or `REJECTED` for a canceled order, else null): refresh the order. Or `ORDER_AWAITING_ONLINE_PAYMENT`: a take-away order with a pending online payment cannot be approved (`context` is `{orderId}`); wait for the payment or reject the order */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38841,7 +41558,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description `PAYMENT_NOT_VOIDABLE`, with `context.cause`: `NOT_APPROVED`, `ONLINE`, `COURIER`, `SHIFT_CLOSED` (no shift is open, or the payment came in before the open one) or `REFUNDED` */
+            /** @description `PAYMENT_NOT_VOIDABLE`, with `context.cause`: `NOT_APPROVED`, `ONLINE`, `COURIER`, `SHIFT_CLOSED` (no shift is open, or the payment came in before the open one), `REFUNDED` or `FISCAL_DOCUMENT` (the payment is held by a fiscal document that is still in force: discard the draft or credit the invoice first) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39056,16 +41773,26 @@ export interface operations {
                 limit?: number;
                 /** @description 0-based page index */
                 page?: number;
-                /** @description `DAY` (default) lists one calendar day (`date`). `SHIFT` lists everything since the till shift that is open now was opened (`date` is ignored), even when that shift began on an earlier day; with no shift open the page is empty */
+                /** @description `DAY` (default) lists one calendar day (`date`). `SHIFT` lists everything since the till shift that is open now was opened (`date` is ignored), even when that shift began on an earlier day; with no shift open the page is empty. `RANGE` lists the calendar days from `from` to `to`, both included, at most 92 days */
                 scope?: components["schemas"]["LedgerScope"];
-                /** @description The day to list (`yyyy-MM-dd`, the establishment’s calendar); defaults to today there. Ignored with `scope=SHIFT` */
+                /** @description The day to list (`yyyy-MM-dd`, the establishment’s calendar); defaults to today there. Ignored with `scope=SHIFT`, `scope=RANGE`, `sessionId` and `orderId` */
                 date?: string;
+                /** @description The first day of `scope=RANGE` (`yyyy-MM-dd`, the establishment’s calendar, included). Required with `scope=RANGE`, unless `sessionId` or `orderId` is sent; ignored with any other scope */
+                from?: string;
+                /** @description The last day of `scope=RANGE` (`yyyy-MM-dd`, the establishment’s calendar, included): not before `from` and at most 92 days counting both. Required with `scope=RANGE`, unless `sessionId` or `orderId` is sent; ignored with any other scope */
+                to?: string;
+                /** @description Only the payments of this till shift, open or closed: from when it was opened until it was closed (until now if it is still open). Takes precedence over `scope`, `date`, `from` and `to`. 404 when the shift does not exist or belongs to another establishment */
+                sessionId?: number;
+                /** @description Only the payments of this order, whenever they happened: every attempt to pay it, found by either link (the payment names the order, or the order names the payment). Takes precedence over `sessionId`, `scope`, `date`, `from` and `to`. 404 when the order does not exist or belongs to another establishment */
+                orderId?: number;
                 /** @description Only payments in this status; defaults to APPROVED, VOIDED and REJECTED (the pending ones are the cashier’s queue) */
                 status?: components["schemas"]["PaymentStatus"];
                 /** @description Only payments made with this method */
                 method?: components["schemas"]["PaymentMethod"];
                 /** @description An order number ("#051" or "51"), a table number or part of the customer’s name */
                 search?: string;
+                /** @description Only the `APPROVED` payments in this fiscal status (the rule of the `fiscal` block); works with every window and with `orderId`. A payment that is not `APPROVED` has no fiscal status, so with this filter none is listed (a `status` other than `APPROVED` answers an empty page). Needs what the fiscal routes need: without `invoice:read` or a fiscal role 403 `Insufficient permissions`, with the fiscal module of the establishment off 403 `FISCAL_MODULE_DISABLED`, with no fiscal configuration on the server 503 `FISCAL_UNAVAILABLE` */
+                fiscalStatus?: components["schemas"]["PaymentFiscalStatus"];
             };
             header?: never;
             path: {
@@ -39099,7 +41826,81 @@ export interface operations {
                     };
                 };
             };
-            /** @description `establishmentId` is not an integer, `date` is not a calendar date, `status` / `method` are not enum values, `limit` / `page` are out of range, or the query has unknown parameters */
+            /** @description `establishmentId` is not an integer, `date` / `from` / `to` are not calendar dates, `scope=RANGE` comes without `from` or `to`, `to` is before `from` or the range is longer than 92 days, `status` / `method` are not enum values, `sessionId` / `orderId` / `limit` / `page` are out of range, or the query has unknown parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission (`Insufficient permissions`), or has no access to `establishmentId` (`No tiene acceso a este establecimiento`). With `fiscalStatus` only: `Insufficient permissions` (no `invoice:read`, or none of the roles ROLE_ADMIN, ROLE_MULTI_ADMIN, ROLE_CASHIER) or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `sessionId` names a till shift, or `orderId` an order, that does not exist or belongs to another establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description With `fiscalStatus` only: `FISCAL_UNAVAILABLE`, the server has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PaymentsController_getLedgerDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+                /** @description Payment id */
+                paymentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment fetched successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PaymentLedgerDetailDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` or `paymentId` is not an integer */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39119,6 +41920,15 @@ export interface operations {
             };
             /** @description The caller lacks the required permission (`Insufficient permissions`), or has no access to `establishmentId` (`No tiene acceso a este establecimiento`) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist or belongs to another establishment (`Payment not found in establishment: {establishmentId}`) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39705,7 +42515,7 @@ export interface operations {
             path: {
                 /** @description Establishment ID */
                 establishmentId: number;
-                /** @description Step id, 0 to 10 */
+                /** @description Step id, 0 to 11 */
                 stepId: number;
             };
             cookie?: never;
@@ -39729,7 +42539,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `establishmentId` is not a positive integer or `stepId` is not a whole number; `status` is not one of `pending`, `in_progress`, `completed`, `skipped`; `meta` is not an object; or the code says why: `STEP_OUT_OF_RANGE` (not 0 to 10), `STEP_NOT_SKIPPABLE`, `STEP_META_INVALID`, `STEP_META_TOO_LARGE` */
+            /** @description `establishmentId` is not a positive integer or `stepId` is not a whole number; `status` is not one of `pending`, `in_progress`, `completed`, `skipped`; `meta` is not an object; or the code says why: `STEP_OUT_OF_RANGE` (not 0 to 11), `STEP_NOT_SKIPPABLE`, `STEP_META_INVALID`, `STEP_META_TOO_LARGE` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -47876,7 +50686,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `establishmentId` is not a positive integer; no file in `receipt`, an empty one, one whose content is not a PDF, JPEG, PNG or WebP, a second file or another part (`INVALID_FILE`); `data` is not JSON, has an unknown property or a `note` longer than 280 characters, or the part is over 4 KB (`INVALID_REQUEST_BODY`) */
+            /** @description `establishmentId` is not a positive integer; no file in `receipt`, an empty one, one whose content is not a PDF, JPEG, PNG or WebP, a second file or another part (`INVALID_FILE`); `data` is not JSON, has an unknown property, a `note` longer than 280 characters, a `requestedPlanType` that is not a paid plan type (FREE included) or a `requestedMonths` other than 1 or 12, or the part is over 4 KB (`INVALID_REQUEST_BODY`); `requestedMonths` without `requestedPlanType`, or a `requestedPlanType` whose plan does not exist or is not active (`details` names the field). Nothing was stored */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -48510,7 +51320,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The establishment takes no online payments with that gateway (`ONLINE_PAYMENTS_UNAVAILABLE`, `MODO_RECONNECT_REQUIRED`), or the order cannot be paid this way right now: it is paid, closed, paid at the counter, or not served yet (`ORDER_NOT_PAYABLE_ONLINE`) */
+            /** @description The establishment takes no online payments with that gateway (`ONLINE_PAYMENTS_UNAVAILABLE`, `MODO_RECONNECT_REQUIRED`), or the order cannot be paid this way right now: it is paid, closed, canceled, paid at the counter or at the local, or not served yet (`ORDER_NOT_PAYABLE_ONLINE`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -48597,6 +51407,2657 @@ export interface operations {
             };
             /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`) */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalAdminController_getEncryptionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal encryption status retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalEncryptionStatusDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Only `ROLE_SUPER_ADMIN` can switch the invoicing module: it cannot be delegated by granting a permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalAdminController_getModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal module status retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalModuleStatusDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Only `ROLE_SUPER_ADMIN` can switch the invoicing module: it cannot be delegated by granting a permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalAdminController_setModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFiscalModuleDto"];
+            };
+        };
+        responses: {
+            /** @description Fiscal module updated successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalModuleStatusDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer, or `enabled` is missing or not a boolean */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Only `ROLE_SUPER_ADMIN` can switch the invoicing module: it cannot be delegated by granting a permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENTS_IN_FLIGHT`: switching off while documents are pending, sending or unknown (`context.count`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalProfileController_getProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal profile retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalProfileDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalProfileController_updateProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFiscalProfileDto"];
+            };
+        };
+        responses: {
+            /** @description Fiscal profile updated successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalProfileDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer, or the body is invalid: a CUIT without a correct check digit, a blank or too long legal name, an unknown value, or an unknown property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:configure`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_CUIT_LOCKED_BY_CREDENTIAL`, `FISCAL_REGIME_LOCKED` (`context.field`), `FISCAL_PRODUCTION_DISABLED` or `FISCAL_DOCUMENTS_IN_FLIGHT` (`context.count`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalCredentialsController_getCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal credentials retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalCredentialStatusDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalCredentialsController_requestCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCredentialDto"];
+            };
+        };
+        responses: {
+            /** @description Certificate request generated successfully */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["RequestedCredentialDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer, or the body is invalid: a blank or too long `commonName`, a `replacePending` that is not a boolean, or an unknown property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:configure`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_PROFILE_INCOMPLETE` or `FISCAL_CSR_ALREADY_PENDING` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 10 requests per minute to this endpoint from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalCredentials"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalCredentialsController_downloadCsr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Credential ID, as answered by the request and the status */
+                credentialId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The certificate request as PEM */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="ordernow-<cuit>-<environment>.csr"` */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pkcs10": string;
+                };
+            };
+            /** @description `establishmentId` or `credentialId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment has no such credential (another establishment’s credential and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalCredentialsController_uploadCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description ID of the request that waits, as answered by the request */
+                credentialId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadCertificateDto"];
+            };
+        };
+        responses: {
+            /** @description Certificate uploaded successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalCredentialStatusDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` or `credentialId` is not an integer, the body is invalid (no `certificatePem`, longer than the configured maximum, an unknown property), or the certificate failed a check: one of the nine `FISCAL_CERTIFICATE_*` codes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:configure`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment has no such credential (another establishment’s credential and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_NO_PENDING_REQUEST` (the credential is not the request that waits), `FISCAL_PROFILE_INCOMPLETE` or `FISCAL_CREDENTIAL_UNREADABLE` (the stored key of the request cannot be read) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 10 uploads or requests a minute from one address
+             *
+             *     Rate limit exceeded: more than 10 requests per minute to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalCredentials"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE` (the deployment has no fiscal configuration) or `RETRY_LATER` (another operation on the credentials held its lock too long) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalCredentialsController_revokeCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description ID of the credential, as answered by the status */
+                credentialId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credential revoked successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalCredentialStatusDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` or `credentialId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:configure`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment has no such credential (another establishment’s credential and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENTS_IN_FLIGHT` (the certificate in use, with `context.count`) or `FISCAL_CREDENTIAL_ALREADY_FINAL` (revoked, expired or superseded) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 10 requests, uploads or revocations a minute from one address
+             *
+             *     Rate limit exceeded: more than 10 requests per minute to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalCredentials"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE` (the deployment has no fiscal configuration) or `RETRY_LATER` (another operation on the credentials held its lock too long) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalCredentialsController_testConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection tested successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ConnectionTestResultDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:configure`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_CREDENTIALS_REQUIRED` (no certificate in use), `FISCAL_PROFILE_INCOMPLETE`, `FISCAL_CREDENTIAL_UNREADABLE`, `ARCA_COMPUTER_NOT_AUTHORIZED` (the certificate is not associated to `wsfe`), `ARCA_CERTIFICATE_EXPIRED`, `ARCA_CERTIFICATE_UNTRUSTED` or `ARCA_CMS_REJECTED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 5 connection tests a minute from one address (the count is kept per route)
+             *
+             *     Rate limit exceeded: more than 5 requests per minute to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalConnection"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `ARCA_UNAVAILABLE` (ARCA does not answer, or a server of `FEDummy` is not `OK`) or `ARCA_AUTH_FAILED` (an answer the module does not know) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE` (the deployment has no fiscal configuration), `FISCAL_AUTH_COOLDOWN` or `FISCAL_AUTH_BUSY` (ARCA is refusing a new login for a while, or another login is in progress) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalPointsOfSaleController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Points of sale retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PointOfSaleDto"][];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (a permission the caller lacks, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalPointsOfSaleController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPointOfSaleDto"];
+            };
+        };
+        responses: {
+            /** @description Point of sale registered successfully */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PointOfSaleDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer, or the body is invalid: a `number` that is not an integer from 1 to 99999, or an unknown property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (a permission the caller lacks, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_POS_ALREADY_REGISTERED`: the number is already registered in the current environment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalPointsOfSaleController_validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Point of sale ID, as answered by the list and the registration */
+                pointOfSaleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Point of sale validated successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PointOfSaleDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` or `pointOfSaleId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (a permission the caller lacks, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The establishment has no such point of sale in its current environment (another establishment’s, an unknown id and the other environment’s answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_CREDENTIALS_REQUIRED`, `FISCAL_PROFILE_INCOMPLETE`, `ARCA_COMPUTER_NOT_AUTHORIZED` or another refusal of the login of ARCA */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 5 validations a minute from one address (the count is kept per route)
+             *
+             *     Rate limit exceeded: more than 5 requests per minute to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalConnection"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `ARCA_UNAVAILABLE` (ARCA does not answer) or `ARCA_AUTH_FAILED` (an answer the module does not know) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalStatusController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal status retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalStatusDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (neither `fiscal:read` nor `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalReferenceController_list: {
+        parameters: {
+            query: {
+                /** @description The letter of the voucher: ARCA keeps one table of receiver conditions per class of voucher (A, B or C) */
+                letter: "A" | "B" | "C";
+            };
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Receiver IVA conditions retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ReceiverVatConditionsDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer, or `letter` is missing or is not `A`, `B` or `C` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_NOT_READY` (the cache is cold and the profile is not `READY`; `context.status`), or a refusal of the access ticket (no active certificate, incomplete profile) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_ARCA_UNAVAILABLE` (ARCA could not be asked and no copy exists), or `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_createDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDraftDto"];
+            };
+        };
+        responses: {
+            /** @description Fiscal draft created successfully */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description `establishmentId` is not an integer, or the body is invalid (no ids, more than 20, a repeated id, an unknown property) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:create`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description A payment or the chosen point of sale does not exist in this establishment (a foreign id is the same 404) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_PAYMENT_NOT_INVOICEABLE` (a payment is not `APPROVED`), `FISCAL_PAYMENT_ALREADY_INVOICED` (`context.documentId`), `FISCAL_PROFILE_INCOMPLETE` (`context.missing`), `FISCAL_POS_REQUIRED`, or `FISCAL_REGIME_NOT_SUPPORTED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal document retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_deleteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal document deleted successfully — no response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `establishmentId` or `documentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:create` for an invoice, no `invoice:credit` for a credit note, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment (a second delete of the same id answers it too) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_DELETABLE` (`context { status, kind }`: the document is not a `DRAFT` or a `DISCARDED` one) or `FISCAL_DOCUMENT_HAS_ARCA_HISTORY` (`context { status, kind, attempts }`: it has calls to ARCA on record) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_updateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDraftDto"];
+            };
+        };
+        responses: {
+            /** @description Fiscal draft updated successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description The body is invalid (a field out of range, an unknown property) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions`, `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document (or the chosen point of sale) does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_EDITABLE`, `FISCAL_DOCUMENT_REVISION_CONFLICT` (`context.currentRevision`) or `FISCAL_DIFFERENCE_REASON_REQUIRED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_discard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal document discarded successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (a `NEEDS_REVIEW` document needs `invoice:issue`), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_DISCARDABLE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document settled inside the wait: `AUTHORIZED`, `REJECTED` or `NEEDS_REVIEW` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description The document is still `PENDING`, `SENDING` or `UNKNOWN`: headers `Retry-After: 2` and `Location` (the detail route); read it until it settles */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description `FISCAL_RECEIVER_CONDITION_INVALID` (the condition is not one ARCA accepts for the voucher) or `establishmentId` / `documentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:issue`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_ISSUABLE`, `FISCAL_NOT_READY` (`context.status`), `FISCAL_PROFILE_INCOMPLETE` (`context.missing`), `FISCAL_POS_NOT_VALID`, `FISCAL_CREDENTIALS_REQUIRED`, `FISCAL_TOTALS_MISMATCH`, `FISCAL_DIFFERENCE_REASON_REQUIRED`, `FISCAL_RECEIVER_IDENTIFICATION_REQUIRED` or `FISCAL_CONCEPTO_NOT_SUPPORTED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 30 issues a minute from one address
+             *
+             *     Rate limit exceeded: more than 30 requests per minute to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalIssue"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE` (no fiscal configuration) or `FISCAL_ARCA_UNAVAILABLE` (the table of receiver conditions could not be read) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_createCreditNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                /** @description The authorized invoice to credit */
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCreditNoteDto"];
+            };
+        };
+        responses: {
+            /** @description Credit note draft created successfully */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description The body is invalid (a missing or short `creditReason`, an amount with more than two decimals, an unknown property, an `ivaId` on a letter C line) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:credit`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The invoice (or the chosen point of sale) does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_ORIGINAL_NOT_CREDITABLE` (`context.reason`: `NOT_INVOICE`, `NOT_AUTHORIZED` or `OTHER_ENVIRONMENT`), `FISCAL_CREDIT_EXCEEDS_ORIGINAL` (`context { original, credited, remaining }`), `FISCAL_TOTALS_MISMATCH` (`amount` and `lines` disagree) or `FISCAL_CREDIT_LINES_REQUIRED` (a partial credit of a letter A or B invoice needs `lines`, each with its `ivaId`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_requeue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal document re-queued successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:issue`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_REVIEWABLE` (`context.status`); `FISCAL_NOT_READY` (the profile is not `READY`, `context.status`; or `context.reason` `OTHER_ENVIRONMENT` / `OTHER_CUIT`: the document belongs to another environment or CUIT than the profile, discard it); `FISCAL_POS_NOT_VALID` (`context.pointOfSaleId`); `FISCAL_CREDENTIALS_REQUIRED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_list: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                status?: "DRAFT" | "PENDING" | "SENDING" | "AUTHORIZED" | "REJECTED" | "UNKNOWN" | "NEEDS_REVIEW" | "DISCARDED";
+                kind?: "INVOICE" | "CREDIT_NOTE";
+                /** @description The voucher letter */
+                letter?: "A" | "B" | "C";
+                /** @description The id of a point of sale of the establishment */
+                pointOfSaleId?: number;
+                /** @description Exact voucher number (`cbteNro`); a document with no number never matches */
+                number?: number;
+                /** @description From this day (`yyyy-MM-dd`, the Argentina calendar), inclusive, on the creation time */
+                from?: string;
+                /** @description Up to this day (`yyyy-MM-dd`, the Argentina calendar), inclusive, on the creation time */
+                to?: string;
+                /** @description From this voucher date (`cbteFch`, `yyyy-MM-dd`), inclusive; a document with no voucher date never matches. Together with `voucherTo` the span is at most 366 days */
+                voucherFrom?: string;
+                /** @description Up to this voucher date (`cbteFch`, `yyyy-MM-dd`), inclusive */
+                voucherTo?: string;
+                /** @description The documents that link this payment, whether the link is active or already released */
+                paymentId?: number;
+            };
+            header?: never;
+            path: {
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal documents retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["FiscalDocumentSummaryDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description A filter is not valid (an unknown status, kind or letter, a number outside 1 to 99999999, a date that does not exist, a voucher range that is reversed or longer than 366 days) or `size` is above 100 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalDocumentsController_attempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal document attempts retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentAttemptDto"][];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalPaymentsController_list: {
+        parameters: {
+            query?: {
+                /** @description The day to list (`yyyy-MM-dd`, the establishment’s calendar); defaults to today there */
+                day?: string;
+                /** @description Only the payments made at this table; a table of another establishment returns an empty page */
+                tableId?: number;
+                /** @description Only the payments whose order was placed this way; a payment with no order never matches */
+                channel?: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+                fiscalStatus?: "NOT_INVOICED" | "IN_DRAFT" | "IN_PROGRESS" | "INVOICED";
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invoiceable payments retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["InvoiceablePaymentDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `day` is not a real `yyyy-MM-dd` date, `size` is above 50, or `channel` or `fiscalStatus` is not one of the listed values */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalPaymentsController_fiscalStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                paymentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment fiscal status retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PaymentFiscalStatusDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalPaymentsController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                paymentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment fiscal history retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PaymentFiscalHistoryDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the server has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalVatRatesController_setItemTaxRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                establishmentId: number;
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetItemTaxRateDto"];
+            };
+        };
+        responses: {
+            /** @description Item IVA rate saved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ItemTaxRateDto"];
+                    };
+                };
+            };
+            /** @description `ivaId` is not one of 3, 4, 5, 6, 8 or 9, or the body has an unknown property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `fiscal:configure`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The item does not exist in this establishment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalExportsController_salesCsv: {
+        parameters: {
+            query: {
+                /** @description First voucher date of the period, inclusive (yyyy-MM-dd) */
+                from: string;
+                /** @description Last voucher date of the period, inclusive (yyyy-MM-dd) */
+                to: string;
+            };
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sales CSV */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="ventas-<cuit>-<from>-<to>.csv"` */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A date is missing or is not a real `yyyy-MM-dd`, `from` is after `to`, or `FISCAL_EXPORT_RANGE_TOO_LARGE` (more than 366 days) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 10 exports a minute from one address
+             *
+             *     Rate limit exceeded: more than 10 requests per minute to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalExport"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalVouchersController_voucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Fiscal document ID */
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal voucher retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["VoucherViewDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment (another establishment’s document and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_AUTHORIZED` (`context.status`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalVouchersController_deliveriesOf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Fiscal document ID */
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fiscal voucher deliveries retrieved successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDeliveryDto"][];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment (another establishment’s document and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalVouchersController_sendEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Fiscal document ID */
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendVoucherEmailDto"];
+            };
+        };
+        responses: {
+            /** @description The send settled: `SENT` or `FAILED` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDeliveryDto"];
+                    };
+                };
+            };
+            /** @description The send is still running (`SENDING`); read `GET .../deliveries` for its result */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FiscalDocumentDeliveryDto"];
+                    };
+                };
+            };
+            /** @description `to` is missing, not one valid address or over 254 characters, `layout` is not `A4`, `TICKET80` or `TICKET58`, `deliveryConsent` is not a boolean, or the body has another property */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:send`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment (another establishment’s document and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_AUTHORIZED` (`context.status`) or `FISCAL_DELIVERY_CONSENT_REQUIRED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_VOUCHER_TOO_LARGE` (`context.maxBytes`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 10 requests per 10 minutes to this endpoint from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalVoucherEmail"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE` (no fiscal configuration) or `FISCAL_EMAIL_UNAVAILABLE` (`context.missing`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FiscalVouchersController_pdf: {
+        parameters: {
+            query?: {
+                /** @description A sheet (`A4`) or a thermal ticket of 80 or 58 mm */
+                layout?: "A4" | "TICKET80" | "TICKET58";
+                /** @description `true`: `Content-Disposition: attachment`; else `inline` */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Establishment ID */
+                establishmentId: number;
+                /** @description Fiscal document ID */
+                documentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The voucher as a PDF */
+            200: {
+                headers: {
+                    /** @description `inline; filename="factura-c-00003-00000008.pdf"`, or `attachment` with `download=true` */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description `layout` is not `A4`, `TICKET80` or `TICKET58`, or `download` is not `true` or `false` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `Insufficient permissions` (no `invoice:read`, or none of the three tenant roles), `No tiene acceso a este establecimiento`, or `FISCAL_MODULE_DISABLED` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The document does not exist in this establishment (another establishment’s document and an unknown id answer alike) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_DOCUMENT_NOT_AUTHORIZED` (`context.status`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_VOUCHER_TOO_LARGE` (`context.maxBytes`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 60 requests per minute to this endpoint from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-fiscalVoucherRender"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FISCAL_UNAVAILABLE`: the deployment has no fiscal configuration */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
