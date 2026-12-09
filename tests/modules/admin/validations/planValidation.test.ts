@@ -17,8 +17,11 @@ import {
   getArsPriceError,
   getPlanFormDefaults,
   getPlanFormSchema,
+  haveModulesChanged,
   parseArsPriceInput,
 } from "@/modules/admin/validations/planValidation";
+import type { Plan } from "@/modules/admin/types/plan";
+import { PLAN_MODULES } from "@/modules/admin/utils/planModules";
 import { makePlan } from "../../../helpers/plans";
 
 const makeValues = (overrides: Partial<PlanFormValues> = {}): PlanFormValues => ({
@@ -544,5 +547,218 @@ describe.each(LIMITS)("límite %s / %s", (max, unlimited) => {
         expect(payload[otherMax], otherMax).toBe(otherMax === max ? -1 : DISTINCT_LIMITS[otherMax]);
       }
     }
+  });
+});
+
+describe("módulos incluidos del plan", () => {
+  const ALL = ["KITCHEN", "SALON", "TABLES"];
+
+  describe("getPlanFormDefaults", () => {
+    it("un plan nuevo arranca con los tres módulos incluidos (como lo crea el backend)", () => {
+      expect(getPlanFormDefaults().includedModules).toEqual(ALL);
+    });
+
+    it("cada alta recibe su propia lista: tocarla no cambia el valor de las demás", () => {
+      const first = getPlanFormDefaults().includedModules;
+      first.pop();
+
+      expect(getPlanFormDefaults().includedModules).toEqual(ALL);
+      expect([...PLAN_MODULES]).toEqual(ALL);
+    });
+
+    it("en la edición toma los módulos del plan", () => {
+      expect(getPlanFormDefaults(makePlan({ includedModules: ["SALON"] })).includedModules).toEqual(["SALON"]);
+    });
+
+    it("un plan sin módulos queda con la lista vacía, no con la lista por defecto", () => {
+      expect(getPlanFormDefaults(makePlan({ includedModules: [] })).includedModules).toEqual([]);
+    });
+
+    it("un plan que no trae la lista (un backend anterior) se muestra con todos los módulos", () => {
+      expect(getPlanFormDefaults(makePlan({ includedModules: undefined })).includedModules).toEqual(ALL);
+      const plan = makePlan();
+      delete (plan as Partial<Plan>).includedModules;
+      expect(getPlanFormDefaults(plan).includedModules).toEqual(ALL);
+    });
+
+    it("un `null` se lee como una lista que falta", () => {
+      const plan = makePlan({ includedModules: null as unknown as Plan["includedModules"] });
+      expect(getPlanFormDefaults(plan).includedModules).toEqual(ALL);
+    });
+
+    it("el formulario solo guarda los módulos que sabe mostrar, en orden y sin repetidos", () => {
+      const plan = makePlan({
+        includedModules: ["TABLES", "KITCHEN", "TABLES", "FUTURE"] as unknown as Plan["includedModules"],
+      });
+      expect(getPlanFormDefaults(plan).includedModules).toEqual(["KITCHEN", "TABLES"]);
+    });
+
+    it("no comparte la lista con el plan: editar el formulario no cambia el plan", () => {
+      const plan = makePlan({ includedModules: ["KITCHEN"] });
+      getPlanFormDefaults(plan).includedModules.push("SALON");
+
+      expect(plan.includedModules).toEqual(["KITCHEN"]);
+    });
+  });
+
+  describe("esquema", () => {
+    it.each([
+      ["todos", ALL],
+      ["un subconjunto", ["SALON"]],
+      ["ninguno", []],
+    ])("acepta %s, en el alta y en la edición", (_name, includedModules) => {
+      const values = makeValues({ includedModules: includedModules as PlanFormValues["includedModules"] });
+
+      expect(createPlanSchema.safeParse(values).success).toBe(true);
+      expect(editPlanSchema.safeParse(values).success).toBe(true);
+    });
+
+    it("rechaza un módulo desconocido", () => {
+      const values = { ...makeValues(), includedModules: ["KITCHEN", "DELIVERY"] };
+
+      expect(errorsOf(createPlanSchema, values)).toHaveProperty(["includedModules.1"]);
+    });
+
+    it("rechaza lo que no es una lista", () => {
+      expect(createPlanSchema.safeParse({ ...makeValues(), includedModules: "KITCHEN" }).success).toBe(false);
+    });
+  });
+
+  describe("buildCreatePlanPayload", () => {
+    it("manda los tres módulos si no se tocó nada", () => {
+      expect(buildCreatePlanPayload(makeValues()).includedModules).toEqual(ALL);
+    });
+
+    it("manda exactamente los elegidos", () => {
+      expect(buildCreatePlanPayload(makeValues({ includedModules: ["KITCHEN", "TABLES"] })).includedModules).toEqual([
+        "KITCHEN",
+        "TABLES",
+      ]);
+    });
+
+    it("manda la lista vacía (un plan sin módulos): no la confunde con no mandar nada", () => {
+      const payload = buildCreatePlanPayload(makeValues({ includedModules: [] }));
+
+      expect(payload).toHaveProperty("includedModules");
+      expect(payload.includedModules).toEqual([]);
+    });
+
+    it("los manda en orden y sin repetidos", () => {
+      const values = makeValues({ includedModules: ["TABLES", "KITCHEN", "TABLES"] });
+
+      expect(buildCreatePlanPayload(values).includedModules).toEqual(["KITCHEN", "TABLES"]);
+    });
+  });
+
+  describe("buildUpdatePlanPayload", () => {
+    // `includedModules` replaces the whole list in the backend: it only goes out if the group was touched.
+    it("no manda los módulos si no se tocó el grupo, aunque el formulario tenga una lista", () => {
+      const values = getPlanFormDefaults(makePlan({ includedModules: ["SALON", "TABLES"] }));
+
+      for (const payload of [buildUpdatePlanPayload(values), buildUpdatePlanPayload(values, { modulesTouched: false })]) {
+        expect(payload).not.toHaveProperty("includedModules");
+        expect(Object.keys(payload)).not.toContain("includedModules");
+      }
+    });
+
+    it("tocado: manda la lista completa", () => {
+      const values = makeValues({ includedModules: ["SALON", "TABLES"] });
+
+      expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).toEqual(["SALON", "TABLES"]);
+    });
+
+    it("tocado y vaciado: manda la lista vacía (reemplaza la lista entera por ninguno), no la omite", () => {
+      const payload = buildUpdatePlanPayload(makeValues({ includedModules: [] }), { modulesTouched: true });
+
+      expect(payload).toHaveProperty("includedModules");
+      expect(payload.includedModules).toEqual([]);
+    });
+
+    it("tocado: los manda en orden y sin repetidos", () => {
+      const values = makeValues({ includedModules: ["TABLES", "KITCHEN", "TABLES"] });
+
+      expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).toEqual(["KITCHEN", "TABLES"]);
+    });
+
+    it("tocado: no comparte la lista con el formulario", () => {
+      const values = makeValues({ includedModules: ["SALON"] });
+
+      expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).not.toBe(
+        values.includedModules
+      );
+    });
+
+    it("el resto del cuerpo no cambia por los módulos: nunca lleva planType", () => {
+      for (const modulesTouched of [false, true]) {
+        const payload = buildUpdatePlanPayload(makeValues({ includedModules: ["SALON"] }), { modulesTouched });
+
+        expect(payload).not.toHaveProperty("planType");
+        expect(payload).toMatchObject({ displayName: "Pro", deliveryEnabled: false });
+      }
+    });
+  });
+
+  describe("haveModulesChanged", () => {
+    const plan = makePlan({ includedModules: ["KITCHEN", "SALON"] });
+    const withModules = (includedModules: PlanFormValues["includedModules"], from: Plan = plan) => ({
+      ...getPlanFormDefaults(from),
+      includedModules,
+    });
+
+    it("el formulario recién abierto no tiene cambios", () => {
+      expect(haveModulesChanged(getPlanFormDefaults(plan), plan)).toBe(false);
+    });
+
+    it("agregar, sacar o vaciar los módulos es un cambio", () => {
+      expect(haveModulesChanged(withModules(["KITCHEN", "SALON", "TABLES"]), plan)).toBe(true);
+      expect(haveModulesChanged(withModules(["KITCHEN"]), plan)).toBe(true);
+      expect(haveModulesChanged(withModules([]), plan)).toBe(true);
+      expect(haveModulesChanged(withModules(["KITCHEN", "TABLES"]), plan)).toBe(true);
+    });
+
+    it("tocar un interruptor y volver a dejarlo como estaba no es un cambio", () => {
+      expect(haveModulesChanged(withModules(["KITCHEN", "SALON"]), plan)).toBe(false);
+    });
+
+    it("no importa en qué orden se encendieron", () => {
+      expect(haveModulesChanged(withModules(["SALON", "KITCHEN"]), plan)).toBe(false);
+    });
+
+    it("un plan sin módulos: sigue igual hasta que se enciende uno", () => {
+      const empty = makePlan({ includedModules: [] });
+
+      expect(haveModulesChanged(withModules([], empty), empty)).toBe(false);
+      expect(haveModulesChanged(withModules(["TABLES"], empty), empty)).toBe(true);
+    });
+
+    it("un plan que no trae la lista se muestra con todos: cambia solo si se saca alguno", () => {
+      const legacy = makePlan({ includedModules: undefined });
+
+      expect(haveModulesChanged(getPlanFormDefaults(legacy), legacy)).toBe(false);
+      expect(haveModulesChanged(withModules(["KITCHEN", "TABLES"], legacy), legacy)).toBe(true);
+    });
+  });
+
+  // A module added later by the backend is not one this form can show, and the list is replaced whole.
+  describe("un plan con un módulo que esta pantalla no conoce", () => {
+    const future = makePlan({
+      includedModules: ["KITCHEN", "FUTURE"] as unknown as Plan["includedModules"],
+    });
+
+    it("guardar sin tocar el grupo (por ejemplo, solo un precio) no manda la lista", () => {
+      const values = { ...getPlanFormDefaults(future), monthlyPriceArs: "49900" };
+
+      expect(haveModulesChanged(values, future)).toBe(false);
+      const payload = buildUpdatePlanPayload(values, { modulesTouched: haveModulesChanged(values, future) });
+      expect(payload).toHaveProperty("monthlyPriceArs", 49900);
+      expect(payload).not.toHaveProperty("includedModules");
+    });
+
+    it("si se toca el grupo, manda la lista completa de los módulos conocidos", () => {
+      const values = { ...getPlanFormDefaults(future), includedModules: ["KITCHEN", "SALON"] as PlanFormValues["includedModules"] };
+
+      expect(haveModulesChanged(values, future)).toBe(true);
+      expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).toEqual(["KITCHEN", "SALON"]);
+    });
   });
 });

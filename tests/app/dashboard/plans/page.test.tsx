@@ -67,6 +67,14 @@ describe("PlansPage: listado", () => {
     expect(names).toEqual(["Gratis", "Pro", "Empresa"]);
   });
 
+  it("el subtítulo menciona los módulos incluidos", () => {
+    renderPage();
+
+    expect(
+      screen.getByText("Los planes de suscripción: precios, límites, módulos incluidos y si se pueden contratar.")
+    ).toBeInTheDocument();
+  });
+
   it("el estado de cada plan es una pastilla: Activo / Inactivo", async () => {
     renderPage();
 
@@ -174,6 +182,8 @@ describe("PlansPage: editar manda `active` al servicio", () => {
       yearlyPriceArs: 299000,
       active: true,
     });
+    // Saving without touching the modules does not send them: the backend replaces the whole list.
+    expect(lastUpdate()).not.toHaveProperty("includedModules");
   });
 
   it("un guardado exitoso produce un solo toast y cierra el diálogo", async () => {

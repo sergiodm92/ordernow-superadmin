@@ -48,7 +48,7 @@ export default function PlansPage() {
     <div className="space-y-6">
       <PageHeader
         title="Planes"
-        subtitle="Los planes de suscripción: precios, límites y si se pueden contratar."
+        subtitle="Los planes de suscripción: precios, límites, módulos incluidos y si se pueden contratar."
         icon={Crown}
         actions={
           <PlanDialog

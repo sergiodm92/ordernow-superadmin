@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Plan, type CreatePlanDto, type UpdatePlanPayload } from "../../types/plan";
-import { type ChangeEvent, type ReactNode, useState, useEffect, useMemo } from "react";
+import { type ChangeEvent, type ReactNode, useState, useEffect, useMemo, useId } from "react";
 import { type Control, type UseFormReturn, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { FormDialog } from "@/components/common/FormDialog";
 import { FORM_INPUT_CLASS } from "@/components/common/formStyles";
 import { InlineNotice } from "@/components/common/InlineNotice";
@@ -38,9 +39,17 @@ import {
   getArsPriceError,
   getPlanFormDefaults,
   getPlanFormSchema,
+  haveModulesChanged,
   parseArsPriceInput,
 } from "../../validations/planValidation";
 import { formatArsPrice } from "../../utils/formatPrice";
+import {
+  PLAN_MODULES,
+  PLAN_MODULE_INFO,
+  PLAN_MODULES_NOT_INCLUDED_NOTE,
+  type PlanModule,
+  normalizePlanModules,
+} from "../../utils/planModules";
 
 type ArsPriceFieldName = "monthlyPriceArs" | "yearlyPriceArs";
 
@@ -164,6 +173,76 @@ function LimitField({
 const SWITCH_ROW_CLASS =
   "flex flex-row items-center justify-between gap-4 space-y-0 rounded-lg border border-zinc-200/60 p-4 dark:border-white/10";
 
+/**
+ * The modules the plan includes, one switch each. Any subset is valid, including none (a plan with no
+ * modules). `listMissing` is a plan the backend sent without the list (an older backend): every module
+ * is then shown as included, since that backend has no module gating. Saving an edit only sends the
+ * modules if one of the switches was changed (see `buildUpdatePlanPayload`).
+ */
+function PlanModulesField({
+  control,
+  listMissing,
+}: {
+  control: Control<PlanFormValues>;
+  listMissing: boolean;
+}) {
+  const groupId = useId();
+  const titleId = `${groupId}-title`;
+  const noteId = `${groupId}-note`;
+  return (
+    <FormField
+      control={control}
+      name="includedModules"
+      render={({ field }) => {
+        const included: readonly PlanModule[] = field.value;
+        const setIncluded = (module: PlanModule, on: boolean) =>
+          field.onChange(PLAN_MODULES.filter((m) => (m === module ? on : included.includes(m))));
+        return (
+          <div role="group" aria-labelledby={titleId} aria-describedby={noteId} className="space-y-3">
+            <div className="space-y-1">
+              <h4 id={titleId} className="text-sm font-medium text-zinc-900 dark:text-white">
+                Módulos incluidos
+              </h4>
+              <p id={noteId} className="text-sm text-muted-foreground">
+                {PLAN_MODULES_NOT_INCLUDED_NOTE}
+                {listMissing && (
+                  <span className="block">
+                    El backend no informó los módulos de este plan: se muestran todos como incluidos y se
+                    conservan los actuales mientras no se cambie este grupo.
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="space-y-2">
+              {PLAN_MODULES.map((module) => {
+                const switchId = `${groupId}-${module}`;
+                const hintId = `${switchId}-hint`;
+                const { label, hint } = PLAN_MODULE_INFO[module];
+                return (
+                  <div key={module} className={SWITCH_ROW_CLASS}>
+                    <div className="space-y-0.5">
+                      <Label htmlFor={switchId}>{label}</Label>
+                      <div id={hintId} className="text-sm text-muted-foreground">
+                        {hint}
+                      </div>
+                    </div>
+                    <Switch
+                      id={switchId}
+                      aria-describedby={hintId}
+                      checked={included.includes(module)}
+                      onCheckedChange={(on) => setIncluded(module, on)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }}
+    />
+  );
+}
+
 type PlanDialogBaseProps = {
   trigger?: ReactNode;
   title: string;
@@ -206,7 +285,9 @@ export function PlanDialog(props: PlanDialogProps) {
   const handleSubmit = async (data: PlanFormValues) => {
     try {
       if (props.plan) {
-        await props.onSubmit(buildUpdatePlanPayload(data));
+        await props.onSubmit(
+          buildUpdatePlanPayload(data, { modulesTouched: haveModulesChanged(data, props.plan) })
+        );
       } else {
         await props.onSubmit(buildCreatePlanPayload(data));
       }
@@ -237,8 +318,8 @@ export function PlanDialog(props: PlanDialogProps) {
       title={title}
       description={
         plan
-          ? `Cambia los precios, los límites y el estado de ${plan.displayName}.`
-          : "Define un plan de suscripción: su precio, sus límites y si se puede contratar."
+          ? `Cambia los precios, los límites, los módulos y el estado de ${plan.displayName}.`
+          : "Define un plan de suscripción: su precio, sus límites, sus módulos y si se puede contratar."
       }
       // noValidate: la validación es la de zod, con mensajes en español en cada campo; la nativa
       // (min/step de los inputs numéricos) mostraría un globito del navegador en su lugar.
@@ -396,6 +477,11 @@ export function PlanDialog(props: PlanDialogProps) {
               <LimitField form={form} label="Promociones" name="maxPromotions" unlimitedName="unlimitedPromotions" />
             </div>
           </div>
+
+          <PlanModulesField
+            control={form.control}
+            listMissing={!!plan && normalizePlanModules(plan.includedModules) === undefined}
+          />
 
           <FormField
             control={form.control}

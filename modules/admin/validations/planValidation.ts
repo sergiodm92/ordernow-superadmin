@@ -1,6 +1,7 @@
 import * as z from "zod";
 import type { CreatePlanDto, Plan, UpdatePlanPayload } from "../types/plan";
 import { formatArsPrice, formatUsdPrice } from "../utils/formatPrice";
+import { PLAN_MODULES, normalizePlanModules, toCanonicalPlanModules } from "../utils/planModules";
 
 /** Every plan type the backend knows, lowest tier first: it is also the order of the plans list (see `sortPlans`). */
 export const PLAN_TYPES = ["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"] as const;
@@ -122,6 +123,8 @@ const planFieldsShape = {
   unlimitedOptionGroups: z.boolean(),
   unlimitedPromotions: z.boolean(),
   deliveryEnabled: z.boolean(),
+  /** Modules the plan includes. Any subset is valid, including none (a plan with no modules). */
+  includedModules: z.array(z.enum(PLAN_MODULES)),
   monthlyPriceUsd: usdPriceSchema,
   yearlyPriceUsd: usdPriceSchema,
   monthlyPriceArs: arsPriceSchema,
@@ -197,8 +200,10 @@ const toArsPriceInput = (price: number | null | undefined): string =>
   price === null || price === undefined ? "" : String(price);
 
 /**
- * Valores iniciales del formulario. Sin plan (alta): vacío y activo, como crea el backend.
- * Con plan (edición): lo que trae el plan, incluido `active`, que solo cambia con el interruptor.
+ * Valores iniciales del formulario. Sin plan (alta): vacío, activo y con todos los módulos, como crea
+ * el backend. Con plan (edición): lo que trae el plan, incluido `active`, que solo cambia con el
+ * interruptor. Los módulos son los que el formulario sabe mostrar, en orden; un plan que no trae la
+ * lista (un backend anterior, sin módulos) se muestra con todos incluidos.
  */
 export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
   return {
@@ -218,6 +223,7 @@ export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
     unlimitedOptionGroups: plan?.maxOptionGroups === -1,
     unlimitedPromotions: plan?.maxPromotions === -1,
     deliveryEnabled: plan?.deliveryEnabled ?? false,
+    includedModules: normalizePlanModules(plan?.includedModules) ?? [...PLAN_MODULES],
     monthlyPriceUsd: plan?.monthlyPriceUsd ?? 0,
     yearlyPriceUsd: plan?.yearlyPriceUsd ?? 0,
     monthlyPriceArs: toArsPriceInput(plan?.monthlyPriceArs),
@@ -252,12 +258,27 @@ function buildPlanFields(values: PlanFormValues) {
   };
 }
 
-/** Cuerpo de POST /plans: incluye el tipo de plan. */
+/**
+ * Si el formulario de edición tiene otros módulos que los que tenía el plan al abrirlo. Alcanza con
+ * comparar las listas en orden: las dos salen de `toCanonicalPlanModules`. Tocar un interruptor y
+ * volver a dejarlo como estaba no cuenta.
+ */
+export function haveModulesChanged(values: PlanFormValues, plan: Plan): boolean {
+  const initial = getPlanFormDefaults(plan).includedModules;
+  const current = toCanonicalPlanModules(values.includedModules);
+  return initial.length !== current.length || initial.some((module, index) => module !== current[index]);
+}
+
+/**
+ * Cuerpo de POST /plans: incluye el tipo de plan y los módulos (en orden, sin repetidos; una lista
+ * vacía se manda tal cual: un plan sin módulos).
+ */
 export function buildCreatePlanPayload(values: PlanFormValues): CreatePlanDto {
   return {
     // The select only offers PLAN_TYPES, and the backend validates the value anyway.
     planType: values.planType as CreatePlanDto["planType"],
     ...buildPlanFields(values),
+    includedModules: toCanonicalPlanModules(values.includedModules),
     active: values.active ?? true,
   };
 }
@@ -266,10 +287,19 @@ export function buildCreatePlanPayload(values: PlanFormValues): CreatePlanDto {
  * Cuerpo de PUT /plans/:id. Nunca lleva `planType` (el backend responde 400 si llega) y solo lleva
  * `active` si el formulario lo tiene, para que guardar no cambie el estado de un plan sin dato.
  * Un precio ARS vacío viaja como null: el backend lo interpreta como "borrar el precio".
+ *
+ * `includedModules` reemplaza la lista entera en el backend, y el formulario solo conoce los módulos
+ * que sabe mostrar. Por eso solo viaja si se tocó el grupo (`modulesTouched`, ver `haveModulesChanged`):
+ * guardar un precio no debe tocar los módulos del plan, ni los que esta pantalla no conoce ni los de
+ * un plan que no trajo la lista. Cuando viaja es la lista completa, en orden; `[]` es un plan sin módulos.
  */
-export function buildUpdatePlanPayload(values: PlanFormValues): UpdatePlanPayload {
+export function buildUpdatePlanPayload(
+  values: PlanFormValues,
+  { modulesTouched = false }: { modulesTouched?: boolean } = {}
+): UpdatePlanPayload {
   return {
     ...buildPlanFields(values),
+    ...(modulesTouched ? { includedModules: toCanonicalPlanModules(values.includedModules) } : {}),
     ...(values.active === undefined ? {} : { active: values.active }),
   };
 }

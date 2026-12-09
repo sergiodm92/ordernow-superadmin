@@ -16,6 +16,12 @@ import { FilterBar } from "@/components/common/FilterBar";
 import { StatusPill } from "@/components/common/StatusPill";
 import { Plan } from "../../types/plan";
 import { formatArsPrice, formatUsdPrice } from "../../utils/formatPrice";
+import {
+  PLAN_MODULES,
+  PLAN_MODULE_INFO,
+  getPlanModuleLabels,
+  normalizePlanModules,
+} from "../../utils/planModules";
 
 interface PlansTableProps {
   plans: Plan[];
@@ -68,6 +74,44 @@ function DeliveryPill({
   );
 }
 
+/**
+ * How many of the modules a plan includes: "3 de 3 módulos", "Sin módulos extra" for a plan with none,
+ * or "Sin dato" if the response does not carry the list (an older backend). The labels are in the tooltip.
+ */
+function PlanModulesPill({ modules }: { modules: readonly string[] | undefined }) {
+  const included = normalizePlanModules(modules);
+  if (included === undefined) return <StatusPill tone="warning">Sin dato</StatusPill>;
+  if (included.length === 0) return <StatusPill tone="neutral">Sin módulos extra</StatusPill>;
+  return (
+    <span title={getPlanModuleLabels(included).join(", ")}>
+      <StatusPill tone={included.length === PLAN_MODULES.length ? "success" : "info"}>
+        {included.length} de {PLAN_MODULES.length} módulos
+      </StatusPill>
+    </span>
+  );
+}
+
+/** Every module with whether the plan includes it. A response without the list shows "Sin dato" instead. */
+function PlanModulesDetail({ modules }: { modules: readonly string[] | undefined }) {
+  const included = normalizePlanModules(modules);
+  if (included === undefined) return <PlanModulesPill modules={modules} />;
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {PLAN_MODULES.map((module) => {
+        const isIncluded = included.includes(module);
+        return (
+          <div key={module} className={DETAIL_LIMIT_CLASS}>
+            <span className="text-sm">{PLAN_MODULE_INFO[module].label}</span>
+            <StatusPill tone={isIncluded ? "success" : "neutral"}>
+              {isIncluded ? "Incluido" : "No incluido"}
+            </StatusPill>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const DETAIL_LABEL_CLASS = "mb-1 text-sm font-medium text-zinc-900 dark:text-white";
 const DETAIL_LIMIT_CLASS =
   "flex items-center justify-between rounded-lg border border-zinc-200/60 p-2 dark:border-white/10";
@@ -116,6 +160,11 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
           <div>Mesas: {formatLimit(plan.maxTables)}</div>
         </div>
       ),
+    },
+    {
+      key: "includedModules",
+      label: "Módulos",
+      render: (plan) => <PlanModulesPill modules={plan.includedModules} />,
     },
     {
       key: "deliveryEnabled",
@@ -219,6 +268,10 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
                     </div>
                   ))}
                 </div>
+              </div>
+              <div>
+                <h4 className="mb-2 text-sm font-medium text-zinc-900 dark:text-white">Módulos incluidos</h4>
+                <PlanModulesDetail modules={selectedPlan.includedModules} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>

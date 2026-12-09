@@ -2,14 +2,15 @@ import api from "@/config/api.axios";
 import { ApiData } from "@/types/api";
 import { CreatePlanDto, Plan, UpdatePlanDto } from "../types/plan";
 
+// The generated response types predate `includedModules`, so the plans they describe are read as `Plan`.
 export const getPlansService = async (): Promise<Plan[]> => {
   const response = await api.get<{ data: ApiData<"/api/v1/plans", "get"> }>("/plans");
-  return response.data.data;
+  return response.data.data as Plan[];
 };
 
 export const createPlanService = async (data: CreatePlanDto): Promise<Plan> => {
   const response = await api.post<{ data: ApiData<"/api/v1/plans", "post"> }>("/plans", data);
-  return response.data.data;
+  return response.data.data as Plan;
 };
 
 export const updatePlanService = async (data: UpdatePlanDto): Promise<Plan> => {
@@ -18,7 +19,7 @@ export const updatePlanService = async (data: UpdatePlanDto): Promise<Plan> => {
   const { id, ...body } = data as UpdatePlanDto & { planType?: unknown };
   delete body.planType;
   const response = await api.put<{ data: ApiData<"/api/v1/plans/{id}", "put"> }>(`/plans/${id}`, body);
-  return response.data.data;
+  return response.data.data as Plan;
 };
 
 // DELETE responds 204 (no body). The caller words a refusal itself (see getPlanDeleteErrorMessage):

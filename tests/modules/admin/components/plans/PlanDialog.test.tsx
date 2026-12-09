@@ -706,3 +706,228 @@ describe("PlanDialog en modo alta", () => {
     expect(lastPayload(onSubmit)).toHaveProperty("active", false);
   });
 });
+
+describe("PlanDialog: módulos incluidos", () => {
+  const KITCHEN = "Comandas y cocina";
+  const SALON = "Salón";
+  const TABLES = "Mesas y mozos";
+  const moduleSwitch = (label: string) => screen.findByRole("switch", { name: label });
+  const expectChecked = async (expected: Record<string, boolean>) => {
+    for (const [label, checked] of Object.entries(expected)) {
+      expect(await moduleSwitch(label), label).toHaveAttribute("aria-checked", String(checked));
+    }
+  };
+
+  /** Opens the create dialog and fills what the form requires: the type, the name and the description. */
+  const fillCreateForm = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "BASIC" }));
+    await user.type(screen.getByLabelText("Nombre"), "Basic");
+    await user.type(screen.getByLabelText("Descripción"), "Plan basico");
+  };
+  const submitCreate = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+  it("muestra los tres módulos con su ayuda y avisa qué pasa con lo que no se incluye", async () => {
+    renderEdit();
+
+    const group = await screen.findByRole("group", { name: "Módulos incluidos" });
+    expect(within(group).getAllByRole("switch")).toHaveLength(3);
+    expect(within(group).getByText("KDS, comandas y áreas de producción")).toBeInTheDocument();
+    expect(within(group).getByText("Plano del salón y seguimiento de ocupación")).toBeInTheDocument();
+    expect(
+      within(group).getByText("Mesas, mozos, QR de mesa y pedidos desde la mesa")
+    ).toBeInTheDocument();
+    expect(group).toHaveAccessibleDescription(
+      /se oculta en el panel del restaurante y no genera datos \(comandas, mesas\.\.\.\)/
+    );
+    expect(within(group).queryByText(/El backend no informó los módulos/)).not.toBeInTheDocument();
+  });
+
+  it("el grupo va entre los límites y el interruptor de delivery", async () => {
+    renderEdit();
+
+    const group = await screen.findByRole("group", { name: "Módulos incluidos" });
+    const lastLimit = screen.getByLabelText("Promociones");
+    const delivery = screen.getByRole("switch", { name: "Delivery" });
+    expect(lastLimit.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group.compareDocumentPosition(delivery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  describe("en el alta", () => {
+    it("un plan nuevo arranca con los tres módulos incluidos y guarda los tres", async () => {
+      const { onSubmit, user } = renderCreate();
+
+      await fillCreateForm(user);
+      await expectChecked({ [KITCHEN]: true, [SALON]: true, [TABLES]: true });
+      await submitCreate(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["KITCHEN", "SALON", "TABLES"]);
+    });
+
+    it("guarda exactamente los módulos que se dejaron incluidos", async () => {
+      const { onSubmit, user } = renderCreate();
+
+      await fillCreateForm(user);
+      await user.click(await moduleSwitch(KITCHEN));
+      await user.click(await moduleSwitch(TABLES));
+      await expectChecked({ [KITCHEN]: false, [SALON]: true, [TABLES]: false });
+      await submitCreate(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["SALON"]);
+    });
+
+    it("puede crear un plan sin ningún módulo", async () => {
+      const { onSubmit, user } = renderCreate();
+
+      await fillCreateForm(user);
+      for (const label of [KITCHEN, SALON, TABLES]) await user.click(await moduleSwitch(label));
+      await submitCreate(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("includedModules", []);
+    });
+  });
+
+  describe("en la edición", () => {
+    // `includedModules` replaces the whole list in the backend: an edit only sends it if the group was touched.
+    it("se abre con los módulos que trae el plan, y guardar sin tocarlos no manda el campo", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["KITCHEN", "TABLES"] }));
+
+      await expectChecked({ [KITCHEN]: true, [SALON]: false, [TABLES]: true });
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("includedModules");
+    });
+
+    it("cambiar solo un precio no manda los módulos", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["SALON"] }));
+      const monthly = await screen.findByLabelText("Precio mensual (ARS)");
+
+      await user.clear(monthly);
+      await user.type(monthly, "49900");
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      const payload = lastPayload(onSubmit);
+      expect(payload).toHaveProperty("monthlyPriceArs", 49900);
+      expect(payload).not.toHaveProperty("includedModules");
+    });
+
+    it("guarda exactamente el conjunto elegido, completo", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["SALON"] }));
+
+      await user.click(await moduleSwitch(KITCHEN));
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["KITCHEN", "SALON"]);
+    });
+
+    it("los manda en el mismo orden aunque se enciendan al revés", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: [] }));
+
+      await user.click(await moduleSwitch(TABLES));
+      await user.click(await moduleSwitch(KITCHEN));
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["KITCHEN", "TABLES"]);
+    });
+
+    it("puede guardar el conjunto vacío: un plan sin módulos", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["KITCHEN", "SALON", "TABLES"] }));
+
+      for (const label of [KITCHEN, SALON, TABLES]) await user.click(await moduleSwitch(label));
+      await expectChecked({ [KITCHEN]: false, [SALON]: false, [TABLES]: false });
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      const payload = lastPayload(onSubmit);
+      expect(payload).toHaveProperty("includedModules");
+      expect(payload.includedModules).toEqual([]);
+    });
+
+    it("un plan sin módulos se abre con todo apagado, y guardar sin tocarlos no manda el campo", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: [] }));
+
+      await expectChecked({ [KITCHEN]: false, [SALON]: false, [TABLES]: false });
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("includedModules");
+    });
+
+    it("tocar un interruptor y dejarlo como estaba no cuenta como cambio", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["KITCHEN", "SALON"] }));
+
+      await user.click(await moduleSwitch(TABLES));
+      await user.click(await moduleSwitch(TABLES));
+      await expectChecked({ [KITCHEN]: true, [SALON]: true, [TABLES]: false });
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("includedModules");
+    });
+
+    // A module the backend adds later is not one this screen can show: saving a price must not drop it.
+    it("un plan con un módulo que esta pantalla no conoce no lo pierde al editar otro campo", async () => {
+      const { onSubmit, user } = renderEdit(
+        makePlan({ includedModules: ["KITCHEN", "FUTURE"] as unknown as Plan["includedModules"] })
+      );
+      const monthly = await screen.findByLabelText("Precio mensual (ARS)");
+
+      await expectChecked({ [KITCHEN]: true, [SALON]: false, [TABLES]: false });
+      await user.clear(monthly);
+      await user.type(monthly, "49900");
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      const payload = lastPayload(onSubmit);
+      expect(payload).toHaveProperty("monthlyPriceArs", 49900);
+      expect(payload).not.toHaveProperty("includedModules");
+    });
+  });
+
+  describe("con un backend que no manda la lista", () => {
+    it("guardar sin tocar los módulos no manda el campo, para no vaciar la lista del plan", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: undefined }));
+
+      await expectChecked({ [KITCHEN]: true, [SALON]: true, [TABLES]: true });
+      expect(screen.getByText(/El backend no informó los módulos de este plan/)).toBeInTheDocument();
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("includedModules");
+      // The rest of the plan is saved as usual.
+      expect(lastPayload(onSubmit)).toMatchObject({ displayName: "Pro", maxMenuItems: 500, active: true });
+    });
+
+    it("un `null` se trata igual que un plan sin dato", async () => {
+      const { onSubmit, user } = renderEdit(
+        makePlan({ includedModules: null as unknown as Plan["includedModules"] })
+      );
+
+      expect(await screen.findByText(/El backend no informó los módulos de este plan/)).toBeInTheDocument();
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("includedModules");
+    });
+
+    it("si se toca un módulo, manda la lista completa con ese cambio", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: undefined }));
+
+      await user.click(await moduleSwitch(SALON));
+      await expectChecked({ [KITCHEN]: true, [SALON]: false, [TABLES]: true });
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["KITCHEN", "TABLES"]);
+    });
+  });
+});
