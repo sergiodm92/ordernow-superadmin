@@ -253,7 +253,7 @@ export function PlanDialog(props: PlanDialogProps) {
         <div className="space-y-4">
           {!isEditing && (
             <InlineNotice tone="info" icon={Info}>
-              Cada tipo de plan existe una sola vez y el backend ya trae los cuatro: crear uno solo funciona si
+              Cada tipo de plan existe una sola vez y el backend ya trae los cinco: crear uno solo funciona si
               antes eliminaste el plan de ese tipo.
             </InlineNotice>
           )}
