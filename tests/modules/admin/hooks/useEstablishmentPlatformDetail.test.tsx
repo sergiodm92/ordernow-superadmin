@@ -26,7 +26,7 @@ vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
   ...userService,
 }));
 
-const subscriptionService = vi.hoisted(() => ({ assignPlanService: vi.fn(), getUsersSubscriptionsService: vi.fn() }));
+const subscriptionService = vi.hoisted(() => ({ removeAssignedPlanService: vi.fn(), getUsersSubscriptionsService: vi.fn() }));
 vi.mock("@/modules/admin/services/subscriptionService", () => subscriptionService);
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -38,7 +38,7 @@ import {
   establishmentDetailQueryKey,
   useEstablishmentPlatformDetail,
 } from "@/modules/admin/hooks/useEstablishmentPlatformDetail";
-import { useAssignPlan } from "@/modules/admin/hooks/useUserSubscriptions";
+import { useRemoveAssignedPlan } from "@/modules/admin/hooks/useUserSubscriptions";
 import { invalidateUserQueries, useUpdateOwnerRole, useUpdateStaffRole } from "@/modules/admin/hooks/useUsers";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
 import type { CreateEstablishmentDto, IEstablishment } from "@/modules/admin/types/establishment";
@@ -64,7 +64,7 @@ beforeEach(() => {
   establishmentService.createEstablishmentService.mockResolvedValue({ id: 13, name: "Otro" } as IEstablishment);
   userService.updateStaffUserService.mockResolvedValue({});
   userService.updateOwnerRoleService.mockResolvedValue({});
-  subscriptionService.assignPlanService.mockResolvedValue({});
+  subscriptionService.removeAssignedPlanService.mockResolvedValue({});
   subscriptionService.getUsersSubscriptionsService.mockResolvedValue([]);
 });
 
@@ -147,7 +147,7 @@ describe("lo que refresca una página de detalle abierta", () => {
         establishments: useEstablishments(),
         staffRole: useUpdateStaffRole(),
         ownerRole: useUpdateOwnerRole(),
-        assignPlan: useAssignPlan(),
+        removePlan: useRemoveAssignedPlan(),
       }),
       { wrapper }
     );
@@ -198,11 +198,11 @@ describe("lo que refresca una página de detalle abierta", () => {
     await waitFor(() => expect(detailCalls()).toBe(2));
   });
 
-  it("asignarle otro plan al dueño lo refresca (muestra el plan, sus límites y su uso)", async () => {
+  it("quitarle al dueño el plan asignado lo refresca (muestra el plan, sus límites y su uso)", async () => {
     const { result } = renderOpen();
     await waitFor(() => expect(result.current.detail.isSuccess).toBe(true));
 
-    await act(() => result.current.assignPlan.mutateAsync({ userId: "owner-juan", planType: "PRO" }));
+    await act(() => result.current.removePlan.mutateAsync("owner-juan"));
 
     await waitFor(() => expect(detailCalls()).toBe(2));
   });

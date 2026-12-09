@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { assignPlanService, getUsersSubscriptionsService } from "../services/subscriptionService";
+import { useRefreshBilling } from "@/modules/billing/hooks/useBilling";
+import { getUsersSubscriptionsService, removeAssignedPlanService } from "../services/subscriptionService";
 import type { UserSubscription } from "../types/subscription";
 import { ESTABLISHMENT_DETAIL_QUERY_KEY } from "./useEstablishmentPlatformDetail";
 import { ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY } from "./useEstablishmentsOverview";
@@ -23,17 +24,21 @@ export const useUserSubscriptions = (userIds: string[]) => {
   return { subscriptions: data ?? new Map<string, UserSubscription>(), isLoading, isError };
 };
 
-export const useAssignPlan = () => {
+/** Takes back the plan that was assigned to an owner (the only thing the plan route does now): the mutation takes the user id. */
+export const useRemoveAssignedPlan = () => {
   const queryClient = useQueryClient();
+  const refreshBilling = useRefreshBilling();
 
   return useMutation({
-    mutationFn: ({ userId, planType }: { userId: string; planType: string }) => assignPlanService(userId, planType),
+    mutationFn: (userId: string) => removeAssignedPlanService(userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [KEY] });
       // The owner rows of the users page grouped by establishment show the plan that came with the members.
       queryClient.invalidateQueries({ queryKey: [...ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY] });
       // The detail page of an establishment shows the owner's plan, its limits and its usage.
       queryClient.invalidateQueries({ queryKey: [...ESTABLISHMENT_DETAIL_QUERY_KEY] });
+      // What the owner's plan covered is what each establishment is entitled to: its subscription tab, the subscribers table.
+      refreshBilling();
     },
   });
 };

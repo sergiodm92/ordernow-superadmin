@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 import type { SubscriptionSummary } from "../../types/subscription";
 import type { AdminUser } from "../../types/user";
 import { accountStatus, type AccountStatusSource } from "../../utils/accountStatus";
-import { providerLabel, statusLabel } from "../../utils/subscriptionLabels";
+import { formatDate } from "../../utils/establishmentDetail";
+import { isAssignedPlanInForce, isAssignedPlanLapsed, providerLabel, statusLabel } from "../../utils/subscriptionLabels";
 
 // The cells of a user row, shared by the flat list and the list grouped by establishment: the two views
 // show an account the same way, so they cannot drift apart.
@@ -57,18 +58,33 @@ interface PlanCellProps {
   className?: string;
 }
 
-/** The plan of an owner: its name, and under it who bills it (or why it is not in good standing). */
+/**
+ * The plan of an owner: its name, and under it who bills it (or why it is not in good standing). A plan assigned to the
+ * owner by hand says until when it covers (the date the backend sends), or that it ended: a lapsed row still reads ACTIVE.
+ */
 export function PlanCell({ subscription, className }: PlanCellProps) {
-  const detail =
-    subscription.status !== "ACTIVE"
-      ? statusLabel(subscription.status)
-      : subscription.paymentProvider
-        ? providerLabel(subscription.paymentProvider)
-        : subscription.plan.planType !== "FREE"
-          ? "Sin cobro"
-          : null;
-  const tone: StatusPillTone =
-    subscription.status !== "ACTIVE" ? "warning" : subscription.plan.planType === "FREE" ? "neutral" : "info";
+  const lapsed = isAssignedPlanLapsed(subscription);
+  const coveredUntil = formatDate(subscription.assignedPlanCoveredUntil);
+  const detail = lapsed
+    ? `Terminó el ${coveredUntil}`
+    : isAssignedPlanInForce(subscription)
+      ? subscription.status === "ACTIVE"
+        ? `Asignado hasta el ${coveredUntil}`
+        : `${statusLabel(subscription.status)} · hasta el ${coveredUntil}`
+      : subscription.status !== "ACTIVE"
+        ? statusLabel(subscription.status)
+        : subscription.paymentProvider
+          ? providerLabel(subscription.paymentProvider)
+          : subscription.plan.planType !== "FREE"
+            ? "Sin cobro"
+            : null;
+  const tone: StatusPillTone = lapsed
+    ? "neutral"
+    : subscription.status !== "ACTIVE"
+      ? "warning"
+      : subscription.plan.planType === "FREE"
+        ? "neutral"
+        : "info";
 
   return (
     <div className={cn("flex flex-col items-start gap-1", className)}>

@@ -283,7 +283,14 @@ describe("memberPlanToSubscription", () => {
       plan: { planType: "BASIC", displayName: "Básico" },
       status: "PAST_DUE",
       paymentProvider: "STRIPE",
+      assignedPlanCoveredUntil: null,
     });
+  });
+
+  it("lleva hasta cuándo cubre un plan asignado al dueño, tal como lo manda el backend", () => {
+    const plan = makeMemberPlan({ assignedPlanCoveredUntil: "2026-12-20T12:00:00.000Z" });
+
+    expect(memberPlanToSubscription(plan)?.assignedPlanCoveredUntil).toBe("2026-12-20T12:00:00.000Z");
   });
 
   it("el personal no tiene plan", () => {

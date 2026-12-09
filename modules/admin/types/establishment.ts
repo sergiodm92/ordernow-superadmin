@@ -11,10 +11,18 @@ export type EstablishmentOverview = Schemas["PlatformEstablishmentOverviewDto"];
 export type EstablishmentOverviewOwner = Schemas["PlatformEstablishmentOverviewOwnerDto"];
 export type EstablishmentCounts = Schemas["PlatformEstablishmentOverviewCountsDto"];
 
+/**
+ * What the owner's plan carries that `types/api.generated.ts` does not say yet (it predates the field): where a plan assigned
+ * to the owner by hand stops entitling anything. See `UserSubscription.assignedPlanCoveredUntil`.
+ */
+interface AssignedPlanCoverage {
+  assignedPlanCoveredUntil?: string | null;
+}
+
 // GET /establishments/overview?includeMembers=true: every item also carries the accounts of the establishment.
-export type EstablishmentMember = Schemas["PlatformEstablishmentMemberDto"];
+export type EstablishmentMemberPlan = Schemas["PlatformEstablishmentMemberPlanDto"] & AssignedPlanCoverage;
+export type EstablishmentMember = Omit<Schemas["PlatformEstablishmentMemberDto"], "plan"> & { plan: EstablishmentMemberPlan | null };
 export type EstablishmentMemberRole = Schemas["PlatformEstablishmentMemberRoleDto"];
-export type EstablishmentMemberPlan = Schemas["PlatformEstablishmentMemberPlanDto"];
 
 /** An overview item as `includeMembers=true` returns it: `members` is always there (owner first, then staff by name). */
 export type EstablishmentOverviewWithMembers = Omit<EstablishmentOverview, "members"> & {
@@ -29,7 +37,7 @@ export type PlatformDetailEstablishment = Schemas["PlatformEstablishmentDetailEs
 export type PlatformDetailOwner = Schemas["PlatformEstablishmentDetailOwnerDto"];
 export type PlatformDetailOwnerRole = Schemas["PlatformEstablishmentDetailOwnerRoleDto"];
 export type PlatformDetailCounts = Schemas["PlatformEstablishmentDetailCountsDto"];
-export type PlatformDetailPlan = Schemas["PlatformEstablishmentDetailPlanDto"];
+export type PlatformDetailPlan = Schemas["PlatformEstablishmentDetailPlanDto"] & AssignedPlanCoverage;
 export type PlatformDetailPlanUsage = Schemas["PlatformEstablishmentDetailPlanUsageDto"];
 export type PlatformDetailPlanLimits = Schemas["PlatformEstablishmentDetailPlanLimitsDto"];
 export type PlatformDetailSettings = Schemas["PlatformEstablishmentDetailSettingsDto"];

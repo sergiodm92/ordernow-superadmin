@@ -80,9 +80,9 @@ export function CreateGrantDialog({ open, onOpenChange, initialEstablishmentIds 
   const createGrants = useCreateGrants();
 
   const establishmentIds = chosenIds ?? initialEstablishmentIds ?? [];
-  // Only the ACTIVE plans can be given (the same source and rule as `ChangePlanDialog`): the backend answers 400 to an
-  // inactive one, and the LIGHT plan is seeded inactive. While the list loads nothing is offered; if it cannot be loaded
-  // every paid plan is, and the backend has the last word (its refusal is worded in `billingErrors`).
+  // Only the ACTIVE plans can be given: the backend answers 400 to an inactive one, and the LIGHT plan is seeded
+  // inactive. While the list loads nothing is offered; if it cannot be loaded every paid plan is, and the backend has
+  // the last word (its refusal is worded in `billingErrors`).
   const { plans, isError: plansFailed } = usePlans({ enabled: open });
   const grantablePlanTypes = plansFailed
     ? BILLABLE_PLAN_TYPES

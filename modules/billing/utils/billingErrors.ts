@@ -51,7 +51,11 @@ const inactivePlanMessage = (error: unknown): string | undefined => {
   return `El plan ${planTypeLabel(planType)} no está activo, así que no se puede usar. Actívalo en Planes (revisa antes sus límites y precios) o elige otro. No se guardó nada.`;
 };
 
+const PLAN_ASSIGNMENT_IS_PER_RESTAURANT_MESSAGE =
+  "Un plan se da a un restaurante, no al dueño. Dale meses gratis desde Bonificaciones o registra un pago desde la pestaña Suscripción del restaurante. No se guardó nada.";
+
 const CODE_MESSAGES: Record<string, string> = {
+  PLAN_ASSIGNMENT_IS_PER_RESTAURANT: PLAN_ASSIGNMENT_IS_PER_RESTAURANT_MESSAGE,
   SUBSCRIPTION_GRANT_ALREADY_REVOKED: "Esta bonificación ya estaba revocada. Se conserva el motivo de la primera revocación.",
   SUBSCRIPTION_GRANT_ENDED: "Esta bonificación ya terminó por sí sola: no queda nada que revocar.",
   SUBSCRIPTION_PAYMENT_NOT_MANUAL: "Solo los pagos registrados a mano se pueden anular o tener comprobante: este lo registró Stripe o Mercado Pago.",
@@ -87,6 +91,18 @@ export const billingErrorMessage = (error: unknown, options: BillingErrorOptions
 
 /** For `skipErrorToast`: true when the panel words this failure itself, so the interceptor must not toast it too. */
 export const isWordedBillingError = (error: unknown): boolean => billingErrorMessage(error) !== undefined;
+
+/**
+ * The refusal of `PUT /subscriptions/admin/users/:userId/plan` that the panel words itself: a paid plan is not given to an
+ * owner (409 `PLAN_ASSIGNMENT_IS_PER_RESTAURANT`). The panel only ever sends FREE now, so this is a safety net. The other
+ * refusal of that route, `SUBSCRIPTION_BILLED_BY_PROVIDER`, comes in Spanish from the backend, written for exactly this
+ * action (the wording of `billingErrorMessage` is for a restaurant's payment), so it is left to the interceptor's toast.
+ */
+export const planAssignmentErrorMessage = (error: unknown): string | undefined =>
+  getApiErrorCode(error) === "PLAN_ASSIGNMENT_IS_PER_RESTAURANT" ? PLAN_ASSIGNMENT_IS_PER_RESTAURANT_MESSAGE : undefined;
+
+/** For `skipErrorToast` of the plan route: true when the panel words the failure itself. */
+export const isWordedPlanAssignmentError = (error: unknown): boolean => planAssignmentErrorMessage(error) !== undefined;
 
 const PAYMENT_CLAIM_GONE_MESSAGE = "No se encontró el comprobante: puede que el restaurante lo haya retirado. No se guardó nada.";
 

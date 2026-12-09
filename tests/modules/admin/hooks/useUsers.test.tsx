@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const services = vi.hoisted(() => ({
   users: { getUsersPageService: vi.fn(), updateStaffUserService: vi.fn(), updateOwnerRoleService: vi.fn() },
   establishments: { getEstablishmentsOverviewService: vi.fn(), getEstablishmentsOverviewWithMembersService: vi.fn() },
-  subscriptions: { getUsersSubscriptionsService: vi.fn(), assignPlanService: vi.fn() },
+  subscriptions: { getUsersSubscriptionsService: vi.fn(), removeAssignedPlanService: vi.fn() },
 }));
 vi.mock("@/modules/admin/services/userService", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/modules/admin/services/userService")>()),
@@ -29,7 +29,8 @@ import {
   useUpdateStaffRole,
   useUsersPage,
 } from "@/modules/admin/hooks/useUsers";
-import { useAssignPlan } from "@/modules/admin/hooks/useUserSubscriptions";
+import { useRemoveAssignedPlan } from "@/modules/admin/hooks/useUserSubscriptions";
+import { BILLING_QUERY_KEY } from "@/modules/billing/hooks/useBilling";
 import { makeOverview, makeOverviewWithMembers } from "../../../helpers/establishments";
 import { makeAdminUser } from "../../../helpers/users";
 
@@ -64,7 +65,7 @@ beforeEach(() => {
   services.establishments.getEstablishmentsOverviewWithMembersService.mockResolvedValue([makeOverviewWithMembers()]);
   services.users.updateStaffUserService.mockResolvedValue({});
   services.users.updateOwnerRoleService.mockResolvedValue({});
-  services.subscriptions.assignPlanService.mockResolvedValue({});
+  services.subscriptions.removeAssignedPlanService.mockResolvedValue({});
   services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([]);
 });
 
@@ -221,14 +222,28 @@ describe("refresco de las listas de la página de usuarios", () => {
     expect(isStale(client, ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY)).toBe(true);
   });
 
-  it("asignar un plan refresca el overview con miembros (el plan del dueño sale de ahí)", async () => {
+  it("quitar el plan asignado refresca el overview con miembros (el plan del dueño sale de ahí)", async () => {
     const client = clientWithLists();
-    const { result } = renderHook(() => useAssignPlan(), { wrapper: withClient(client) });
+    const { result } = renderHook(() => useRemoveAssignedPlan(), { wrapper: withClient(client) });
 
-    await act(() => result.current.mutateAsync({ userId: "u-1", planType: "BASIC" }));
+    await act(() => result.current.mutateAsync("u-1"));
 
-    expect(services.subscriptions.assignPlanService).toHaveBeenCalledWith("u-1", "BASIC");
+    expect(services.subscriptions.removeAssignedPlanService).toHaveBeenCalledWith("u-1");
     expect(isStale(client, ESTABLISHMENTS_OVERVIEW_MEMBERS_QUERY_KEY)).toBe(true);
+  });
+
+  it("quitar el plan asignado también refresca los cobros: la suscripción de cada establecimiento y la tabla de suscriptores", async () => {
+    const client = clientWithLists();
+    const billingKeys = [
+      [BILLING_QUERY_KEY, "establishment", 12],
+      [BILLING_QUERY_KEY, "subscribers"],
+    ] as const;
+    for (const key of billingKeys) client.setQueryData(key, {});
+    const { result } = renderHook(() => useRemoveAssignedPlan(), { wrapper: withClient(client) });
+
+    await act(() => result.current.mutateAsync("u-1"));
+
+    for (const key of billingKeys) expect(isStale(client, key)).toBe(true);
   });
 
   it("el overview liso de los establecimientos no se toca al refrescar solo los usuarios", async () => {

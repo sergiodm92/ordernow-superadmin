@@ -28,9 +28,11 @@ import {
   safeHttpUrl,
   subscriptionStatusTone,
 } from "../../../utils/establishmentDetail";
+import { memberPlanToSubscription } from "../../../utils/establishmentMembers";
 import { ownerRoleLabel } from "../../../utils/ownerRoles";
 import { staffRoleLabel } from "../../../utils/staffRoles";
-import { providerLabel, statusLabel } from "../../../utils/subscriptionLabels";
+import { isAssignedPlanInForce, isAssignedPlanLapsed, providerLabel, statusLabel } from "../../../utils/subscriptionLabels";
+import { RemoveAssignedPlanDialog } from "../../users/RemoveAssignedPlanDialog";
 import { DetailCard, KeyValueList, Unavailable, type KeyValueItem } from "./DetailCard";
 import { SafeImage } from "./SafeImage";
 import { UsageBar } from "./UsageBar";
@@ -201,18 +203,38 @@ function OwnerBlock({ owner }: { owner: PlatformDetailOwner }) {
   );
 }
 
-function PlanBlock({ plan }: { plan: PlatformDetailPlan }) {
+function PlanBlock({ owner, plan }: { owner: PlatformDetailOwner; plan: PlatformDetailPlan }) {
   const planTone: StatusPillTone = plan.status !== "ACTIVE" ? "warning" : plan.planType === "FREE" ? "neutral" : "info";
   const billing = plan.paymentProvider ? providerLabel(plan.paymentProvider) : plan.planType !== "FREE" ? "Sin cobro" : null;
+  const subscription = memberPlanToSubscription(plan);
+  // A plan given to the owner by hand, from before plans became per establishment: while the end the backend sends
+  // (`assignedPlanCoveredUntil`) is ahead it covers all their establishments. Once it passed, the row still reads ACTIVE
+  // (or CANCELED) but covers nothing, and the card must not claim otherwise.
+  const assigned = isAssignedPlanInForce(subscription);
+  // The owner holds no plan that says anything about this establishment: FREE in good standing billed by nobody (the usual
+  // case now that plans are per establishment) or an assigned plan that already lapsed. Their rows are left out.
+  const ownerHoldsNoPlan =
+    isAssignedPlanLapsed(subscription) || (plan.planType === "FREE" && plan.status === "ACTIVE" && !plan.paymentProvider);
   // `planType` is the owner's; `effectivePlanType`, `limits`, `usage` and `deliveryEnabled` are THIS establishment's (its
   // own payments and free periods count, FREE when it is locked). They differ either way: another establishment of the
-  // same owner can read another tier.
-  const differs = plan.effectivePlanType !== plan.planType;
+  // same owner can read another tier. Comparing them is about the owner's plan, so it only counts while that row is drawn:
+  // an establishment with a tier of its own under an owner without a plan is the normal case, not a warning.
+  const differs = !ownerHoldsNoPlan && plan.effectivePlanType !== plan.planType;
+  const ownTier = ownerHoldsNoPlan && plan.effectivePlanType !== "FREE";
+  const ownerName = getUserDisplayName(owner);
 
   const items: KeyValueItem[] = [
-    { label: "Plan del dueño", value: <StatusPill tone={planTone}>{plan.displayName}</StatusPill> },
-    { label: "Estado", value: <StatusPill tone={subscriptionStatusTone(plan.status)}>{statusLabel(plan.status)}</StatusPill> },
-    { label: "Cobra", value: billing },
+    {
+      label: "Plan de este establecimiento",
+      value: <StatusPill tone={plan.effectivePlanType === "FREE" ? "neutral" : "info"}>{planTypeLabel(plan.effectivePlanType)}</StatusPill>,
+    },
+    ...(ownerHoldsNoPlan
+      ? []
+      : [
+          { label: assigned ? "Plan asignado al dueño" : "Plan del dueño", value: <StatusPill tone={planTone}>{plan.displayName}</StatusPill> },
+          { label: "Estado", value: <StatusPill tone={subscriptionStatusTone(plan.status)}>{statusLabel(plan.status)}</StatusPill> },
+          { label: "Cobra", value: billing },
+        ]),
     { label: "Delivery en este establecimiento", value: yesNo(plan.deliveryEnabled) },
   ];
 
@@ -220,11 +242,34 @@ function PlanBlock({ plan }: { plan: PlatformDetailPlan }) {
     <div className="space-y-4">
       <KeyValueList items={items} />
 
-      {differs && (
+      {assigned && (
+        <InlineNotice tone="info" role="note">
+          <p>
+            Es un plan que se le asignó al dueño antes de que los planes fueran por establecimiento: cubre a todos sus establecimientos
+            hasta el {formatDate(plan.assignedPlanCoveredUntil)}. Ya no se asignan planes al dueño: para darle uno a un solo
+            establecimiento, usa Bonificaciones o la pestaña Suscripción.
+          </p>
+          <div className="mt-2">
+            <RemoveAssignedPlanDialog userId={owner.id} name={ownerName} subscription={subscription} variant="button" />
+          </div>
+        </InlineNotice>
+      )}
+
+      {differs && plan.effectivePlanType === "FREE" && (
         <InlineNotice tone="warning" role="note">
-          {plan.effectivePlanType === "FREE"
-            ? "Nada cubre a este establecimiento: está bloqueado o, si el servidor tiene activado el plan Free, funciona con ese plan. En los dos casos rigen los límites del plan Free. Revisa su pestaña Suscripción antes de registrar un pago para desbloquearlo."
-            : `Este establecimiento tiene el plan ${planTypeLabel(plan.effectivePlanType)}, distinto del plan del dueño: rigen los límites de ese plan.`}
+          Nada cubre a este establecimiento: está bloqueado o, si el servidor tiene activado el plan Free, funciona con ese plan. En los dos
+          casos rigen los límites del plan Free. Revisa su pestaña Suscripción antes de registrar un pago para desbloquearlo.
+        </InlineNotice>
+      )}
+      {differs && plan.effectivePlanType !== "FREE" && (
+        <InlineNotice tone="info" role="note">
+          Este establecimiento tiene el plan {planTypeLabel(plan.effectivePlanType)}, distinto del plan del dueño: rigen los límites de ese plan.
+        </InlineNotice>
+      )}
+      {ownTier && (
+        <InlineNotice tone="info" role="note">
+          Este establecimiento tiene el plan {planTypeLabel(plan.effectivePlanType)} por un pago o una bonificación propios, no por el dueño:
+          rigen los límites de ese plan.
         </InlineNotice>
       )}
 
@@ -246,7 +291,7 @@ function OwnerPlanCard({ owner, plan }: { owner: PlatformDetailOwner; plan: Plat
     <DetailCard title="Dueño y plan" icon={Crown}>
       <OwnerBlock owner={owner} />
       <div className="border-t border-zinc-200/70 pt-4 dark:border-white/10">
-        {plan ? <PlanBlock plan={plan} /> : <Unavailable />}
+        {plan ? <PlanBlock owner={owner} plan={plan} /> : <Unavailable />}
       </div>
     </DetailCard>
   );

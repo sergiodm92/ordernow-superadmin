@@ -58,7 +58,6 @@ const renderTable = () => {
         isOpen={() => false}
         onToggleGroup={onToggleGroup}
         unassigned={unassigned}
-        plans={[]}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onChangeRole={vi.fn()}

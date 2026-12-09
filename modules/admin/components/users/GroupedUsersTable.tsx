@@ -29,7 +29,6 @@ import { getUserDisplayName } from "@/components/layouts/sidebarProfile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import type { Plan } from "../../types/plan";
 import type { SubscriptionSummary } from "../../types/subscription";
 import type { AdminUser } from "../../types/user";
 import {
@@ -41,7 +40,7 @@ import {
 } from "../../utils/establishmentMembers";
 import { establishmentDetailPath } from "../../utils/establishmentDetail";
 import { EstablishmentMark } from "../establishments/EstablishmentMark";
-import { ChangePlanDialog } from "./ChangePlanDialog";
+import { RemoveAssignedPlanDialog } from "./RemoveAssignedPlanDialog";
 import { AccountStatusPill, NoValue, PlanCell, UserIdentity, type UserRowHandlers } from "./userCells";
 import { UserRoles } from "./UserRoles";
 
@@ -56,7 +55,7 @@ const ACTIONS_CELL_CLASS = "px-3 py-3";
 
 /** Said on every row of an owner that has several establishments, because each row is the same account. */
 export const MULTI_OWNER_HINT =
-  "Esta cuenta aparece en cada uno de sus establecimientos; editar, cambiar el plan o eliminar afecta a la cuenta completa";
+  "Esta cuenta aparece en cada uno de sus establecimientos; editar, quitar el plan asignado o eliminar afecta a la cuenta completa";
 
 export const pluralizePeople = (count: number) => (count === 1 ? "1 persona" : `${count} personas`);
 export const pluralizeAccounts = (count: number) => (count === 1 ? "1 cuenta" : `${count} cuentas`);
@@ -97,8 +96,6 @@ interface GroupedUsersTableProps extends UserRowHandlers {
   isOpen: (key: string) => boolean;
   onToggleGroup: (key: string) => void;
   unassigned: UnassignedGroupData;
-  /** The plans an owner can be given. */
-  plans: Plan[];
   /** Id of the logged-in user: nobody changes their own role. */
   currentUserId?: string | null;
   className?: string;
@@ -119,7 +116,6 @@ export function GroupedUsersTable({
   isOpen,
   onToggleGroup,
   unassigned,
-  plans,
   currentUserId,
   onEdit,
   onDelete,
@@ -129,7 +125,7 @@ export function GroupedUsersTable({
   const remeasureKey = React.useMemo(() => ({ groups, users: unassigned.users }), [groups, unassigned.users]);
   const { tableRef, stickyActions, shadowOnLeft } = useStickyActions(true, isLoading ? null : remeasureKey);
   const sticky: StickyState = { active: stickyActions, shadow: shadowOnLeft };
-  const rowProps = { sticky, plans, currentUserId, onEdit, onDelete, onChangeRole };
+  const rowProps = { sticky, currentUserId, onEdit, onDelete, onChangeRole };
   const unassignedOpen = isOpen(UNASSIGNED_GROUP_KEY);
 
   return (
@@ -327,7 +323,6 @@ function GroupRow({ detail, open, onToggle, controls, toggleLabel, mark, title, 
 
 interface RowContext extends UserRowHandlers {
   sticky: StickyState;
-  plans: Plan[];
   currentUserId?: string | null;
 }
 
@@ -433,7 +428,6 @@ function UserRow({
   ownedEstablishments,
   isLast,
   sticky,
-  plans,
   currentUserId,
   onEdit,
   onDelete,
@@ -463,7 +457,7 @@ function UserRow({
       </TableCell>
       <TableCell className={cn("px-3", stickyCellClass(sticky, STICKY_CELL_FILL))}>
         <div className="flex items-center gap-1">
-          {subscription && <ChangePlanDialog user={user} plans={plans} subscription={subscription} />}
+          <RemoveAssignedPlanDialog userId={user.id} name={name} subscription={subscription} />
           <RowActionButton label={`Editar a ${name}`} icon={Pencil} tone="edit" onClick={() => onEdit(user)} />
           <RowActionButton
             label={`Eliminar a ${name}`}

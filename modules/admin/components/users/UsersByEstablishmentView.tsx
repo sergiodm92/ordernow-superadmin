@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { FilterBar } from "@/components/common/FilterBar";
 import { InlineNotice } from "@/components/common/InlineNotice";
 import { useEstablishmentsOverviewWithMembers } from "../../hooks/useEstablishmentsOverview";
-import { usePlans } from "../../hooks/usePlans";
 import { useUsersPage } from "../../hooks/useUsers";
 import { MAX_USER_SEARCH_LENGTH } from "../../services/userService";
 import type { Role } from "../../types/role";
@@ -69,9 +68,6 @@ export function UsersByEstablishmentView({
   // Each list has its own query, so one failing leaves the other on screen.
   const overview = useEstablishmentsOverviewWithMembers();
   const unassignedQuery = useUsersPage({ page: unassignedPage, size: USERS_PAGE_SIZE, query, unassigned: true });
-
-  const { plans } = usePlans();
-  const assignablePlans = useMemo(() => plans.filter((plan) => plan.active !== false), [plans]);
 
   const filters = useMemo(() => ({ query, role: roleFilter, status: statusFilter }), [query, roleFilter, statusFilter]);
   const allGroups = useMemo(() => buildMemberGroups(overview.data ?? []), [overview.data]);
@@ -230,7 +226,6 @@ export function UsersByEstablishmentView({
         isOpen={isOpen}
         onToggleGroup={(key) => setOpen((previous) => toggleGroup(previous, key, autoExpands(key)))}
         unassigned={unassigned}
-        plans={assignablePlans}
         currentUserId={currentUserId}
         onEdit={onEdit}
         onDelete={onDelete}

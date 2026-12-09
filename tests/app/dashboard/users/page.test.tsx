@@ -10,7 +10,7 @@ configure({ asyncUtilTimeout: 5000 });
 const services = vi.hoisted(() => ({
   users: { getUsersPageService: vi.fn(), updateStaffUserService: vi.fn(), updateOwnerRoleService: vi.fn() },
   plans: { getPlansService: vi.fn() },
-  subscriptions: { getUsersSubscriptionsService: vi.fn(), assignPlanService: vi.fn() },
+  subscriptions: { getUsersSubscriptionsService: vi.fn(), removeAssignedPlanService: vi.fn() },
   establishments: {
     getEstablishmentsService: vi.fn(),
     getEstablishmentsOverviewService: vi.fn(),
@@ -31,9 +31,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { toast } from "sonner";
 import UsersPage from "@/app/(dashboard)/dashboard/users/page";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
+import { formatDate } from "@/modules/admin/utils/establishmentDetail";
 import { useAuthStore } from "@/modules/auth/store/auth";
 import { makeUser, roleNamed } from "../../../helpers/auth";
 import { makeOverview, makeOverviewOwner } from "../../../helpers/establishments";
+import { daysFromNow } from "../../../helpers/subscriptions";
 import { makeAdminUser } from "../../../helpers/users";
 
 const ana = makeAdminUser({ id: "u-ana", firstName: "Ana", lastName: "García", email: "ana@example.com" });
@@ -237,6 +239,100 @@ describe("UsersPage: filtros que solo recortan la página cargada", () => {
     await waitFor(() => expect(screen.queryByText("ana@example.com")).not.toBeInTheDocument());
     expect(screen.getByText("beto@example.com")).toBeInTheDocument();
     expect(screen.getByText("La Parrilla")).toBeInTheDocument();
+  });
+
+  describe("quitar el plan asignado al dueño", () => {
+    // Beto owns La Parrilla; Ana owns nothing
+    const betoOwnsLaParrilla = () =>
+      services.establishments.getEstablishmentsService.mockResolvedValue([{ id: 1, name: "La Parrilla", userOwnerId: "u-beto" }]);
+    const subscriptionOf = (overrides: Record<string, unknown>) => ({
+      id: "sub-1",
+      userId: "u-beto",
+      plan: { id: 3, planType: "PRO", displayName: "Pro" },
+      status: "ACTIVE",
+      paymentProvider: null,
+      yearlyBilling: false,
+      // A plan assigned by hand that covers for 10 more days: where the backend says it ends (month plus grace)
+      assignedPlanCoveredUntil: daysFromNow(10),
+      ...overrides,
+    });
+
+    it("un dueño con un plan asignado a mano tiene la acción; quien no es dueño, no", async () => {
+      betoOwnsLaParrilla();
+      services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([subscriptionOf({})]);
+      renderPage();
+
+      expect(await screen.findByRole("button", { name: "Quitar el plan asignado a Beto Pérez" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Quitar el plan asignado a Ana García" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /Quitar el plan asignado a/ })).toHaveLength(1);
+    });
+
+    it("confirmar manda FREE por el dueño de la fila, avisa y vuelve a pedir las suscripciones", async () => {
+      betoOwnsLaParrilla();
+      services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([subscriptionOf({})]);
+      services.subscriptions.removeAssignedPlanService.mockResolvedValue({});
+      const ui = renderPage();
+      const callsBefore = () => services.subscriptions.getUsersSubscriptionsService.mock.calls.length;
+
+      await ui.click(await screen.findByRole("button", { name: "Quitar el plan asignado a Beto Pérez" }));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("Se quita el plan Pro que se le asignó a Beto Pérez");
+      const before = callsBefore();
+      await ui.click(within(dialog).getByRole("button", { name: "Quitar plan" }));
+
+      await waitFor(() => expect(services.subscriptions.removeAssignedPlanService).toHaveBeenCalledWith("u-beto"));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Se quitó el plan asignado a Beto Pérez"));
+      await waitFor(() => expect(callsBefore()).toBeGreaterThan(before));
+    });
+
+    it("un plan asignado CANCELED que todavía cubre también tiene la acción, y la fila dice hasta cuándo", async () => {
+      const coveredUntil = daysFromNow(4);
+      betoOwnsLaParrilla();
+      services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([
+        subscriptionOf({ status: "CANCELED", assignedPlanCoveredUntil: coveredUntil }),
+      ]);
+      renderPage();
+
+      expect(await screen.findByRole("button", { name: "Quitar el plan asignado a Beto Pérez" })).toBeInTheDocument();
+      expect(screen.getByText(`Cancelado · hasta el ${formatDate(coveredUntil)}`)).toBeInTheDocument();
+    });
+
+    it("la fila de un plan asignado vigente dice hasta cuándo cubre", async () => {
+      const coveredUntil = daysFromNow(10);
+      betoOwnsLaParrilla();
+      services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([subscriptionOf({ assignedPlanCoveredUntil: coveredUntil })]);
+      renderPage();
+
+      expect(await screen.findByText(`Asignado hasta el ${formatDate(coveredUntil)}`)).toBeInTheDocument();
+    });
+
+    const lapsedAt = daysFromNow(-3);
+    it.each([
+      ["cobrado por Stripe", { paymentProvider: "STRIPE", assignedPlanCoveredUntil: null }],
+      ["cobrado por Mercado Pago", { paymentProvider: "MERCADO_PAGO", assignedPlanCoveredUntil: null }],
+      ["Free", { plan: { id: 1, planType: "FREE", displayName: "Free" }, assignedPlanCoveredUntil: null }],
+      ["asignado pero vencido, aunque la suscripción siga ACTIVE", { assignedPlanCoveredUntil: lapsedAt }],
+      ["asignado CANCELED y vencido", { status: "CANCELED", assignedPlanCoveredUntil: lapsedAt }],
+      ["de un backend que no manda la fecha de fin", { assignedPlanCoveredUntil: undefined }],
+    ])("un dueño con un plan %s no tiene la acción de quitarlo", async (_label, overrides) => {
+      betoOwnsLaParrilla();
+      services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([subscriptionOf(overrides)]);
+      renderPage();
+
+      expect(await screen.findByRole("button", { name: "Editar a Beto Pérez" })).toBeInTheDocument();
+      await waitFor(() => expect(services.subscriptions.getUsersSubscriptionsService).toHaveBeenCalled());
+      expect(screen.queryByRole("button", { name: /Quitar el plan asignado a/ })).not.toBeInTheDocument();
+    });
+
+    it("la fila de un plan vencido dice que terminó, no que sigue cubriendo", async () => {
+      betoOwnsLaParrilla();
+      services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([subscriptionOf({ assignedPlanCoveredUntil: lapsedAt })]);
+      renderPage();
+
+      expect(await screen.findByText(`Terminó el ${formatDate(lapsedAt)}`)).toBeInTheDocument();
+      expect(screen.queryByText(/Asignado hasta el/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Sin cobro")).not.toBeInTheDocument();
+    });
   });
 
   it("si ningún usuario de la página cumple, el vacío lo aclara", async () => {

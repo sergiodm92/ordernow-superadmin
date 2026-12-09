@@ -5,7 +5,9 @@ import {
   isPaymentClaimClosedError,
   isWordedBillingError,
   isWordedPaymentClaimError,
+  isWordedPlanAssignmentError,
   paymentClaimErrorMessage,
+  planAssignmentErrorMessage,
   receiptDownloadErrorMessage,
 } from "@/modules/billing/utils/billingErrors";
 import { makeAxiosError, makeCodedAxiosError } from "../../helpers/rbac";
@@ -61,6 +63,7 @@ describe("billingErrorMessage: los 409 del backend, en español", () => {
     ["SUBSCRIPTION_PAYMENT_ALREADY_VOIDED", /ya estaba anulado/],
     ["SUBSCRIPTION_PAYMENT_VOIDED", /no admite un comprobante/],
     ["PLAN_PRICE_NOT_CONFIGURED", /no tiene precio mensual/],
+    ["PLAN_ASSIGNMENT_IS_PER_RESTAURANT", /Un plan se da a un restaurante, no al dueño/],
     ["INVALID_FILE", /PDF, JPEG, PNG o WebP/],
     ["FILE_TOO_LARGE", /10 MB/],
     ["PRIVATE_STORAGE_NOT_CONFIGURED", /almacenamiento de comprobantes/],
@@ -134,5 +137,33 @@ describe("comprobantes: confirmar y rechazar", () => {
   it("el 404 al abrir el archivo de un comprobante habla del comprobante, no de un pago", () => {
     expect(receiptDownloadErrorMessage(makeAxiosError(404, "x"), "claim")).toBe("Este comprobante ya no existe: puede que el restaurante lo haya retirado.");
     expect(receiptDownloadErrorMessage(makeAxiosError(404, "x"))).toBe("Este pago no tiene comprobante, o ya no existe.");
+  });
+});
+
+describe("planAssignmentErrorMessage: el PUT del plan del dueño", () => {
+  const perRestaurant = makeCodedAxiosError(409, "PLAN_ASSIGNMENT_IS_PER_RESTAURANT", "A plan is given to one restaurant, not to its owner", { planType: "PRO" });
+
+  it("un plan pago no se da al dueño: lo dice en español y manda a Bonificaciones o a registrar un pago", () => {
+    const message = planAssignmentErrorMessage(perRestaurant);
+
+    expect(message).toMatch(/Un plan se da a un restaurante, no al dueño/);
+    expect(message).toMatch(/Bonificaciones/);
+    expect(message).toMatch(/registra un pago/);
+    expect(message).toMatch(/No se guardó nada/);
+    expect(message).not.toMatch(/A plan is given/);
+    // So the interceptor does not toast the English text on top of it.
+    expect(isWordedPlanAssignmentError(perRestaurant)).toBe(true);
+  });
+
+  it("es el mismo texto que el de billingErrorMessage, para cualquier otra pantalla de cobros que lo reciba", () => {
+    expect(billingErrorMessage(perRestaurant)).toBe(planAssignmentErrorMessage(perRestaurant));
+  });
+
+  it("el rechazo del proveedor no se redacta aquí: el backend lo dice en español para esta acción y el interceptor lo muestra", () => {
+    const billed = makeCodedAxiosError(409, "SUBSCRIPTION_BILLED_BY_PROVIDER", "El usuario tiene una suscripción que cobra STRIPE", { paymentProvider: "STRIPE" });
+
+    expect(planAssignmentErrorMessage(billed)).toBeUndefined();
+    expect(isWordedPlanAssignmentError(billed)).toBe(false);
+    expect(isWordedPlanAssignmentError(new Error("network"))).toBe(false);
   });
 });

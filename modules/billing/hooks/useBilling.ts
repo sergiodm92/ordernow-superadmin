@@ -153,7 +153,7 @@ export const usePaymentClaimReceipt = (claimId: string | null) =>
  * Refreshes every billing list, on success AND on failure. A 409 (the grant already ended, the payment was already
  * voided by another admin) means the screen was showing a row that is no longer true: the dialog closes on the real one.
  */
-const useRefreshBilling = () => {
+export const useRefreshBilling = () => {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: [BILLING_QUERY_KEY] });
 };

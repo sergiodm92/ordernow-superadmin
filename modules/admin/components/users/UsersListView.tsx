@@ -18,7 +18,7 @@ import type { IEstablishment } from "../../types/establishment";
 import type { Role } from "../../types/role";
 import type { AdminUser } from "../../types/user";
 import { USERS_PAGE_SIZE } from "../../utils/usersPage";
-import { ChangePlanDialog } from "./ChangePlanDialog";
+import { RemoveAssignedPlanDialog } from "./RemoveAssignedPlanDialog";
 import { AccountStatusPill, NoValue, PlanCell, UserIdentity, type UserRowHandlers } from "./userCells";
 import { UserRoles } from "./UserRoles";
 
@@ -93,10 +93,9 @@ export function UsersListView({
     return byOwner;
   }, [establishments]);
 
-  // The plan belongs to the owner and limits everyone who works in their establishments, so it is
-  // shown (and changed) on the owners only.
+  // The plan an owner holds (a subscription billed by a provider, or one assigned to them before plans became
+  // per restaurant) is shown, and taken back, on the owners only.
   const { plans } = usePlans();
-  const assignablePlans = useMemo(() => plans.filter((plan) => plan.active !== false), [plans]);
   const ownerIds = useMemo(
     () => users.filter((user) => ownedEstablishments.has(user.id)).map((user) => user.id),
     [users, ownedEstablishments],
@@ -225,8 +224,12 @@ export function UsersListView({
             actionsLabel="Acciones"
             actions={(user) => (
               <>
-                {ownedEstablishments.has(user.id) && !loadingSubscriptions && !subscriptionsFailed && (
-                  <ChangePlanDialog user={user} plans={assignablePlans} subscription={subscriptions.get(user.id)} />
+                {!loadingSubscriptions && !subscriptionsFailed && (
+                  <RemoveAssignedPlanDialog
+                    userId={user.id}
+                    name={`${user.firstName} ${user.lastName}`.trim()}
+                    subscription={subscriptions.get(user.id)}
+                  />
                 )}
                 <RowActionButton
                   label={`Editar a ${user.firstName} ${user.lastName}`}

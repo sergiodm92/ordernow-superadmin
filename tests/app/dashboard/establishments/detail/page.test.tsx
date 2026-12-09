@@ -43,6 +43,10 @@ const billing = vi.hoisted(() => ({
 }));
 vi.mock("@/modules/billing/services/billingService", () => billing);
 
+// "Quitar plan asignado" of the owner's card: without this mock it would be a real PUT to the API.
+const subscriptionService = vi.hoisted(() => ({ removeAssignedPlanService: vi.fn(), getUsersSubscriptionsService: vi.fn() }));
+vi.mock("@/modules/admin/services/subscriptionService", () => subscriptionService);
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -64,6 +68,7 @@ vi.mock("next/navigation", () => ({
 import EstablishmentDetailPage from "@/app/(dashboard)/dashboard/establishments/[id]/page";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
 import { useAuthStore } from "@/modules/auth/store/auth";
+import { formatDate } from "@/modules/admin/utils/establishmentDetail";
 import type { EstablishmentPlatformDetail } from "@/modules/admin/types/establishment";
 import {
   makeDetailActivity,
@@ -78,6 +83,7 @@ import {
 } from "../../../../helpers/establishments";
 import { makeBilling, makePage } from "../../../../helpers/billing";
 import { makeAxiosError, makeCodedAxiosError } from "../../../../helpers/rbac";
+import { daysFromNow } from "../../../../helpers/subscriptions";
 import { makeAdminUser } from "../../../../helpers/users";
 
 const renderPage = () => {
@@ -119,6 +125,7 @@ beforeEach(() => {
   service.updateEstablishmentService.mockResolvedValue(makeDetailEstablishment());
   billing.getEstablishmentBillingService.mockResolvedValue(makeBilling());
   billing.getPaymentClaimsPageService.mockResolvedValue(makePage([]));
+  subscriptionService.removeAssignedPlanService.mockResolvedValue({});
 });
 
 describe("EstablishmentDetailPage: carga", () => {
@@ -398,13 +405,136 @@ describe("EstablishmentDetailPage: Resumen", () => {
     expect(plan.getByText("Sin cobro")).toBeInTheDocument();
   });
 
-  it("si este establecimiento tiene otro plan que el del dueño (sus pagos o meses gratis) lo dice", async () => {
+  it("si el dueño tiene un plan cobrado por un proveedor y este establecimiento otro, lo dice sin alarma (es informativo, no una advertencia)", async () => {
+    await renderLoaded(makePlatformDetail({ plan: makeDetailPlan({ planType: "PRO", effectivePlanType: "ENTERPRISE" }) }));
+    const plan = within(card("Dueño y plan"));
+
+    const notice = plan.getByText("Este establecimiento tiene el plan Enterprise, distinto del plan del dueño: rigen los límites de ese plan.");
+    expect(notice.closest("[role=note]")).toHaveClass("bg-zinc-50");
+    expect(notice.closest("[role=note]")).not.toHaveClass("bg-amber-50");
+    expect(plan.getByText("Plan del dueño")).toBeInTheDocument();
+  });
+
+  it("un plan que cobra un proveedor se llama «Plan del dueño» y no ofrece quitarlo (el backend manda null y respondería 409)", async () => {
+    await renderLoaded();
+    const plan = within(card("Dueño y plan"));
+
+    expect(plan.getByText("Plan del dueño")).toBeInTheDocument();
+    expect(plan.getByText("Mercado Pago")).toBeInTheDocument();
+    expect(plan.queryByText("Plan asignado al dueño")).not.toBeInTheDocument();
+    expect(plan.queryByRole("button", { name: "Quitar plan asignado" })).not.toBeInTheDocument();
+    expect(plan.queryByText(/antes de que los planes fueran por establecimiento/)).not.toBeInTheDocument();
+  });
+
+  describe("el plan que se le asignó al dueño a mano (assignedPlanCoveredUntil)", () => {
+    const assignedPlan = (overrides: Partial<ReturnType<typeof makeDetailPlan>> = {}) =>
+      makeDetailPlan({ planType: "PRO", displayName: "Profesional", status: "ACTIVE", paymentProvider: null, ...overrides });
+
+    it("vigente: se dice como tal, cubre a todos los establecimientos hasta la fecha del backend, y se puede quitar desde la tarjeta", async () => {
+      const coveredUntil = daysFromNow(12);
+      const ui = await renderLoaded(makePlatformDetail({ plan: assignedPlan({ assignedPlanCoveredUntil: coveredUntil }) }));
+      const plan = within(card("Dueño y plan"));
+
+      expect(plan.getByText("Plan asignado al dueño")).toBeInTheDocument();
+      expect(plan.queryByText("Plan del dueño")).not.toBeInTheDocument();
+      expect(plan.getByText("Sin cobro")).toBeInTheDocument();
+      expect(
+        plan.getByText(
+          `Es un plan que se le asignó al dueño antes de que los planes fueran por establecimiento: cubre a todos sus establecimientos hasta el ${formatDate(coveredUntil)}. Ya no se asignan planes al dueño: para darle uno a un solo establecimiento, usa Bonificaciones o la pestaña Suscripción.`
+        )
+      ).toBeInTheDocument();
+      // The date already holds the month and the grace: the card does not work them out again
+      expect(plan.queryByText(/5 días de gracia/)).not.toBeInTheDocument();
+
+      await ui.click(plan.getByRole("button", { name: "Quitar plan asignado" }));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent(`Se quita el plan Profesional que se le asignó a Juan Pérez. Ese plan cubre a todos sus establecimientos hasta el ${formatDate(coveredUntil)}.`);
+      const detailCallsBefore = detailCalls();
+      await ui.click(within(dialog).getByRole("button", { name: "Quitar plan" }));
+
+      await waitFor(() => expect(subscriptionService.removeAssignedPlanService).toHaveBeenCalledWith("owner-juan"));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Se quitó el plan asignado a Juan Pérez"));
+      // The detail is read again: it no longer shows the plan that was taken back
+      await waitFor(() => expect(detailCalls()).toBeGreaterThan(detailCallsBefore));
+    });
+
+    it("CANCELED pero todavía vigente (hasta fin de mes): se dice igual, con su fecha y la acción", async () => {
+      const coveredUntil = daysFromNow(5);
+      await renderLoaded(makePlatformDetail({ plan: assignedPlan({ status: "CANCELED", assignedPlanCoveredUntil: coveredUntil }) }));
+      const plan = within(card("Dueño y plan"));
+
+      expect(plan.getByText("Plan asignado al dueño")).toBeInTheDocument();
+      expect(plan.getByText("Cancelado")).toBeInTheDocument();
+      expect(plan.getByText(new RegExp(`cubre a todos sus establecimientos hasta el ${formatDate(coveredUntil)}`))).toBeInTheDocument();
+      expect(plan.getByRole("button", { name: "Quitar plan asignado" })).toBeInTheDocument();
+    });
+
+    it.each([
+      ["ACTIVE (la suscripción sigue diciéndolo)", "ACTIVE"],
+      ["CANCELED", "CANCELED"],
+    ] as const)("vencido y %s: no dice que cubre, no ofrece quitarlo y se trata como un dueño sin plan", async (_label, status) => {
+      await renderLoaded(
+        makePlatformDetail({
+          plan: assignedPlan({ status, assignedPlanCoveredUntil: daysFromNow(-3), effectivePlanType: "FREE" }),
+        })
+      );
+      const plan = within(card("Dueño y plan"));
+
+      expect(plan.getByText("Plan de este establecimiento")).toBeInTheDocument();
+      expect(plan.queryByText("Plan asignado al dueño")).not.toBeInTheDocument();
+      expect(plan.queryByText("Plan del dueño")).not.toBeInTheDocument();
+      expect(plan.queryByText("Profesional")).not.toBeInTheDocument();
+      expect(plan.queryByText("Sin cobro")).not.toBeInTheDocument();
+      expect(plan.queryByText(/cubre a todos sus establecimientos/)).not.toBeInTheDocument();
+      expect(plan.queryByRole("button", { name: "Quitar plan asignado" })).not.toBeInTheDocument();
+      // Nothing points at an owner row that is not there
+      expect(plan.queryByText(/distinto del plan del dueño/)).not.toBeInTheDocument();
+      expect(plan.queryByText(/Nada cubre a este establecimiento/)).not.toBeInTheDocument();
+    });
+
+    it("de un backend que no manda la fecha: no afirma que cubra ni ofrece quitarlo, y deja las filas del dueño como estaban", async () => {
+      await renderLoaded(makePlatformDetail({ plan: assignedPlan({ assignedPlanCoveredUntil: undefined }) }));
+      const plan = within(card("Dueño y plan"));
+
+      expect(plan.getByText("Plan del dueño")).toBeInTheDocument();
+      expect(plan.getByText("Profesional")).toBeInTheDocument();
+      expect(plan.queryByText("Plan asignado al dueño")).not.toBeInTheDocument();
+      expect(plan.queryByText(/cubre a todos sus establecimientos/)).not.toBeInTheDocument();
+      expect(plan.queryByRole("button", { name: "Quitar plan asignado" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("un dueño sin plan propio (Free) no muestra «Plan del dueño», estado ni cobro: dice el plan de este establecimiento y por qué lo tiene, sin advertencia", async () => {
     await renderLoaded(
-      makePlatformDetail({ plan: makeDetailPlan({ planType: "FREE", displayName: "Free", effectivePlanType: "PRO", paymentProvider: null }) })
+      makePlatformDetail({
+        plan: makeDetailPlan({ planType: "FREE", displayName: "Free", status: "ACTIVE", paymentProvider: null, effectivePlanType: "LIGHT" }),
+      })
     );
     const plan = within(card("Dueño y plan"));
 
-    expect(plan.getByText("Este establecimiento tiene el plan Pro, distinto del plan del dueño: rigen los límites de ese plan.")).toBeInTheDocument();
+    expect(plan.getByText("Plan de este establecimiento")).toBeInTheDocument();
+    expect(plan.getByText("Light")).toBeInTheDocument();
+    expect(plan.queryByText("Plan del dueño")).not.toBeInTheDocument();
+    expect(plan.queryByText("Plan asignado al dueño")).not.toBeInTheDocument();
+    expect(plan.queryByText("Estado")).not.toBeInTheDocument();
+    expect(plan.queryByText("Cobra")).not.toBeInTheDocument();
+    expect(plan.queryByRole("button", { name: "Quitar plan asignado" })).not.toBeInTheDocument();
+    expect(plan.getByText("Delivery en este establecimiento")).toBeInTheDocument();
+    // The usual case now (a tier of its own under an owner with no plan) is not a warning, and it does not point at an owner row
+    expect(plan.queryByText(/distinto del plan del dueño/)).not.toBeInTheDocument();
+    const note = plan.getByText("Este establecimiento tiene el plan Light por un pago o una bonificación propios, no por el dueño: rigen los límites de ese plan.");
+    expect(note.closest("[role=note]")).toHaveClass("bg-zinc-50");
+    expect(card("Dueño y plan").querySelector(".bg-amber-50")).toBeNull();
+  });
+
+  it("un dueño Free en un establecimiento que Free también cubre no muestra ningún aviso", async () => {
+    await renderLoaded(
+      makePlatformDetail({ plan: makeDetailPlan({ planType: "FREE", displayName: "Free", status: "ACTIVE", paymentProvider: null, effectivePlanType: "FREE" }) })
+    );
+    const plan = within(card("Dueño y plan"));
+
+    expect(plan.queryByRole("note")).not.toBeInTheDocument();
+    expect(plan.queryByText(/Nada cubre a este establecimiento/)).not.toBeInTheDocument();
   });
 
   it("«Actividad» muestra el último pedido (relativo y con fecha), las ventanas móviles y los importes con la moneda", async () => {

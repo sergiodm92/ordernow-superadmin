@@ -160,6 +160,7 @@ export const memberPlanToSubscription = (plan: EstablishmentMemberPlan | null): 
         plan: { planType: plan.planType, displayName: plan.displayName },
         status: plan.status,
         paymentProvider: plan.paymentProvider,
+        assignedPlanCoveredUntil: plan.assignedPlanCoveredUntil,
       }
     : undefined;
 

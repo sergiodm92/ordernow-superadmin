@@ -58,6 +58,7 @@ export const makeMemberPlan = (overrides: Partial<EstablishmentMemberPlan> = {})
   displayName: "Pro",
   status: "ACTIVE",
   paymentProvider: null,
+  assignedPlanCoveredUntil: null,
   ...overrides,
 });
 
@@ -172,6 +173,7 @@ export const makeDetailPlan = (overrides: Partial<PlatformDetailPlan> = {}): Pla
   displayName: "Profesional",
   status: "ACTIVE",
   paymentProvider: "MERCADO_PAGO",
+  assignedPlanCoveredUntil: null,
   effectivePlanType: "PRO",
   deliveryEnabled: true,
   usage: { menuItems: 12, tables: 40, employees: 4, categories: 6, optionGroups: 5, promotions: 2 },

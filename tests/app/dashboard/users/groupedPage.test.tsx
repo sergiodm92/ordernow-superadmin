@@ -10,7 +10,7 @@ configure({ asyncUtilTimeout: 5000 });
 const services = vi.hoisted(() => ({
   users: { getUsersPageService: vi.fn(), updateStaffUserService: vi.fn(), updateOwnerRoleService: vi.fn(), updateUserService: vi.fn() },
   plans: { getPlansService: vi.fn() },
-  subscriptions: { getUsersSubscriptionsService: vi.fn(), assignPlanService: vi.fn() },
+  subscriptions: { getUsersSubscriptionsService: vi.fn(), removeAssignedPlanService: vi.fn() },
   establishments: {
     getEstablishmentsService: vi.fn(),
     getEstablishmentsOverviewService: vi.fn(),
@@ -31,6 +31,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { toast } from "sonner";
 import UsersPage from "@/app/(dashboard)/dashboard/users/page";
 import { MULTI_OWNER_HINT } from "@/modules/admin/components/users/GroupedUsersTable";
+import { formatDate } from "@/modules/admin/utils/establishmentDetail";
 import { useEstablishmentsStore } from "@/modules/admin/store/establishments";
 import { useAuthStore } from "@/modules/auth/store/auth";
 import { makeUser, roleNamed } from "../../../helpers/auth";
@@ -42,13 +43,20 @@ import {
   makeOwnerMember,
   memberRole,
 } from "../../../helpers/establishments";
-import { makePlan } from "../../../helpers/plans";
+import { daysFromNow } from "../../../helpers/subscriptions";
 import { makeAdminUser } from "../../../helpers/users";
 
 const LOGGED_IN_ID = "u-root";
 
-// La Parrilla: su dueño Juan (ROLE_ADMIN, plan Pro) y dos del personal
-const juan = makeOwnerMember({ id: "u-juan", firstName: "Juan", lastName: "Pérez", email: "juan@laparrilla.com" });
+// La Parrilla: su dueño Juan (ROLE_ADMIN, un plan Pro asignado a mano que cubre hasta dentro de 10 días) y dos del personal
+const COVERED_UNTIL = daysFromNow(10);
+const juan = makeOwnerMember({
+  id: "u-juan",
+  firstName: "Juan",
+  lastName: "Pérez",
+  email: "juan@laparrilla.com",
+  plan: makeMemberPlan({ assignedPlanCoveredUntil: COVERED_UNTIL }),
+});
 const ana = makeMember({ id: "u-ana", firstName: "Ana", lastName: "García", email: "ana@example.com" });
 const beto = makeMember({
   id: "u-beto",
@@ -123,11 +131,8 @@ beforeEach(() => {
   services.users.getUsersPageService.mockImplementation(async (params: { unassigned?: boolean }) =>
     params.unassigned ? pageOf() : pageOf([makeAdminUser({ id: "u-flat", firstName: "Fiona", lastName: "Plana", email: "fiona@example.com" })])
   );
-  services.plans.getPlansService.mockResolvedValue([
-    makePlan({ id: 1, planType: "FREE", displayName: "Free" }),
-    makePlan({ id: 3 }),
-    makePlan({ id: 4, planType: "BASIC", displayName: "Básico" }),
-  ]);
+  // Only the "Lista" view asks for the plans (the grouped one has nothing to offer them to): nothing reads what comes back.
+  services.plans.getPlansService.mockResolvedValue([]);
   services.subscriptions.getUsersSubscriptionsService.mockResolvedValue([]);
   services.establishments.getEstablishmentsService.mockResolvedValue([]);
   services.establishments.getEstablishmentsOverviewService.mockResolvedValue([]);
@@ -162,7 +167,7 @@ describe("UsersPage: vista por establecimiento", () => {
     expect(within(row).getByText("La Plata · Juan Pérez")).toBeInTheDocument();
     expect(within(groupToggle("Sushi Norte").closest("tr") as HTMLElement).getByText("1 persona")).toBeInTheDocument();
     // La fila del grupo no tiene acciones
-    expect(within(row).queryByRole("button", { name: /Editar|Eliminar|Cambiar plan/ })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Editar|Eliminar|Quitar el plan/ })).not.toBeInTheDocument();
   });
 
   it("no pide la lista plana mientras se ve la vista por establecimiento", async () => {
@@ -226,9 +231,9 @@ describe("UsersPage: vista por establecimiento", () => {
     const owner = (await screen.findByText("juan@laparrilla.com")).closest("tr") as HTMLElement;
     expect(within(owner).getByText("ROLE_ADMIN")).toBeInTheDocument();
     expect(within(owner).getByText("Pro")).toBeInTheDocument();
-    expect(within(owner).getByText("Sin cobro")).toBeInTheDocument();
+    expect(within(owner).getByText(`Asignado hasta el ${formatDate(COVERED_UNTIL)}`)).toBeInTheDocument();
     expect(within(owner).getByText("Verificado")).toBeInTheDocument();
-    expect(within(owner).getByRole("button", { name: "Cambiar plan de Juan Pérez" })).toBeInTheDocument();
+    expect(within(owner).getByRole("button", { name: "Quitar el plan asignado a Juan Pérez" })).toBeInTheDocument();
     expect(within(owner).getByRole("button", { name: "Editar a Juan Pérez" })).toBeInTheDocument();
     expect(within(owner).getByRole("button", { name: "Eliminar a Juan Pérez" })).toBeInTheDocument();
 
@@ -236,7 +241,7 @@ describe("UsersPage: vista por establecimiento", () => {
     expect(within(staff).getByText("ROLE_CASHIER")).toBeInTheDocument();
     expect(within(staff).getByText("Email sin verificar")).toBeInTheDocument();
     expect(within(staff).getByText("—")).toBeInTheDocument();
-    expect(within(staff).queryByRole("button", { name: /Cambiar plan/ })).not.toBeInTheDocument();
+    expect(within(staff).queryByRole("button", { name: /Quitar el plan/ })).not.toBeInTheDocument();
     expect(within(staff).getByRole("button", { name: "Editar a Beto Soto" })).toBeInTheDocument();
     expect(within(staff).getByRole("button", { name: "Eliminar a Beto Soto" })).toBeInTheDocument();
     // El id completo queda en el tooltip del nombre, como en la lista
@@ -402,23 +407,60 @@ describe("UsersPage: acciones desde una fila anidada", () => {
     expect(within(dialog).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
   });
 
-  it("Cambiar plan abre el diálogo del dueño con el plan que vino con el establecimiento, y asignar manda el plan nuevo", async () => {
-    services.subscriptions.assignPlanService.mockResolvedValue({});
+  it("Quitar el plan asignado pide confirmación con el plan que vino con el establecimiento, y confirmar manda FREE y refresca", async () => {
+    services.subscriptions.removeAssignedPlanService.mockResolvedValue({});
     const ui = renderPage();
     await openGroups(ui, "La Parrilla");
     const callsBefore = services.establishments.getEstablishmentsOverviewWithMembersService.mock.calls.length;
 
-    await ui.click(await screen.findByRole("button", { name: "Cambiar plan de Juan Pérez" }));
+    await ui.click(await screen.findByRole("button", { name: "Quitar el plan asignado a Juan Pérez" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Cambiar plan de Juan Pérez" });
-    expect(within(dialog).getByText(/Plan actual:/)).toHaveTextContent("Plan actual: Pro");
-    await ui.selectOptions(within(dialog).getByLabelText("Nuevo plan"), "BASIC");
-    await ui.click(within(dialog).getByRole("button", { name: "Asignar plan" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Se quita el plan Pro que se le asignó a Juan Pérez");
+    await ui.click(within(dialog).getByRole("button", { name: "Quitar plan" }));
 
-    await waitFor(() => expect(services.subscriptions.assignPlanService).toHaveBeenCalledWith("u-juan", "BASIC"));
+    await waitFor(() => expect(services.subscriptions.removeAssignedPlanService).toHaveBeenCalledWith("u-juan"));
     await waitFor(() =>
       expect(services.establishments.getEstablishmentsOverviewWithMembersService.mock.calls.length).toBeGreaterThan(callsBefore)
     );
+  });
+
+  it("un plan asignado CANCELED que todavía cubre hasta fin de mes sí tiene la acción, y la fila dice hasta cuándo", async () => {
+    const coveredUntil = daysFromNow(4);
+    services.establishments.getEstablishmentsOverviewWithMembersService.mockResolvedValue([
+      makeOverviewWithMembers({
+        id: 1,
+        name: "La Parrilla",
+        owner: ownerOf(juan),
+        members: [{ ...juan, plan: makeMemberPlan({ status: "CANCELED", assignedPlanCoveredUntil: coveredUntil }) }],
+      }),
+    ]);
+    const ui = renderPage();
+    await openGroups(ui, "La Parrilla");
+
+    const row = (await screen.findByText("juan@laparrilla.com")).closest("tr") as HTMLElement;
+    expect(within(row).getByText(`Cancelado · hasta el ${formatDate(coveredUntil)}`)).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Quitar el plan asignado a Juan Pérez" })).toBeInTheDocument();
+  });
+
+  const lapsedAt = daysFromNow(-3);
+  it.each([
+    ["cobrado por Stripe", makeMemberPlan({ paymentProvider: "STRIPE" }), "Stripe"],
+    ["Free", makeMemberPlan({ planType: "FREE", displayName: "Free" }), "Free"],
+    ["asignado pero vencido, aunque la suscripción siga ACTIVE", makeMemberPlan({ assignedPlanCoveredUntil: lapsedAt }), `Terminó el ${formatDate(lapsedAt)}`],
+    ["asignado CANCELED y vencido", makeMemberPlan({ status: "CANCELED", assignedPlanCoveredUntil: lapsedAt }), `Terminó el ${formatDate(lapsedAt)}`],
+    ["de un backend que no manda la fecha de fin", { ...makeMemberPlan(), assignedPlanCoveredUntil: undefined }, "Sin cobro"],
+  ])("un dueño con un plan %s no tiene la acción de quitarlo", async (_label, plan, detail) => {
+    services.establishments.getEstablishmentsOverviewWithMembersService.mockResolvedValue([
+      makeOverviewWithMembers({ id: 1, name: "La Parrilla", owner: ownerOf(juan), members: [{ ...juan, plan }] }),
+    ]);
+    const ui = renderPage();
+    await openGroups(ui, "La Parrilla");
+
+    const row = (await screen.findByText("juan@laparrilla.com")).closest("tr") as HTMLElement;
+    expect(within(row).getByText(detail)).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Editar a Juan Pérez" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Quitar el plan/ })).not.toBeInTheDocument();
   });
 
   it("un plan que no está en buen estado se ve en la fila, como en la lista", async () => {
@@ -601,7 +643,7 @@ describe("UsersPage: 'Sin establecimiento'", () => {
     expect(within(customer).getByText("ROLE_USER")).toBeInTheDocument();
     expect(within(customer).getByRole("button", { name: "Editar a Carla Gómez" })).toBeInTheDocument();
     expect(within(customer).getByRole("button", { name: "Eliminar a Carla Gómez" })).toBeInTheDocument();
-    expect(within(customer).queryByRole("button", { name: /Cambiar plan/ })).not.toBeInTheDocument();
+    expect(within(customer).queryByRole("button", { name: /Quitar el plan/ })).not.toBeInTheDocument();
     expect(screen.getByText("rosa@example.com")).toBeInTheDocument();
     // El personal dado de baja conserva lo que dice la pastilla de estado de siempre
     const deactivated = screen.getByText("dani@example.com").closest("tr") as HTMLElement;
