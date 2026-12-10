@@ -15,19 +15,31 @@ export const getApiErrorMessage = (error: unknown, fallback: string): string => 
 };
 
 /**
- * The message the API gave for one field of a 400 (`details: [{ field, constraint, message }]`), or null
- * when the failure is not a 400 or does not name that field.
+ * The message the API gave for one field of a 400 (`details: [{ field, message }]`), or null when the
+ * failure is not a 400 or does not name that field.
+ *
+ * The backend builds `details` for class-validator errors with `field` = the first word of the message,
+ * so a custom message such as "Included modules must include ORDERS..." comes with `field: "Included"`,
+ * not the property name. `messagePrefix` makes up for that: a detail whose message starts with it also
+ * counts as this field's. A detail that names the field exactly always wins over a prefix match.
  */
-export const getApiFieldError = (error: unknown, field: string): string | null => {
+export const getApiFieldError = (
+  error: unknown,
+  field: string,
+  { messagePrefix }: { messagePrefix?: string } = {}
+): string | null => {
   if (!isAxiosError(error) || error.response?.status !== 400) return null;
   const details: unknown = error.response.data?.details;
   if (!Array.isArray(details)) return null;
+  let matchedByPrefix: string | null = null;
   for (const item of details) {
-    if (item && typeof item === "object" && item.field === field && typeof item.message === "string" && item.message) {
-      return item.message;
+    if (!item || typeof item !== "object" || typeof item.message !== "string" || !item.message) continue;
+    if (item.field === field) return item.message;
+    if (matchedByPrefix === null && messagePrefix && item.message.startsWith(messagePrefix)) {
+      matchedByPrefix = item.message;
     }
   }
-  return null;
+  return matchedByPrefix;
 };
 
 /** The HTTP status of an error response, or undefined when the request got no response (network, timeout). */

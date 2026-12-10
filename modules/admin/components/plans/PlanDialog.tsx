@@ -56,6 +56,9 @@ import {
 
 type ArsPriceFieldName = "monthlyPriceArs" | "yearlyPriceArs";
 
+/** How the backend's refusals of the module list start ("Included modules must include ORDERS when..."). */
+const MODULES_REFUSAL_MESSAGE_PREFIX = "Included modules";
+
 /**
  * Precio en pesos enteros; vacío = sin precio. Es un campo de texto y no de número a propósito: un
  * `type="number"` lee "50.000" como 50 (el punto como decimal) y se guardaría un precio mil veces
@@ -327,7 +330,11 @@ export function PlanDialog(props: PlanDialogProps) {
       // The failure is already toasted (the axios interceptor shows the backend's message): the
       // dialog stays open so the form can be fixed and sent again. If the backend refused the module
       // list (the form checks the same rule, so this is a fallback), its message also goes on that field.
-      const modulesError = getApiFieldError(error, "includedModules");
+      // The backend names the field of that refusal after the first word of its message ("Included"),
+      // not "includedModules", so the message prefix is what identifies it.
+      const modulesError = getApiFieldError(error, "includedModules", {
+        messagePrefix: MODULES_REFUSAL_MESSAGE_PREFIX,
+      });
       if (modulesError) {
         form.setError("includedModules", { type: "server", message: modulesError }, { shouldFocus: true });
       }

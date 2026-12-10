@@ -1026,28 +1026,22 @@ describe("PlanDialog: módulos incluidos", () => {
   });
 
   describe("cuando el backend rechaza los módulos", () => {
-    const refusal = (field: string) =>
+    const BACKEND_MESSAGE = "Included modules must include ORDERS when they include KITCHEN, SALON or TABLES";
+    const refusal = (details: Array<Record<string, unknown>>) =>
       new AxiosError("Request failed with status code 400", "ERR_BAD_REQUEST", undefined, undefined, {
         status: 400,
         statusText: "Bad Request",
         headers: {},
         config: {} as never,
-        data: {
-          message: "Validation failed",
-          details: [
-            {
-              field,
-              constraint: "ordersRequiredForModules",
-              message: "Included modules must include ORDERS when they include KITCHEN, SALON or TABLES",
-            },
-          ],
-        },
+        data: { message: "Validation failed", details },
       });
-    const BACKEND_MESSAGE = "Included modules must include ORDERS when they include KITCHEN, SALON or TABLES";
+    // The backend's real shape: for a class-validator error `field` is the first word of the message
+    // ("Included"), not the property name, and there is no `constraint`.
+    const modulesRefusal = () => refusal([{ field: "Included", message: BACKEND_MESSAGE }]);
 
-    it("muestra su mensaje en el grupo de módulos, enfoca el grupo y deja el diálogo abierto", async () => {
+    it("muestra su mensaje en el grupo de módulos (el campo includedModules), lo enfoca y deja el diálogo abierto", async () => {
       const { onSubmit, onClose, user } = renderEdit();
-      onSubmit.mockRejectedValueOnce(refusal("includedModules"));
+      onSubmit.mockRejectedValueOnce(modulesRefusal());
       const group = await screen.findByRole("group", { name: "Módulos incluidos" });
 
       await submitEdit(user);
@@ -1059,9 +1053,20 @@ describe("PlanDialog: módulos incluidos", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
+    it("también lo muestra si el backend nombra el campo includedModules", async () => {
+      const { onSubmit, user } = renderEdit();
+      onSubmit.mockRejectedValueOnce(refusal([{ field: "includedModules", message: BACKEND_MESSAGE }]));
+      const group = await screen.findByRole("group", { name: "Módulos incluidos" });
+
+      await submitEdit(user);
+
+      expect(await within(group).findByText(BACKEND_MESSAGE)).toBeInTheDocument();
+      expect(group).toHaveAccessibleDescription(/Included modules must include ORDERS/);
+    });
+
     it("el mensaje se va cuando se cambia un módulo", async () => {
       const { onSubmit, user } = renderEdit();
-      onSubmit.mockRejectedValueOnce(refusal("includedModules"));
+      onSubmit.mockRejectedValueOnce(modulesRefusal());
 
       await submitEdit(user);
       expect(await screen.findByText(BACKEND_MESSAGE)).toBeInTheDocument();
@@ -1072,18 +1077,22 @@ describe("PlanDialog: módulos incluidos", () => {
 
     it("un rechazo de otro campo no se muestra en los módulos", async () => {
       const { onSubmit, user } = renderEdit();
-      onSubmit.mockRejectedValueOnce(refusal("maxTables"));
+      onSubmit.mockRejectedValueOnce(
+        refusal([{ field: "maxTables", message: "maxTables must not be less than -1" }])
+      );
+      const group = await screen.findByRole("group", { name: "Módulos incluidos" });
 
       await submitEdit(user);
 
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-      expect(screen.queryByText(BACKEND_MESSAGE)).not.toBeInTheDocument();
+      expect(within(group).queryByText(/maxTables/)).not.toBeInTheDocument();
+      expect(group).not.toHaveAccessibleDescription(/maxTables/);
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
     it("también se muestra en el alta", async () => {
       const { onSubmit, user } = renderCreate();
-      onSubmit.mockRejectedValueOnce(refusal("includedModules"));
+      onSubmit.mockRejectedValueOnce(modulesRefusal());
 
       await fillCreateForm(user);
       await submitCreate(user);
