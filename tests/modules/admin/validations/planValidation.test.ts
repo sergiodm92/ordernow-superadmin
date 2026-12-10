@@ -3,6 +3,7 @@ import {
   ARS_PRICE_MESSAGES,
   LIMIT_MESSAGES,
   MAX_ARS_PRICE,
+  MODULES_MESSAGES,
   MAX_PLAN_LIMIT,
   MAX_USD_PRICE,
   PLAN_DESCRIPTION_MAX_LENGTH,
@@ -551,10 +552,10 @@ describe.each(LIMITS)("límite %s / %s", (max, unlimited) => {
 });
 
 describe("módulos incluidos del plan", () => {
-  const ALL = ["KITCHEN", "SALON", "TABLES"];
+  const ALL = ["ORDERS", "KITCHEN", "SALON", "TABLES"];
 
   describe("getPlanFormDefaults", () => {
-    it("un plan nuevo arranca con los tres módulos incluidos (como lo crea el backend)", () => {
+    it("un plan nuevo arranca con los cuatro módulos incluidos (como lo crea el backend)", () => {
       expect(getPlanFormDefaults().includedModules).toEqual(ALL);
     });
 
@@ -588,9 +589,9 @@ describe("módulos incluidos del plan", () => {
 
     it("el formulario solo guarda los módulos que sabe mostrar, en orden y sin repetidos", () => {
       const plan = makePlan({
-        includedModules: ["TABLES", "KITCHEN", "TABLES", "FUTURE"] as unknown as Plan["includedModules"],
+        includedModules: ["TABLES", "KITCHEN", "ORDERS", "TABLES", "FUTURE"] as unknown as Plan["includedModules"],
       });
-      expect(getPlanFormDefaults(plan).includedModules).toEqual(["KITCHEN", "TABLES"]);
+      expect(getPlanFormDefaults(plan).includedModules).toEqual(["ORDERS", "KITCHEN", "TABLES"]);
     });
 
     it("no comparte la lista con el plan: editar el formulario no cambia el plan", () => {
@@ -603,14 +604,40 @@ describe("módulos incluidos del plan", () => {
 
   describe("esquema", () => {
     it.each([
-      ["todos", ALL],
-      ["un subconjunto", ["SALON"]],
-      ["ninguno", []],
+      ["los cuatro", ALL],
+      ["solo Pedidos y caja", ["ORDERS"]],
+      ["Pedidos y caja con cocina", ["ORDERS", "KITCHEN"]],
+      ["Pedidos y caja con salón y mesas", ["ORDERS", "SALON", "TABLES"]],
+      ["ninguno (solo carta online)", []],
     ])("acepta %s, en el alta y en la edición", (_name, includedModules) => {
       const values = makeValues({ includedModules: includedModules as PlanFormValues["includedModules"] });
 
       expect(createPlanSchema.safeParse(values).success).toBe(true);
       expect(editPlanSchema.safeParse(values).success).toBe(true);
+    });
+
+    // Same rule as the backend's `ordersRequiredForModules`: the form must not send what the API refuses.
+    it.each([
+      ["cocina", ["KITCHEN"]],
+      ["salón", ["SALON"]],
+      ["mesas", ["TABLES"]],
+      ["cocina, salón y mesas", ["KITCHEN", "SALON", "TABLES"]],
+    ])("rechaza %s sin Pedidos y caja, con su mensaje en el campo de los módulos", (_name, includedModules) => {
+      const values = makeValues({ includedModules: includedModules as PlanFormValues["includedModules"] });
+
+      expect(errorsOf(createPlanSchema, values)).toEqual({ includedModules: MODULES_MESSAGES.ordersRequired });
+      expect(errorsOf(editPlanSchema, values)).toEqual({ includedModules: MODULES_MESSAGES.ordersRequired });
+    });
+
+    it("el mensaje dice qué módulos lo necesitan y cómo salir", () => {
+      expect(MODULES_MESSAGES.ordersRequired).toMatch(/Comandas y cocina, Salón y Mesas y mozos necesitan Pedidos y caja/);
+      expect(MODULES_MESSAGES.ordersRequired).toMatch(/Incluir Pedidos y caja o quitar esos módulos/);
+    });
+
+    it("el error de los módulos no tapa el de otro campo ni al revés", () => {
+      const errors = errorsOf(createPlanSchema, makeValues({ includedModules: ["SALON"], maxTables: null }));
+
+      expect(Object.keys(errors).sort()).toEqual(["includedModules", "maxTables"]);
     });
 
     it("rechaza un módulo desconocido", () => {
@@ -625,15 +652,14 @@ describe("módulos incluidos del plan", () => {
   });
 
   describe("buildCreatePlanPayload", () => {
-    it("manda los tres módulos si no se tocó nada", () => {
+    it("manda los cuatro módulos si no se tocó nada", () => {
       expect(buildCreatePlanPayload(makeValues()).includedModules).toEqual(ALL);
     });
 
     it("manda exactamente los elegidos", () => {
-      expect(buildCreatePlanPayload(makeValues({ includedModules: ["KITCHEN", "TABLES"] })).includedModules).toEqual([
-        "KITCHEN",
-        "TABLES",
-      ]);
+      expect(
+        buildCreatePlanPayload(makeValues({ includedModules: ["ORDERS", "KITCHEN", "TABLES"] })).includedModules
+      ).toEqual(["ORDERS", "KITCHEN", "TABLES"]);
     });
 
     it("manda la lista vacía (un plan sin módulos): no la confunde con no mandar nada", () => {
@@ -644,9 +670,9 @@ describe("módulos incluidos del plan", () => {
     });
 
     it("los manda en orden y sin repetidos", () => {
-      const values = makeValues({ includedModules: ["TABLES", "KITCHEN", "TABLES"] });
+      const values = makeValues({ includedModules: ["TABLES", "KITCHEN", "ORDERS", "TABLES"] });
 
-      expect(buildCreatePlanPayload(values).includedModules).toEqual(["KITCHEN", "TABLES"]);
+      expect(buildCreatePlanPayload(values).includedModules).toEqual(["ORDERS", "KITCHEN", "TABLES"]);
     });
   });
 
@@ -675,9 +701,13 @@ describe("módulos incluidos del plan", () => {
     });
 
     it("tocado: los manda en orden y sin repetidos", () => {
-      const values = makeValues({ includedModules: ["TABLES", "KITCHEN", "TABLES"] });
+      const values = makeValues({ includedModules: ["TABLES", "KITCHEN", "ORDERS", "TABLES"] });
 
-      expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).toEqual(["KITCHEN", "TABLES"]);
+      expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).toEqual([
+        "ORDERS",
+        "KITCHEN",
+        "TABLES",
+      ]);
     });
 
     it("tocado: no comparte la lista con el formulario", () => {

@@ -186,6 +186,19 @@ describe("PlansPage: editar manda `active` al servicio", () => {
     expect(lastUpdate()).not.toHaveProperty("includedModules");
   });
 
+  it("dejar el plan sin ningún módulo manda la lista vacía al servicio: no se descarta", async () => {
+    const ui = renderPage();
+    await openEdit(ui, "Pro");
+
+    await ui.click(await screen.findByRole("switch", { name: "Pedidos y caja" }));
+    await ui.click(screen.getByRole("button", { name: "Actualizar plan" }));
+
+    await waitFor(() => expect(service.updatePlanService).toHaveBeenCalledTimes(1));
+    const call = lastUpdate();
+    expect(call).toHaveProperty("includedModules");
+    expect(call.includedModules).toEqual([]);
+  });
+
   it("un guardado exitoso produce un solo toast y cierra el diálogo", async () => {
     const ui = renderPage();
     await openEdit(ui, "Pro");

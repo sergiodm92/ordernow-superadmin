@@ -43,12 +43,15 @@ import {
   parseArsPriceInput,
 } from "../../validations/planValidation";
 import { formatArsPrice } from "../../utils/formatPrice";
+import { getApiFieldError } from "../../utils/apiError";
 import {
   PLAN_MODULES,
   PLAN_MODULE_INFO,
   PLAN_MODULES_NOT_INCLUDED_NOTE,
+  PLAN_NO_MODULES_NOTE,
   type PlanModule,
   normalizePlanModules,
+  setPlanModule,
 } from "../../utils/planModules";
 
 type ArsPriceFieldName = "monthlyPriceArs" | "yearlyPriceArs";
@@ -175,9 +178,12 @@ const SWITCH_ROW_CLASS =
 
 /**
  * The modules the plan includes, one switch each. Any subset is valid, including none (a plan with no
- * modules). `listMissing` is a plan the backend sent without the list (an older backend): every module
- * is then shown as included, since that backend has no module gating. Saving an edit only sends the
- * modules if one of the switches was changed (see `buildUpdatePlanPayload`).
+ * modules: online menu only), except that KITCHEN, SALON and TABLES need ORDERS: while ORDERS is off
+ * they cannot be turned on, and turning ORDERS off turns them off (see `setPlanModule`). `listMissing`
+ * is a plan the backend sent without the list (an older backend): every module is then shown as
+ * included, since that backend has no module gating. Saving an edit only sends the modules if one of
+ * the switches was changed (see `buildUpdatePlanPayload`). The group takes the focus when the form
+ * (or the backend) refuses the modules, so the message is not left out of sight in a long dialog.
  */
 function PlanModulesField({
   control,
@@ -189,16 +195,23 @@ function PlanModulesField({
   const groupId = useId();
   const titleId = `${groupId}-title`;
   const noteId = `${groupId}-note`;
+  const errorId = `${groupId}-error`;
   return (
     <FormField
       control={control}
       name="includedModules"
-      render={({ field }) => {
+      render={({ field, fieldState }) => {
         const included: readonly PlanModule[] = field.value;
-        const setIncluded = (module: PlanModule, on: boolean) =>
-          field.onChange(PLAN_MODULES.filter((m) => (m === module ? on : included.includes(m))));
+        const ordersIncluded = included.includes("ORDERS");
         return (
-          <div role="group" aria-labelledby={titleId} aria-describedby={noteId} className="space-y-3">
+          <FormItem
+            ref={field.ref}
+            tabIndex={-1}
+            role="group"
+            aria-labelledby={titleId}
+            aria-describedby={fieldState.error ? `${noteId} ${errorId}` : noteId}
+            className="space-y-3 outline-none"
+          >
             <div className="space-y-1">
               <h4 id={titleId} className="text-sm font-medium text-zinc-900 dark:text-white">
                 Módulos incluidos
@@ -218,6 +231,10 @@ function PlanModulesField({
                 const switchId = `${groupId}-${module}`;
                 const hintId = `${switchId}-hint`;
                 const { label, hint } = PLAN_MODULE_INFO[module];
+                const isIncluded = included.includes(module);
+                // Cannot be turned on without ORDERS. One that is already on (a list the backend would
+                // refuse) stays free to be turned off, so there is always a way out.
+                const blockedByOrders = module !== "ORDERS" && !ordersIncluded && !isIncluded;
                 return (
                   <div key={module} className={SWITCH_ROW_CLASS}>
                     <div className="space-y-0.5">
@@ -229,14 +246,21 @@ function PlanModulesField({
                     <Switch
                       id={switchId}
                       aria-describedby={hintId}
-                      checked={included.includes(module)}
-                      onCheckedChange={(on) => setIncluded(module, on)}
+                      checked={isIncluded}
+                      disabled={blockedByOrders}
+                      onCheckedChange={(on) => field.onChange(setPlanModule(included, module, on))}
                     />
                   </div>
                 );
               })}
             </div>
-          </div>
+            {included.length === 0 && (
+              <InlineNotice tone="info" icon={Info}>
+                {PLAN_NO_MODULES_NOTE}
+              </InlineNotice>
+            )}
+            <FormMessage id={errorId} />
+          </FormItem>
         );
       }}
     />
@@ -291,9 +315,14 @@ export function PlanDialog(props: PlanDialogProps) {
       } else {
         await props.onSubmit(buildCreatePlanPayload(data));
       }
-    } catch {
+    } catch (error) {
       // The failure is already toasted (the axios interceptor shows the backend's message): the
-      // dialog stays open so the form can be fixed and sent again.
+      // dialog stays open so the form can be fixed and sent again. If the backend refused the module
+      // list (the form checks the same rule, so this is a fallback), its message also goes on that field.
+      const modulesError = getApiFieldError(error, "includedModules");
+      if (modulesError) {
+        form.setError("includedModules", { type: "server", message: modulesError }, { shouldFocus: true });
+      }
       return;
     }
     setOpen(false);

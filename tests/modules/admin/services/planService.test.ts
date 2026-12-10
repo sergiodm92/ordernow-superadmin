@@ -82,6 +82,14 @@ describe("updatePlanService", () => {
     expect(body).toEqual({ monthlyPriceArs: null, active: false });
   });
 
+  it("manda una lista de módulos vacía tal cual: reemplaza la lista del plan, no se descarta", async () => {
+    await updatePlanService({ id: 3, includedModules: [] });
+
+    const [, body] = api.put.mock.calls[0];
+    expect(body).toHaveProperty("includedModules");
+    expect(body).toEqual({ includedModules: [] });
+  });
+
   it("devuelve el plan del sobre { data } de la respuesta", async () => {
     await expect(updatePlanService(update)).resolves.toEqual(savedPlan);
   });
@@ -94,6 +102,12 @@ describe("createPlanService", () => {
     expect(api.post).toHaveBeenCalledWith("/plans", createDto);
     expect(api.post.mock.calls[0][1]).toHaveProperty("planType", "PRO");
     expect(result).toEqual(savedPlan);
+  });
+
+  it("manda una lista de módulos vacía en el alta: un plan sin módulos", async () => {
+    await createPlanService({ ...createDto, includedModules: [] });
+
+    expect(api.post.mock.calls[0][1]).toHaveProperty("includedModules", []);
   });
 });
 

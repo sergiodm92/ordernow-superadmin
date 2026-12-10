@@ -240,28 +240,37 @@ describe("PlansTable: módulos", () => {
     expect(screen.getByRole("columnheader", { name: "Módulos" })).toBeInTheDocument();
   });
 
-  it('un plan con los tres módulos dice "3 de 3 módulos" y los nombra al pasar el mouse', () => {
-    render(<PlansTable plans={[makePlan({ includedModules: ["KITCHEN", "SALON", "TABLES"] })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+  it('un plan con los cuatro módulos dice "4 de 4 módulos" y los nombra al pasar el mouse', () => {
+    render(<PlansTable plans={[makePlan({ includedModules: ["ORDERS", "KITCHEN", "SALON", "TABLES"] })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
-    const pill = within(rowOf("Pro")).getByText("3 de 3 módulos");
+    const pill = within(rowOf("Pro")).getByText("4 de 4 módulos");
     expect(pill).toHaveAttribute("data-tone", "success");
-    expect(pill.parentElement).toHaveAttribute("title", "Comandas y cocina, Salón, Mesas y mozos");
+    expect(pill.parentElement).toHaveAttribute("title", "Pedidos y caja, Comandas y cocina, Salón, Mesas y mozos");
   });
 
   it("un plan con algunos módulos dice cuántos y cuáles son", () => {
-    render(<PlansTable plans={[makePlan({ includedModules: ["TABLES", "KITCHEN"] })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    render(<PlansTable plans={[makePlan({ includedModules: ["TABLES", "ORDERS", "KITCHEN"] })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
-    const pill = within(rowOf("Pro")).getByText("2 de 3 módulos");
+    const pill = within(rowOf("Pro")).getByText("3 de 4 módulos");
     expect(pill).toHaveAttribute("data-tone", "info");
-    expect(pill.parentElement).toHaveAttribute("title", "Comandas y cocina, Mesas y mozos");
+    expect(pill.parentElement).toHaveAttribute("title", "Pedidos y caja, Comandas y cocina, Mesas y mozos");
   });
 
-  it('un plan sin módulos dice "Sin módulos extra"', () => {
+  it('un plan con solo Pedidos y caja dice "1 de 4 módulos"', () => {
+    render(<PlansTable plans={[makePlan({ includedModules: ["ORDERS"] })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const pill = within(rowOf("Pro")).getByText("1 de 4 módulos");
+    expect(pill.parentElement).toHaveAttribute("title", "Pedidos y caja");
+  });
+
+  it('un plan sin módulos dice "Solo carta online" y lo explica al pasar el mouse', () => {
     render(<PlansTable plans={[makePlan({ includedModules: [] })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
     const row = rowOf("Pro");
-    expect(within(row).getByText("Sin módulos extra")).toHaveAttribute("data-tone", "neutral");
-    expect(within(row).queryByText(/de 3 módulos/)).not.toBeInTheDocument();
+    const pill = within(row).getByText("Solo carta online");
+    expect(pill).toHaveAttribute("data-tone", "neutral");
+    expect(pill.parentElement).toHaveAttribute("title", expect.stringMatching(/solo tiene la carta online/));
+    expect(within(row).queryByText(/de 4 módulos/)).not.toBeInTheDocument();
   });
 
   it('un plan de una respuesta sin la lista dice "Sin dato": no se ve como un plan sin módulos', () => {
@@ -269,7 +278,7 @@ describe("PlansTable: módulos", () => {
 
     const row = rowOf("Pro");
     expect(within(row).getByText("Sin dato")).toBeInTheDocument();
-    expect(within(row).queryByText("Sin módulos extra")).not.toBeInTheDocument();
+    expect(within(row).queryByText("Solo carta online")).not.toBeInTheDocument();
     expect(row.textContent).not.toMatch(/NaN|undefined|null/);
   });
 
@@ -277,18 +286,20 @@ describe("PlansTable: módulos", () => {
     render(
       <PlansTable
         plans={[
-          makePlan({ id: 1, displayName: "Light", planType: "LIGHT", includedModules: [] }),
-          makePlan({ id: 2, displayName: "Basico", planType: "BASIC", includedModules: ["KITCHEN"] }),
-          makePlan({ id: 3, displayName: "Completo", planType: "PRO", includedModules: ["KITCHEN", "SALON", "TABLES"] }),
+          makePlan({ id: 1, displayName: "Gratis", planType: "FREE", includedModules: [] }),
+          makePlan({ id: 2, displayName: "Light", planType: "LIGHT", includedModules: ["ORDERS"] }),
+          makePlan({ id: 3, displayName: "Basico", planType: "BASIC", includedModules: ["ORDERS", "KITCHEN"] }),
+          makePlan({ id: 4, displayName: "Completo", planType: "PRO", includedModules: ["ORDERS", "KITCHEN", "SALON", "TABLES"] }),
         ]}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
     );
 
-    expect(within(rowOf("Light")).getByText("Sin módulos extra")).toBeInTheDocument();
-    expect(within(rowOf("Basico")).getByText("1 de 3 módulos")).toBeInTheDocument();
-    expect(within(rowOf("Completo")).getByText("3 de 3 módulos")).toBeInTheDocument();
+    expect(within(rowOf("Gratis")).getByText("Solo carta online")).toBeInTheDocument();
+    expect(within(rowOf("Light")).getByText("1 de 4 módulos")).toBeInTheDocument();
+    expect(within(rowOf("Basico")).getByText("2 de 4 módulos")).toBeInTheDocument();
+    expect(within(rowOf("Completo")).getByText("4 de 4 módulos")).toBeInTheDocument();
   });
 });
 
@@ -304,27 +315,30 @@ describe("PlansTable: módulos en el detalle", () => {
   const moduleRow = (dialog: ReturnType<typeof within>, label: string) =>
     within(dialog.getByText(label).closest("div") as HTMLElement);
 
-  it("lista los tres módulos con su nombre y si el plan los incluye", async () => {
-    const dialog = await openDetail(makePlan({ includedModules: ["SALON"] }));
+  it("lista los cuatro módulos con su nombre y si el plan los incluye", async () => {
+    const dialog = await openDetail(makePlan({ includedModules: ["ORDERS", "SALON"] }));
 
     expect(dialog.getByText("Módulos incluidos")).toBeInTheDocument();
+    expect(moduleRow(dialog, "Pedidos y caja").getByText("Incluido")).toHaveAttribute("data-tone", "success");
     expect(moduleRow(dialog, "Comandas y cocina").getByText("No incluido")).toHaveAttribute("data-tone", "neutral");
     expect(moduleRow(dialog, "Salón").getByText("Incluido")).toHaveAttribute("data-tone", "success");
     expect(moduleRow(dialog, "Mesas y mozos").getByText("No incluido")).toBeInTheDocument();
   });
 
-  it("un plan con los tres módulos los muestra todos como incluidos", async () => {
-    const dialog = await openDetail(makePlan({ includedModules: ["KITCHEN", "SALON", "TABLES"] }));
+  it("un plan con los cuatro módulos los muestra todos como incluidos", async () => {
+    const dialog = await openDetail(makePlan({ includedModules: ["ORDERS", "KITCHEN", "SALON", "TABLES"] }));
 
-    expect(dialog.getAllByText("Incluido")).toHaveLength(3);
+    expect(dialog.getAllByText("Incluido")).toHaveLength(4);
     expect(dialog.queryByText("No incluido")).not.toBeInTheDocument();
+    expect(dialog.queryByText(/Sin ningún módulo/)).not.toBeInTheDocument();
   });
 
-  it("un plan sin módulos muestra los tres como no incluidos", async () => {
+  it("un plan sin módulos muestra los cuatro como no incluidos y dice que es solo carta online", async () => {
     const dialog = await openDetail(makePlan({ includedModules: [] }));
 
-    expect(dialog.getAllByText("No incluido")).toHaveLength(3);
+    expect(dialog.getAllByText("No incluido")).toHaveLength(4);
     expect(dialog.queryByText("Incluido")).not.toBeInTheDocument();
+    expect(dialog.getByText(/Sin ningún módulo, este plan es válido.*solo tiene la carta online/)).toBeInTheDocument();
   });
 
   it('un plan sin la lista dice "Sin dato" en vez de marcar todo como no incluido', async () => {

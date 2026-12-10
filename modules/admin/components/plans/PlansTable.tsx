@@ -19,6 +19,8 @@ import { formatArsPrice, formatUsdPrice } from "../../utils/formatPrice";
 import {
   PLAN_MODULES,
   PLAN_MODULE_INFO,
+  PLAN_NO_MODULES_NOTE,
+  PLAN_ONLINE_MENU_ONLY_LABEL,
   getPlanModuleLabels,
   normalizePlanModules,
 } from "../../utils/planModules";
@@ -75,13 +77,19 @@ function DeliveryPill({
 }
 
 /**
- * How many of the modules a plan includes: "3 de 3 módulos", "Sin módulos extra" for a plan with none,
+ * How many of the modules a plan includes: "4 de 4 módulos", "Solo carta online" for a plan with none,
  * or "Sin dato" if the response does not carry the list (an older backend). The labels are in the tooltip.
  */
 function PlanModulesPill({ modules }: { modules: readonly string[] | undefined }) {
   const included = normalizePlanModules(modules);
   if (included === undefined) return <StatusPill tone="warning">Sin dato</StatusPill>;
-  if (included.length === 0) return <StatusPill tone="neutral">Sin módulos extra</StatusPill>;
+  if (included.length === 0) {
+    return (
+      <span title={PLAN_NO_MODULES_NOTE}>
+        <StatusPill tone="neutral">{PLAN_ONLINE_MENU_ONLY_LABEL}</StatusPill>
+      </span>
+    );
+  }
   return (
     <span title={getPlanModuleLabels(included).join(", ")}>
       <StatusPill tone={included.length === PLAN_MODULES.length ? "success" : "info"}>
@@ -96,18 +104,21 @@ function PlanModulesDetail({ modules }: { modules: readonly string[] | undefined
   const included = normalizePlanModules(modules);
   if (included === undefined) return <PlanModulesPill modules={modules} />;
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {PLAN_MODULES.map((module) => {
-        const isIncluded = included.includes(module);
-        return (
-          <div key={module} className={DETAIL_LIMIT_CLASS}>
-            <span className="text-sm">{PLAN_MODULE_INFO[module].label}</span>
-            <StatusPill tone={isIncluded ? "success" : "neutral"}>
-              {isIncluded ? "Incluido" : "No incluido"}
-            </StatusPill>
-          </div>
-        );
-      })}
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {PLAN_MODULES.map((module) => {
+          const isIncluded = included.includes(module);
+          return (
+            <div key={module} className={DETAIL_LIMIT_CLASS}>
+              <span className="text-sm">{PLAN_MODULE_INFO[module].label}</span>
+              <StatusPill tone={isIncluded ? "success" : "neutral"}>
+                {isIncluded ? "Incluido" : "No incluido"}
+              </StatusPill>
+            </div>
+          );
+        })}
+      </div>
+      {included.length === 0 && <p className="text-sm text-muted-foreground">{PLAN_NO_MODULES_NOTE}</p>}
     </div>
   );
 }

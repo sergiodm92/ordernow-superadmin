@@ -1,7 +1,12 @@
 import * as z from "zod";
 import type { CreatePlanDto, Plan, UpdatePlanPayload } from "../types/plan";
 import { formatArsPrice, formatUsdPrice } from "../utils/formatPrice";
-import { PLAN_MODULES, normalizePlanModules, toCanonicalPlanModules } from "../utils/planModules";
+import {
+  PLAN_MODULES,
+  isMissingOrdersModule,
+  normalizePlanModules,
+  toCanonicalPlanModules,
+} from "../utils/planModules";
 
 /** Every plan type the backend knows, lowest tier first: it is also the order of the plans list (see `sortPlans`). */
 export const PLAN_TYPES = ["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"] as const;
@@ -42,6 +47,12 @@ export const LIMIT_MESSAGES = {
   integer: "El límite debe ser un número entero.",
   min: "El límite no puede ser negativo. Para no poner tope, tildar Ilimitado.",
   max: `El límite no puede superar ${MAX_PLAN_LIMIT.toLocaleString("es-AR")}.`,
+} as const;
+
+/** Same rule as the backend's `ordersRequiredForModules`: KITCHEN, SALON and TABLES need ORDERS. */
+export const MODULES_MESSAGES = {
+  ordersRequired:
+    "Comandas y cocina, Salón y Mesas y mozos necesitan Pedidos y caja. Incluir Pedidos y caja o quitar esos módulos.",
 } as const;
 
 const ARS_DIGITS_ONLY = /^\d+$/;
@@ -123,7 +134,10 @@ const planFieldsShape = {
   unlimitedOptionGroups: z.boolean(),
   unlimitedPromotions: z.boolean(),
   deliveryEnabled: z.boolean(),
-  /** Modules the plan includes. Any subset is valid, including none (a plan with no modules). */
+  /**
+   * Modules the plan includes. Any subset is valid, including none (a plan with no modules: online
+   * menu only), as long as KITCHEN, SALON and TABLES come with ORDERS (see `refineModules`).
+   */
   includedModules: z.array(z.enum(PLAN_MODULES)),
   monthlyPriceUsd: usdPriceSchema,
   yearlyPriceUsd: usdPriceSchema,
@@ -166,13 +180,25 @@ function refineLimits(
   }
 }
 
+/** Sin Pedidos y caja no puede haber cocina, salón ni mesas: el backend responde 400, así que no se envía. */
+function refineModules(values: { includedModules: readonly string[] }, ctx: z.RefinementCtx) {
+  if (isMissingOrdersModule(values.includedModules)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["includedModules"],
+      message: MODULES_MESSAGES.ordersRequired,
+    });
+  }
+}
+
 /** Alta: el tipo de plan es obligatorio. */
 export const createPlanSchema = z
   .object({
     planType: z.string().min(1, "El tipo de plan es requerido"),
     ...planFieldsShape,
   })
-  .superRefine(refineLimits);
+  .superRefine(refineLimits)
+  .superRefine(refineModules);
 
 /**
  * Edición: el tipo de plan solo se muestra (no se puede cambiar), así que no se exige ni se manda.
@@ -183,7 +209,8 @@ export const editPlanSchema = z
     planType: z.string(),
     ...planFieldsShape,
   })
-  .superRefine(refineLimits);
+  .superRefine(refineLimits)
+  .superRefine(refineModules);
 
 export type PlanFormValues = z.infer<typeof createPlanSchema>;
 export type PlanFormMode = "create" | "edit";

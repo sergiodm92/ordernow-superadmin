@@ -14,6 +14,22 @@ export const getApiErrorMessage = (error: unknown, fallback: string): string => 
   return typeof message === "string" && message ? message : fallback;
 };
 
+/**
+ * The message the API gave for one field of a 400 (`details: [{ field, constraint, message }]`), or null
+ * when the failure is not a 400 or does not name that field.
+ */
+export const getApiFieldError = (error: unknown, field: string): string | null => {
+  if (!isAxiosError(error) || error.response?.status !== 400) return null;
+  const details: unknown = error.response.data?.details;
+  if (!Array.isArray(details)) return null;
+  for (const item of details) {
+    if (item && typeof item === "object" && item.field === field && typeof item.message === "string" && item.message) {
+      return item.message;
+    }
+  }
+  return null;
+};
+
 /** The HTTP status of an error response, or undefined when the request got no response (network, timeout). */
 export const getApiErrorStatus = (error: unknown): number | undefined => {
   if (!isAxiosError(error)) return undefined;
