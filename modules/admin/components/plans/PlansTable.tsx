@@ -169,6 +169,7 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
         <div className="space-y-0.5 whitespace-nowrap text-xs">
           <div>Ítems: {formatLimit(plan.maxMenuItems)}</div>
           <div>Mesas: {formatLimit(plan.maxTables)}</div>
+          <div>Cartas: {formatLimit(plan.maxMenus)}</div>
         </div>
       ),
     },
@@ -269,6 +270,7 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
                       ["Mesas", selectedPlan.maxTables],
                       ["Empleados", selectedPlan.maxEmployees],
                       ["Categorías", selectedPlan.maxCategories],
+                      ["Cartas", selectedPlan.maxMenus],
                       ["Grupos de opciones", selectedPlan.maxOptionGroups],
                       ["Promociones", selectedPlan.maxPromotions],
                     ] as const

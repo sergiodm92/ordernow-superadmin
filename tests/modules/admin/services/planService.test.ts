@@ -26,6 +26,7 @@ const createDto: CreatePlanDto = {
   maxTables: -1,
   maxEmployees: 50,
   maxCategories: 100,
+  maxMenus: 3,
   maxOptionGroups: 30,
   maxPromotions: 30,
   deliveryEnabled: true,
@@ -82,6 +83,16 @@ describe("updatePlanService", () => {
     expect(body).toEqual({ monthlyPriceArs: null, active: false });
   });
 
+  it("manda el límite de cartas con los demás límites, también -1 (ilimitado) y 0", async () => {
+    await updatePlanService(update);
+    await updatePlanService({ id: 3, maxMenus: -1 });
+    await updatePlanService({ id: 3, maxMenus: 0 });
+
+    expect(api.put.mock.calls[0][1]).toHaveProperty("maxMenus", 3);
+    expect(api.put.mock.calls[1][1]).toEqual({ maxMenus: -1 });
+    expect(api.put.mock.calls[2][1]).toEqual({ maxMenus: 0 });
+  });
+
   it("manda una lista de módulos vacía tal cual: reemplaza la lista del plan, no se descarta", async () => {
     await updatePlanService({ id: 3, includedModules: [] });
 
@@ -101,6 +112,7 @@ describe("createPlanService", () => {
 
     expect(api.post).toHaveBeenCalledWith("/plans", createDto);
     expect(api.post.mock.calls[0][1]).toHaveProperty("planType", "PRO");
+    expect(api.post.mock.calls[0][1]).toHaveProperty("maxMenus", 3);
     expect(result).toEqual(savedPlan);
   });
 

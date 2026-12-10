@@ -1,6 +1,6 @@
 import type { Plan } from "@/modules/admin/types/plan";
 
-/** Un plan como lo devuelve GET /plans del backend actual (con precios ARS, `active` y `includedModules`). */
+/** Un plan como lo devuelve GET /plans del backend actual (con precios ARS, `active`, `includedModules` y `maxMenus`). */
 export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
   id: 3,
   planType: "PRO",
@@ -10,6 +10,7 @@ export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
   maxTables: 100,
   maxEmployees: 50,
   maxCategories: 100,
+  maxMenus: 3,
   maxOptionGroups: 30,
   maxPromotions: 30,
   deliveryEnabled: true,

@@ -240,6 +240,61 @@ describe("límites del esquema", () => {
   });
 });
 
+// `maxMenus` (the most menus, "cartas", of a restaurant) is a limit like the others: a whole number from 0,
+// and -1 (unlimited) is the "Ilimitado" tick, never a typed number.
+describe("límite de cartas (maxMenus)", () => {
+  it.each([0, 1, 50, MAX_PLAN_LIMIT])("acepta %s, en el alta y en la edición", (maxMenus) => {
+    expect(createPlanSchema.safeParse(makeValues({ maxMenus })).success).toBe(true);
+    expect(editPlanSchema.safeParse(makeValues({ maxMenus })).success).toBe(true);
+  });
+
+  it("acepta -1 (ilimitado) con el tilde Ilimitado, sin validar el número", () => {
+    const values = makeValues({ maxMenus: null, unlimitedMenus: true });
+
+    expect(createPlanSchema.safeParse(values).success).toBe(true);
+    expect(editPlanSchema.safeParse(values).success).toBe(true);
+    expect(buildCreatePlanPayload(values).maxMenus).toBe(-1);
+  });
+
+  it.each([
+    [1.5, LIMIT_MESSAGES.integer],
+    [-2, LIMIT_MESSAGES.min],
+    [-1, LIMIT_MESSAGES.min],
+    [MAX_PLAN_LIMIT + 1, LIMIT_MESSAGES.max],
+    [null, LIMIT_MESSAGES.required],
+  ])("rechaza %s con el mensaje del límite, en el campo de las cartas", (maxMenus, message) => {
+    expect(errorsOf(createPlanSchema, makeValues({ maxMenus }))).toEqual({ maxMenus: message });
+    expect(errorsOf(editPlanSchema, makeValues({ maxMenus }))).toEqual({ maxMenus: message });
+  });
+
+  it("rechaza lo que no es número, en español", () => {
+    for (const value of [undefined, Number.NaN, "3"]) {
+      expect(errorsOf(createPlanSchema, { ...makeValues(), maxMenus: value }).maxMenus, String(value)).toBe(
+        LIMIT_MESSAGES.required
+      );
+    }
+  });
+
+  it("el alta lo arranca vacío (0, sin tilde) y la edición toma el del plan", () => {
+    expect(getPlanFormDefaults()).toMatchObject({ maxMenus: 0, unlimitedMenus: false });
+    expect(getPlanFormDefaults(makePlan({ maxMenus: 5 }))).toMatchObject({ maxMenus: 5, unlimitedMenus: false });
+    expect(getPlanFormDefaults(makePlan({ maxMenus: 0 }))).toMatchObject({ maxMenus: 0, unlimitedMenus: false });
+  });
+
+  it("un -1 del plan abre el tilde Ilimitado, con el número en 0", () => {
+    expect(getPlanFormDefaults(makePlan({ maxMenus: -1 }))).toMatchObject({ maxMenus: 0, unlimitedMenus: true });
+  });
+
+  it("el alta y la edición mandan el número, el 0 y -1 como los demás límites", () => {
+    for (const build of [buildCreatePlanPayload, buildUpdatePlanPayload]) {
+      expect(build(makeValues({ maxMenus: 4 })).maxMenus).toBe(4);
+      expect(build(makeValues({ maxMenus: 0 })).maxMenus).toBe(0);
+      expect(build(makeValues({ maxMenus: 9, unlimitedMenus: true })).maxMenus).toBe(-1);
+      expect(Object.keys(build(makeValues())).filter((key) => key.startsWith("unlimited"))).toEqual([]);
+    }
+  });
+});
+
 describe("descripción y nombre del esquema", () => {
   it("acepta una descripción de exactamente 255 caracteres", () => {
     const description = "a".repeat(PLAN_DESCRIPTION_MAX_LENGTH);
@@ -409,6 +464,8 @@ describe("buildCreatePlanPayload", () => {
         unlimitedEmployees: true,
         maxCategories: 40,
         unlimitedCategories: true,
+        maxMenus: 45,
+        unlimitedMenus: true,
         maxOptionGroups: 50,
         unlimitedOptionGroups: true,
         maxPromotions: 60,
@@ -421,6 +478,7 @@ describe("buildCreatePlanPayload", () => {
       maxTables: -1,
       maxEmployees: -1,
       maxCategories: -1,
+      maxMenus: -1,
       maxOptionGroups: -1,
       maxPromotions: -1,
     });
@@ -514,6 +572,7 @@ const LIMITS = [
   ["maxTables", "unlimitedTables"],
   ["maxEmployees", "unlimitedEmployees"],
   ["maxCategories", "unlimitedCategories"],
+  ["maxMenus", "unlimitedMenus"],
   ["maxOptionGroups", "unlimitedOptionGroups"],
   ["maxPromotions", "unlimitedPromotions"],
 ] as const;
@@ -523,6 +582,7 @@ const DISTINCT_LIMITS = {
   maxTables: 22,
   maxEmployees: 33,
   maxCategories: 44,
+  maxMenus: 77,
   maxOptionGroups: 55,
   maxPromotions: 66,
 };

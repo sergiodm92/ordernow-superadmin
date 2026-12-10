@@ -233,6 +233,44 @@ describe("PlansTable: aspecto compartido", () => {
   });
 });
 
+describe("PlansTable: límite de cartas", () => {
+  it("muestra las cartas junto a los demás límites del plan", () => {
+    render(<PlansTable plans={[makePlan({ maxMenus: 3 })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Pro");
+    expect(within(row).getByText("Ítems: 500")).toBeInTheDocument();
+    expect(within(row).getByText("Cartas: 3")).toBeInTheDocument();
+  });
+
+  it('-1 se ve "Ilimitado", como en los demás límites, y 0 se ve 0', () => {
+    render(
+      <PlansTable
+        plans={[
+          makePlan({ id: 1, displayName: "Sin tope", maxMenus: -1 }),
+          makePlan({ id: 2, displayName: "Sin cartas", maxMenus: 0 }),
+          makePlan({ id: 3, displayName: "Gratis", planType: "FREE", maxMenus: 1 }),
+        ]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    expect(within(rowOf("Sin tope")).getByText("Cartas: Ilimitado")).toBeInTheDocument();
+    expect(within(rowOf("Sin cartas")).getByText("Cartas: 0")).toBeInTheDocument();
+    expect(within(rowOf("Gratis")).getByText("Cartas: 1")).toBeInTheDocument();
+  });
+
+  it("el detalle del plan lista las cartas entre sus límites", async () => {
+    const user = userEvent.setup();
+    render(<PlansTable plans={[makePlan({ maxMenus: -1 })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    await user.click(within(rowOf("Pro")).getAllByRole("button")[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+
+    const row = within(dialog.getByText("Cartas").closest("div") as HTMLElement);
+    expect(row.getByText("Ilimitado")).toBeInTheDocument();
+  });
+});
+
 describe("PlansTable: módulos", () => {
   it("tiene la columna Módulos", () => {
     render(<PlansTable plans={[makePlan()]} onEdit={vi.fn()} onDelete={vi.fn()} />);

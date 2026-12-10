@@ -2,7 +2,7 @@ import api from "@/config/api.axios";
 import { ApiData } from "@/types/api";
 import { CreatePlanDto, Plan, UpdatePlanDto } from "../types/plan";
 
-// The generated response types predate `includedModules`, so the plans they describe are read as `Plan`.
+// The generated response types predate `includedModules` and `maxMenus`, so the plans they describe are read as `Plan`.
 export const getPlansService = async (): Promise<Plan[]> => {
   const response = await api.get<{ data: ApiData<"/api/v1/plans", "get"> }>("/plans");
   return response.data.data as Plan[];

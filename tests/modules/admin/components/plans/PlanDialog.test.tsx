@@ -89,6 +89,7 @@ describe("PlanDialog en modo edición", () => {
       maxTables: -1,
       maxEmployees: 50,
       maxCategories: 100,
+      maxMenus: 3,
       maxOptionGroups: 30,
       maxPromotions: 30,
       deliveryEnabled: true,
@@ -524,6 +525,102 @@ describe("PlanDialog: límites numéricos", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(lastPayload(onSubmit)).toMatchObject({ maxMenuItems: 0, maxOptionGroups: 2_147_483_647 });
+  });
+});
+
+describe("PlanDialog: límite de cartas", () => {
+  const spinbutton = async () => within(await limitBlock("Cartas")).getByRole("spinbutton");
+
+  it("está entre los límites, con el número del plan y su tilde Ilimitado", async () => {
+    renderEdit(makePlan({ maxMenus: 3 }));
+
+    const block = await limitBlock("Cartas");
+    expect(within(block).getByRole("spinbutton")).toHaveValue(3);
+    expect(within(block).getByRole("checkbox", { name: "Cartas: ilimitado" })).not.toBeChecked();
+    const limits = screen.getByText("Límites").parentElement!;
+    expect(limits).toContainElement(block);
+  });
+
+  it("un plan con -1 se abre como ilimitado y se guarda como -1", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ maxMenus: -1 }));
+
+    const block = await limitBlock("Cartas");
+    expect(within(block).getByRole("checkbox")).toBeChecked();
+    expect(within(block).queryByRole("spinbutton")).not.toBeInTheDocument();
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("maxMenus", -1);
+  });
+
+  it("el tilde Ilimitado lo manda como -1 aunque el número estuviera vacío", async () => {
+    const { onSubmit, user } = renderEdit();
+
+    const block = await limitBlock("Cartas");
+    await user.clear(within(block).getByRole("spinbutton"));
+    await user.click(within(block).getByRole("checkbox"));
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("maxMenus", -1);
+  });
+
+  it.each(["0", "1", "50"])("guarda el %s escrito", async (typed) => {
+    const { onSubmit, user } = renderEdit();
+    const input = await spinbutton();
+
+    await user.clear(input);
+    await user.type(input, typed);
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("maxMenus", Number(typed));
+  });
+
+  it.each([
+    ["1.5", LIMIT_MESSAGES.integer],
+    ["-2", LIMIT_MESSAGES.min],
+    ["-1", LIMIT_MESSAGES.min],
+  ])("rechaza %s con el mensaje del límite y no guarda", async (typed, message) => {
+    const { onSubmit, user } = renderEdit();
+    const input = await spinbutton();
+
+    await user.clear(input);
+    await user.type(input, typed);
+    await submitEdit(user);
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("vaciar el campo queda vacío, con un mensaje, y no se guarda", async () => {
+    const { onSubmit, user } = renderEdit();
+    const input = await spinbutton();
+
+    await user.clear(input);
+    expect(input).toHaveValue(null);
+    await submitEdit(user);
+
+    expect(await screen.findByText(LIMIT_MESSAGES.required)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("en el alta se manda con los demás límites", async () => {
+    const { onSubmit, user } = renderCreate();
+
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "FREE" }));
+    await user.type(screen.getByLabelText("Nombre"), "Gratis");
+    await user.type(screen.getByLabelText("Descripción"), "Solo la carta online");
+    const input = within(await limitBlock("Cartas")).getByRole("spinbutton");
+    await user.clear(input);
+    await user.type(input, "1");
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({ planType: "FREE", maxMenus: 1 });
   });
 });
 

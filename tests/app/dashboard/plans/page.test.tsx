@@ -173,6 +173,7 @@ describe("PlansPage: editar manda `active` al servicio", () => {
       maxTables: 100,
       maxEmployees: 50,
       maxCategories: 100,
+      maxMenus: 3,
       maxOptionGroups: 30,
       maxPromotions: 30,
       deliveryEnabled: true,

@@ -120,12 +120,20 @@ function numberInputProps<F extends { value: number | null; onChange: (...event:
   };
 }
 
-type LimitName = "maxMenuItems" | "maxTables" | "maxEmployees" | "maxCategories" | "maxOptionGroups" | "maxPromotions";
+type LimitName =
+  | "maxMenuItems"
+  | "maxTables"
+  | "maxEmployees"
+  | "maxCategories"
+  | "maxMenus"
+  | "maxOptionGroups"
+  | "maxPromotions";
 type UnlimitedName =
   | "unlimitedMenuItems"
   | "unlimitedTables"
   | "unlimitedEmployees"
   | "unlimitedCategories"
+  | "unlimitedMenus"
   | "unlimitedOptionGroups"
   | "unlimitedPromotions";
 
@@ -497,6 +505,7 @@ export function PlanDialog(props: PlanDialogProps) {
               <LimitField form={form} label="Mesas" name="maxTables" unlimitedName="unlimitedTables" />
               <LimitField form={form} label="Empleados" name="maxEmployees" unlimitedName="unlimitedEmployees" />
               <LimitField form={form} label="Categorías" name="maxCategories" unlimitedName="unlimitedCategories" />
+              <LimitField form={form} label="Cartas" name="maxMenus" unlimitedName="unlimitedMenus" />
               <LimitField
                 form={form}
                 label="Grupos de opciones"
