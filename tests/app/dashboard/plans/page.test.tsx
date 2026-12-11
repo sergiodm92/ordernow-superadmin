@@ -15,10 +15,16 @@ const service = vi.hoisted(() => ({
 }));
 vi.mock("@/modules/admin/services/planService", () => service);
 
-// La página también dibuja la tarjeta de descuentos por varios meses, que lee de los ajustes de plataforma.
+// La página también dibuja la tarjeta de descuentos por varios meses y el catálogo de funciones de la página de
+// precios, que leen de los ajustes de plataforma.
 const platformSettings = vi.hoisted(() => ({
   getBillingTermsService: vi.fn(),
   updateBillingTermsService: vi.fn(),
+  getPricingFeaturesService: vi.fn(),
+  createPricingFeatureService: vi.fn(),
+  updatePricingFeatureService: vi.fn(),
+  reorderPricingFeaturesService: vi.fn(),
+  deletePricingFeatureService: vi.fn(),
 }));
 vi.mock("@/modules/admin/services/platformSettingsService", () => platformSettings);
 
@@ -27,7 +33,8 @@ vi.mock("sonner", () => ({ toast }));
 
 import PlansPage from "@/app/(dashboard)/dashboard/plans/page";
 import { makeAxiosError } from "../../../helpers/rbac";
-import { makePlan } from "../../../helpers/plans";
+import { makePlan, makePricingCatalog } from "../../../helpers/plans";
+import { installFakePricingBackend } from "../../../helpers/pricingFeaturesBackend";
 
 const free = makePlan({ id: 1, planType: "FREE", displayName: "Gratis", monthlyPriceArs: null, yearlyPriceArs: null });
 const pro = makePlan({ id: 3, planType: "PRO", displayName: "Pro", active: true });
@@ -45,9 +52,11 @@ const renderPage = () => {
 
 const activeSwitch = () => screen.findByRole("switch", { name: "Activo" });
 
+// Espera también al catálogo de funciones: sin él la lista de funciones no viaja al guardar.
 const openEdit = async (ui: ReturnType<typeof userEvent.setup>, name: string) => {
   await ui.click(await screen.findByRole("button", { name: `Editar ${name}` }));
   await activeSwitch();
+  await screen.findByRole("checkbox", { name: "Carta online con QR" });
 };
 
 const lastUpdate = () => {
@@ -61,6 +70,7 @@ beforeEach(() => {
   service.createPlanService.mockResolvedValue(pro);
   service.updatePlanService.mockResolvedValue(pro);
   service.deletePlanService.mockResolvedValue(undefined);
+  installFakePricingBackend(platformSettings, makePricingCatalog());
   platformSettings.getBillingTermsService.mockResolvedValue({
     terms: [
       { months: 1, discountPercent: 0 },
@@ -244,6 +254,52 @@ describe("PlansPage: editar manda `active` al servicio", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlansPage: funciones de la página de precios", () => {
+  const openManager = async (ui: ReturnType<typeof userEvent.setup>) => {
+    await ui.click(screen.getByRole("button", { name: "Funciones de la página de precios" }));
+    return within(await screen.findByRole("dialog", { name: "Funciones de la página de precios" }));
+  };
+
+  it("el encabezado tiene el botón que abre el administrador de funciones, sin abrir ningún plan", async () => {
+    const ui = renderPage();
+
+    const manager = await openManager(ui);
+
+    expect(await manager.findByRole("textbox", { name: "Texto en español de «Carta online con QR»" })).toBeInTheDocument();
+    expect(manager.getByText("Los cambios de texto se ven en todos los planes y en la página de precios al instante.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Actualizar plan" })).not.toBeInTheDocument();
+  });
+
+  it("eliminar una función vuelve a leer los planes (los que la tenían ya no la tienen) y dice de cuántos se quitó", async () => {
+    const ui = renderPage();
+    await screen.findByText("Pro", { selector: "td" });
+    expect(service.getPlansService).toHaveBeenCalledTimes(1);
+    const manager = await openManager(ui);
+
+    await ui.click(await manager.findByRole("button", { name: "Eliminar «Carta online con QR»" }));
+    await ui.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Eliminar" }));
+
+    await waitFor(() => expect(platformSettings.deletePricingFeatureService).toHaveBeenCalledWith("QR"));
+    await waitFor(() => expect(service.getPlansService).toHaveBeenCalledTimes(2));
+    expect(await manager.findByText("«Carta online con QR» se eliminó y se quitó de 2 planes.")).toBeInTheDocument();
+  });
+
+  it("renombrar o reordenar no vuelve a leer los planes: ningún plan cambia", async () => {
+    const ui = renderPage();
+    await screen.findByText("Pro", { selector: "td" });
+    const manager = await openManager(ui);
+
+    const english = await manager.findByRole("textbox", { name: "Texto en inglés de «Carta online con QR»" });
+    await ui.type(english, "!");
+    await ui.click(manager.getByRole("button", { name: "Guardar cambios de «Carta online con QR»" }));
+    await waitFor(() => expect(platformSettings.updatePricingFeatureService).toHaveBeenCalledTimes(1));
+    await ui.click(await manager.findByRole("button", { name: "Bajar «Carta online con QR»" }));
+    await waitFor(() => expect(platformSettings.reorderPricingFeaturesService).toHaveBeenCalledTimes(1));
+
+    expect(service.getPlansService).toHaveBeenCalledTimes(1);
   });
 });
 

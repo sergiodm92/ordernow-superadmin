@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
+
+// El formulario lee el catálogo de funciones de la página de precios (lo edita el backend): acá es un servicio de mentira.
+const platformSettings = vi.hoisted(() => ({
+  getPricingFeaturesService: vi.fn(),
+}));
+vi.mock("@/modules/admin/services/platformSettingsService", () => platformSettings);
 
 import { PlanDialog } from "@/modules/admin/components/plans/PlanDialog";
 import type { Plan } from "@/modules/admin/types/plan";
@@ -11,22 +19,31 @@ import {
   MODULES_MESSAGES,
   USD_PRICE_MESSAGES,
 } from "@/modules/admin/validations/planValidation";
-import { makePlan } from "../../../../helpers/plans";
+import { makePlan, makePricingCatalog, makePricingFeature } from "../../../../helpers/plans";
 
 // El formulario es grande (jsdom + Radix + escritura tecla a tecla): el primer caso puede tardar
 // varios segundos en frío, y el límite por defecto (5 s) lo dejaría al borde de fallar.
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 5000 });
 
+beforeEach(() => {
+  platformSettings.getPricingFeaturesService.mockResolvedValue(makePricingCatalog());
+});
+
 afterEach(() => {
   vi.clearAllMocks();
 });
+
+const renderWithClient = (ui: ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+};
 
 /** Se abre como lo hace la página de planes: con el plan a editar y sin disparador. */
 const renderEdit = (plan: Plan = makePlan()) => {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   const onClose = vi.fn();
-  render(
+  renderWithClient(
     <PlanDialog plan={plan} title="Editar plan" onSubmit={onSubmit} onClose={onClose} trigger={null} />
   );
   return { onSubmit, onClose, user: userEvent.setup() };
@@ -34,12 +51,21 @@ const renderEdit = (plan: Plan = makePlan()) => {
 
 const renderCreate = () => {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  render(<PlanDialog title="Crear plan" onSubmit={onSubmit} trigger={<button>Abrir</button>} />);
+  renderWithClient(<PlanDialog title="Crear plan" onSubmit={onSubmit} trigger={<button>Abrir</button>} />);
   return { onSubmit, user: userEvent.setup() };
 };
 
-const submitEdit = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole("button", { name: "Actualizar plan" }));
+/** Una función del catálogo, tildada o no: aparece cuando el catálogo ya se leyó. */
+const featureBox = (label: string) => screen.findByRole("checkbox", { name: label });
+
+/**
+ * Guardar la edición. Espera a que el catálogo esté leído: sin él la lista de funciones no viaja (ver
+ * `buildUpdatePlanPayload`) y el cuerpo dependería de qué tan rápido llegó la lectura.
+ */
+const submitEdit = async (user: ReturnType<typeof userEvent.setup>) => {
+  await featureBox("Carta online con QR");
+  await user.click(screen.getByRole("button", { name: "Actualizar plan" }));
+};
 
 const lastPayload = (onSubmit: ReturnType<typeof vi.fn>) => {
   expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -774,10 +800,11 @@ describe("PlanDialog en modo alta", () => {
     expect(options).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
   });
 
-  it("nace a la venta, sin recomendar, con las nueve funciones, sin soporte y sin delivery como extra", async () => {
+  it("nace a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin delivery como extra", async () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await featureBox("Carta online con QR");
     await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     await user.click(await screen.findByRole("option", { name: "LIGHT" }));
     await user.type(screen.getByLabelText("Nombre"), "Light");
@@ -794,6 +821,33 @@ describe("PlanDialog en modo alta", () => {
       supportWhatsapp: false,
       deliveryAddonPriceArs: null,
     });
+  });
+
+  it("las casillas de funciones nacen todas tildadas, también una función nueva del catálogo, y se pueden destildar", async () => {
+    platformSettings.getPricingFeaturesService.mockResolvedValue([
+      ...makePricingCatalog(),
+      makePricingFeature({ code: "REPORTES_DE_VENTAS", labelEs: "Reportes de ventas", labelEn: "Sales reports", displayOrder: 9 }),
+    ]);
+    const { onSubmit, user } = renderCreate();
+
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await featureBox("Reportes de ventas");
+    const features = within(
+      screen.getByRole("group", { name: "Qué incluye (lo que dice la página de precios)" })
+    ).getAllByRole("checkbox");
+    expect(features).toHaveLength(10);
+    await waitFor(() => features.forEach((box) => expect(box).toBeChecked()));
+
+    await user.click(await featureBox("Reportes de ventas"));
+    expect(await featureBox("Reportes de ventas")).not.toBeChecked();
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
+    await user.click(await screen.findByRole("option", { name: "LIGHT" }));
+    await user.type(screen.getByLabelText("Nombre"), "Light");
+    await user.type(screen.getByLabelText("Descripción"), "Plan light");
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit).pricingFeatures).toEqual(makePricingCatalog().map((feature) => feature.code));
   });
 
   it("crea un plan con precios en ARS", async () => {
@@ -1283,7 +1337,6 @@ describe("PlanDialog: módulos incluidos", () => {
 });
 
 describe("PlanDialog: página de precios", () => {
-  const featureBox = (label: string) => screen.findByRole("checkbox", { name: label });
   const supportSelect = () => screen.findByRole("combobox", { name: "Soporte" });
   const whatsappBox = () => screen.findByRole("checkbox", { name: "Canal directo por WhatsApp" });
 
@@ -1335,21 +1388,12 @@ describe("PlanDialog: página de precios", () => {
     expect(lastPayload(onSubmit)).toMatchObject({ sellable: false, active: true });
   });
 
-  it("lista las nueve funciones con sus rótulos y avisa que no activan ni bloquean nada", async () => {
+  it("lista las funciones del catálogo con sus rótulos y avisa que no activan ni bloquean nada", async () => {
     renderEdit(makePlan({ pricingFeatures: [] }));
 
     await screen.findByText("Qué incluye (lo que dice la página de precios)");
-    const labels = [
-      "Carta online con QR",
-      "Cocina y caja en tiempo real",
-      "Salón y mesas con pedidos por mesa",
-      "Extras y opciones en cada plato",
-      "Promociones y descuentos",
-      "Pagos online a tu propia cuenta",
-      "Carta con el estilo de tu negocio y filtro de alérgenos",
-      "Cuentas, favoritos y seguimiento para tus clientes",
-      "Cada comensal paga su parte desde la mesa",
-    ];
+    const labels = makePricingCatalog().map((feature) => feature.labelEs);
+    expect(labels).toHaveLength(9);
     for (const label of labels) {
       expect(await featureBox(label)).not.toBeChecked();
     }
@@ -1360,6 +1404,30 @@ describe("PlanDialog: página de precios", () => {
     ).toBeInTheDocument();
   });
 
+  it("las casillas siguen el orden del catálogo", async () => {
+    platformSettings.getPricingFeaturesService.mockResolvedValue([
+      makePricingFeature({ code: "SPLIT", labelEs: "Dividir la cuenta", labelEn: "Split the bill", displayOrder: 0 }),
+      makePricingFeature({ code: "QR", labelEs: "Carta con QR", labelEn: "QR menu", displayOrder: 1 }),
+    ]);
+    renderEdit(makePlan({ pricingFeatures: [] }));
+
+    await featureBox("Carta con QR");
+    const group = screen.getByRole("group", { name: "Qué incluye (lo que dice la página de precios)" });
+    expect(within(group).getAllByRole("checkbox").map((box) => box.getAttribute("id"))).toEqual([
+      "pricing-feature-SPLIT",
+      "pricing-feature-QR",
+    ]);
+  });
+
+  it("junto a cada casilla se ve la línea en inglés, sin ser parte del nombre de la casilla", async () => {
+    renderEdit();
+
+    const box = await featureBox("Carta online con QR");
+    expect(screen.getByText("Online menu with QR")).toBeInTheDocument();
+    expect(box).toHaveAccessibleDescription("Online menu with QR");
+    expect(box).toHaveAccessibleName("Carta online con QR");
+  });
+
   it("tilda las funciones que el plan trae", async () => {
     renderEdit(makePlan({ pricingFeatures: ["QR", "SPLIT"] }));
 
@@ -1368,7 +1436,36 @@ describe("PlanDialog: página de precios", () => {
     expect(await featureBox("Promociones y descuentos")).not.toBeChecked();
   });
 
-  it("tildar y destildar funciones cambia la lista que se guarda, en el orden de la página", async () => {
+  it("una función nueva del catálogo se ve y se puede tildar y guardar con su código", async () => {
+    platformSettings.getPricingFeaturesService.mockResolvedValue([
+      ...makePricingCatalog(),
+      makePricingFeature({
+        code: "REPORTES_DE_VENTAS",
+        labelEs: "Reportes de ventas",
+        labelEn: "Sales reports",
+        displayOrder: 9,
+      }),
+    ]);
+    const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR"] }));
+
+    await user.click(await featureBox("Reportes de ventas"));
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", ["QR", "REPORTES_DE_VENTAS"]);
+  });
+
+  it("un rótulo cambiado en el catálogo se ve con el texto nuevo", async () => {
+    platformSettings.getPricingFeaturesService.mockResolvedValue([
+      makePricingFeature({ code: "QR", labelEs: "Carta digital con QR", labelEn: "Digital QR menu" }),
+    ]);
+    renderEdit(makePlan({ pricingFeatures: ["QR"] }));
+
+    expect(await featureBox("Carta digital con QR")).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Carta online con QR" })).not.toBeInTheDocument();
+  });
+
+  it("tildar y destildar funciones cambia la lista que se guarda, en el orden del catálogo", async () => {
     const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR", "KITCHEN"] }));
 
     await user.click(await featureBox("Cada comensal paga su parte desde la mesa"));
@@ -1388,6 +1485,114 @@ describe("PlanDialog: página de precios", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", []);
+  });
+
+  describe("códigos que el catálogo ya no tiene", () => {
+    it("un plan que lista una función borrada se abre sin ella y no la manda al guardar", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR", "BORRADA", "SPLIT"] }));
+
+      expect(await featureBox("Carta online con QR")).toBeChecked();
+      expect(screen.queryByRole("checkbox", { name: "BORRADA" })).not.toBeInTheDocument();
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", ["QR", "SPLIT"]);
+    });
+  });
+
+  describe("el catálogo todavía no llegó o no se pudo leer", () => {
+    it("mientras carga muestra un estado de carga en lugar de las casillas, y el resto del formulario anda", async () => {
+      platformSettings.getPricingFeaturesService.mockReturnValue(new Promise(() => {}));
+      renderEdit();
+
+      expect(await screen.findByRole("status", { name: "Cargando las funciones" })).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: "Carta online con QR" })).not.toBeInTheDocument();
+      expect(screen.getByRole("switch", { name: "Recomendado" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Administrar funciones" })).toBeInTheDocument();
+    });
+
+    it("guardar una edición mientras carga NO manda la lista de funciones: el plan conserva la suya", async () => {
+      platformSettings.getPricingFeaturesService.mockReturnValue(new Promise(() => {}));
+      const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR", "KITCHEN"] }));
+
+      await screen.findByRole("status", { name: "Cargando las funciones" });
+      await user.click(screen.getByRole("button", { name: "Actualizar plan" }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("pricingFeatures");
+      expect(lastPayload(onSubmit)).toHaveProperty("displayName", "Pro");
+    });
+
+    it("si la lectura falla muestra el error con Reintentar y dice qué pasa al guardar", async () => {
+      platformSettings.getPricingFeaturesService.mockRejectedValueOnce(new Error("Request failed"));
+      renderEdit();
+
+      expect(await screen.findByText("No se pudieron cargar las funciones de la página de precios.")).toBeInTheDocument();
+      expect(screen.getByText("Mientras no se pueda leer, el plan se guarda sin cambiar su lista de funciones.")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: "Carta online con QR" })).not.toBeInTheDocument();
+    });
+
+    it("con la lectura caída, guardar una edición no manda la lista de funciones", async () => {
+      platformSettings.getPricingFeaturesService.mockRejectedValue(new Error("Request failed"));
+      const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR"] }));
+
+      await screen.findByText("No se pudieron cargar las funciones de la página de precios.");
+      await user.click(screen.getByRole("button", { name: "Actualizar plan" }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("pricingFeatures");
+    });
+
+    it("Reintentar vuelve a leer, aparecen las casillas y la lista del plan se respeta", async () => {
+      platformSettings.getPricingFeaturesService.mockRejectedValueOnce(new Error("Request failed"));
+      const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR", "BORRADA"] }));
+
+      await user.click(await screen.findByRole("button", { name: "Reintentar" }));
+
+      expect(await featureBox("Carta online con QR")).toBeChecked();
+      await submitEdit(user);
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", ["QR"]);
+    });
+
+    it("Reintentar no guarda el plan: es un botón de tipo button", async () => {
+      platformSettings.getPricingFeaturesService.mockRejectedValue(new Error("Request failed"));
+      const { onSubmit, user } = renderEdit();
+
+      await user.click(await screen.findByRole("button", { name: "Reintentar" }));
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Reintentar" })).toHaveAttribute("type", "button");
+    });
+
+    it("al crear con la lectura caída, el plan se crea sin la lista (el backend le pone todo el catálogo)", async () => {
+      platformSettings.getPricingFeaturesService.mockRejectedValue(new Error("Request failed"));
+      const { onSubmit, user } = renderCreate();
+
+      await user.click(screen.getByRole("button", { name: "Abrir" }));
+      expect(await screen.findByText("Mientras no se pueda leer, el plan se crea con todas las funciones.")).toBeInTheDocument();
+      await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
+      await user.click(await screen.findByRole("option", { name: "LIGHT" }));
+      await user.type(screen.getByLabelText("Nombre"), "Light");
+      await user.type(screen.getByLabelText("Descripción"), "Plan light");
+      await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).not.toHaveProperty("pricingFeatures");
+    });
+  });
+
+  describe("el catálogo vacío", () => {
+    it("lo dice y apunta al botón para agregar funciones", async () => {
+      platformSettings.getPricingFeaturesService.mockResolvedValue([]);
+      const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR"] }));
+
+      expect(await screen.findByText(/Todavía no hay funciones en la lista/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Actualizar plan" }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", []);
+    });
   });
 
   it("el select de soporte ofrece Sin soporte y los tres niveles, y dice qué incluye todo soporte", async () => {

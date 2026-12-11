@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Plan, type CreatePlanDto, type UpdatePlanPayload } from "../../types/plan";
-import { type ChangeEvent, type ReactNode, useState, useEffect, useMemo, useId } from "react";
+import { type ChangeEvent, type ReactNode, useState, useEffect, useMemo, useId, useRef } from "react";
 import { type Control, type UseFormReturn, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -40,7 +40,9 @@ import {
   getPlanFormSchema,
   haveModulesChanged,
 } from "../../validations/planValidation";
+import { usePricingFeatures } from "../../hooks/usePlatformSettings";
 import { getApiFieldError } from "../../utils/apiError";
+import { pricingFeatureCodes } from "../../utils/pricingFeatures";
 import {
   PLAN_MODULES,
   PLAN_MODULE_INFO,
@@ -258,19 +260,34 @@ export function PlanDialog(props: PlanDialogProps) {
   const isEditing = !!plan;
   const schema = useMemo(() => getPlanFormSchema(isEditing ? "edit" : "create"), [isEditing]);
 
+  // The functions the pricing page can list come from an editable catalog the backend owns. `catalogCodes` is
+  // undefined until it is read (or if it cannot be): then the payload leaves the list out (see `PlanPayloadOptions`).
+  const { data: catalog } = usePricingFeatures();
+  const catalogCodes = useMemo(() => (catalog ? pricingFeatureCodes(catalog) : undefined), [catalog]);
+
   const form = useForm<PlanFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: getPlanFormDefaults(plan),
+    defaultValues: getPlanFormDefaults(plan, catalogCodes),
   });
+
+  // The catalog usually arrives after the form was created: the list of ticked functions then starts from it
+  // (a new plan with all of them, an existing one without the ones the catalog no longer has). Until then the
+  // section shows a loading state instead of boxes, so there is nothing the person could have ticked meanwhile.
+  const seededFromCatalog = useRef(catalogCodes !== undefined);
+  useEffect(() => {
+    if (!catalogCodes || seededFromCatalog.current) return;
+    seededFromCatalog.current = true;
+    form.setValue("pricingFeatures", getPlanFormDefaults(plan, catalogCodes).pricingFeatures);
+  }, [catalogCodes, form, plan]);
 
   const handleSubmit = async (data: PlanFormValues) => {
     try {
       if (props.plan) {
         await props.onSubmit(
-          buildUpdatePlanPayload(data, { modulesTouched: haveModulesChanged(data, props.plan) })
+          buildUpdatePlanPayload(data, { modulesTouched: haveModulesChanged(data, props.plan), catalogCodes })
         );
       } else {
-        await props.onSubmit(buildCreatePlanPayload(data));
+        await props.onSubmit(buildCreatePlanPayload(data, { catalogCodes }));
       }
     } catch (error) {
       // The failure is already toasted (the axios interceptor shows the backend's message): the
@@ -287,7 +304,7 @@ export function PlanDialog(props: PlanDialogProps) {
       return;
     }
     setOpen(false);
-    form.reset();
+    form.reset(getPlanFormDefaults(plan, catalogCodes));
     onClose?.();
   };
 
@@ -490,7 +507,7 @@ export function PlanDialog(props: PlanDialogProps) {
             )}
           />
 
-          <PlanPricingSection form={form} />
+          <PlanPricingSection form={form} isEditing={isEditing} />
 
           <FormField
             control={form.control}

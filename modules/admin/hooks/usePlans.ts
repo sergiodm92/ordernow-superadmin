@@ -10,7 +10,8 @@ import { CreatePlanDto, UpdatePlanDto } from "../types/plan";
 import { getPlanDeleteErrorMessage } from "../utils/deleteErrors";
 import { sortPlans } from "../utils/sortPlans";
 
-const PLANS_QUERY_KEY = ["plans"] as const;
+/** Exported so deleting a pricing-page feature can read the plans again (it takes the code off every plan that listed it). */
+export const PLANS_QUERY_KEY = ["plans"] as const;
 
 // One toast per outcome: a success is toasted here; a failed create or update is toasted by the
 // axios interceptor with the backend's message, so there is no generic error toast here. The delete

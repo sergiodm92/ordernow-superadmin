@@ -1,14 +1,31 @@
-import { describe, expect, it, vi } from "vitest";
-import { configure, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { configure, render as renderUi, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // Con las tablas y diálogos de Radix en jsdom, en frío o con la máquina cargada, 1 s de espera se queda corto.
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 5000 });
 
+// El detalle de un plan nombra sus funciones con el catálogo de la página de precios, que lee del backend.
+const platformSettings = vi.hoisted(() => ({
+  getPricingFeaturesService: vi.fn(),
+}));
+vi.mock("@/modules/admin/services/platformSettingsService", () => platformSettings);
+
 import { PlansTable } from "@/modules/admin/components/plans/PlansTable";
 import type { Plan } from "@/modules/admin/types/plan";
-import { makePlan } from "../../../../helpers/plans";
+import { makePlan, makePricingCatalog, makePricingFeature } from "../../../../helpers/plans";
+
+const render = (ui: ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+};
+
+beforeEach(() => {
+  platformSettings.getPricingFeaturesService.mockResolvedValue(makePricingCatalog());
+});
 
 const rowOf = (name: string): HTMLElement => {
   const row = screen.getByText(name, { selector: "td" }).closest("tr");
@@ -227,12 +244,47 @@ describe("PlansTable: detalle del plan", () => {
     );
 
     expect(dialog.getByText("Página de precios")).toBeInTheDocument();
-    expect(dialog.getByText("Carta online con QR")).toBeInTheDocument();
+    expect(await dialog.findByText("Carta online con QR")).toBeInTheDocument();
     expect(dialog.getByText("Cada comensal paga su parte desde la mesa")).toBeInTheDocument();
     expect(dialog.queryByText("Promociones y descuentos")).not.toBeInTheDocument();
     expect(dialog.getByText("Sesión para cargar la carta + canal directo por WhatsApp")).toBeInTheDocument();
     expect(dialog.getByText("$ 12.000 por mes")).toBeInTheDocument();
     expect(dialog.getByText("No se vende")).toBeInTheDocument();
+  });
+
+  it("las funciones se nombran con el catálogo: un rótulo cambiado y una función nueva se leen con su texto", async () => {
+    platformSettings.getPricingFeaturesService.mockResolvedValue([
+      makePricingFeature({ code: "QR", labelEs: "Carta digital con QR", labelEn: "Digital QR menu" }),
+      makePricingFeature({ code: "REPORTES_DE_VENTAS", labelEs: "Reportes de ventas", labelEn: "Sales reports", displayOrder: 1 }),
+    ]);
+    const dialog = await openDetail(makePlan({ pricingFeatures: ["QR", "REPORTES_DE_VENTAS"] }));
+
+    expect(await dialog.findByText("Carta digital con QR")).toBeInTheDocument();
+    expect(dialog.getByText("Reportes de ventas")).toBeInTheDocument();
+    expect(dialog.queryByText("Carta online con QR")).not.toBeInTheDocument();
+  });
+
+  it("un código que el catálogo no tiene se muestra como el código", async () => {
+    const dialog = await openDetail(makePlan({ pricingFeatures: ["QR", "BORRADA"] }));
+
+    expect(await dialog.findByText("Carta online con QR")).toBeInTheDocument();
+    expect(dialog.getByText("BORRADA")).toBeInTheDocument();
+  });
+
+  it("mientras el catálogo carga no muestra los códigos pelados: muestra un estado de carga", async () => {
+    platformSettings.getPricingFeaturesService.mockReturnValue(new Promise(() => {}));
+    const dialog = await openDetail(makePlan({ pricingFeatures: ["QR", "KITCHEN"] }));
+
+    expect(dialog.getByRole("status", { name: "Cargando las funciones" })).toBeInTheDocument();
+    expect(dialog.queryByText("QR")).not.toBeInTheDocument();
+  });
+
+  it("si el catálogo no se pudo leer, las funciones del plan se ven por su código", async () => {
+    platformSettings.getPricingFeaturesService.mockRejectedValue(new Error("Request failed"));
+    const dialog = await openDetail(makePlan({ pricingFeatures: ["QR", "KITCHEN"] }));
+
+    expect(await dialog.findByText("QR")).toBeInTheDocument();
+    expect(dialog.getByText("KITCHEN")).toBeInTheDocument();
   });
 
   it("un plan sin funciones, sin soporte y sin extra lo dice con palabras", async () => {

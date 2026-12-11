@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Crown, Plus } from "lucide-react";
+import { Crown, ListChecks, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { BillingTermsCard } from "@/modules/admin/components/plans/BillingTermsCard";
 import { PlanDialog } from "@/modules/admin/components/plans/PlanDialog";
 import { PlansTable } from "@/modules/admin/components/plans/PlansTable";
+import { PricingFeaturesDialog } from "@/modules/admin/components/plans/PricingFeaturesDialog";
 import { usePlans } from "@/modules/admin/hooks/usePlans";
 import type { Plan, UpdatePlanPayload } from "@/modules/admin/types/plan";
 
@@ -52,18 +53,28 @@ export default function PlansPage() {
         subtitle="Los planes de suscripción: precios, límites, módulos incluidos, lo que dice la página de precios y si se pueden contratar."
         icon={Crown}
         actions={
-          <PlanDialog
-            title="Nuevo plan"
-            onSubmit={async (payload) => {
-              await createPlan.mutateAsync(payload);
-            }}
-            trigger={
-              <Button variant="brand">
-                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                Nuevo plan
-              </Button>
-            }
-          />
+          <>
+            <PricingFeaturesDialog
+              trigger={
+                <Button variant="outline">
+                  <ListChecks className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Funciones de la página de precios
+                </Button>
+              }
+            />
+            <PlanDialog
+              title="Nuevo plan"
+              onSubmit={async (payload) => {
+                await createPlan.mutateAsync(payload);
+              }}
+              trigger={
+                <Button variant="brand">
+                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Nuevo plan
+                </Button>
+              }
+            />
+          </>
         }
       />
 

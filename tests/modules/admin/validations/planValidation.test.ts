@@ -26,6 +26,9 @@ import type { Plan } from "@/modules/admin/types/plan";
 import { PLAN_MODULES } from "@/modules/admin/utils/planModules";
 import { makePlan } from "../../../helpers/plans";
 
+/** The codes of the catalog the nine lines start with. */
+const CATALOG = ["QR", "KITCHEN", "TABLES", "OPTIONS", "PROMOTIONS", "PAYMENTS", "BRAND", "ACCOUNTS", "SPLIT"];
+
 const makeValues = (overrides: Partial<PlanFormValues> = {}): PlanFormValues => ({
   ...getPlanFormDefaults(),
   planType: "PRO",
@@ -367,15 +370,46 @@ describe("getPlanFormDefaults", () => {
     expect(defaults.maxMenuItems).toBe(0);
   });
 
-  it("en el alta la página de precios arranca a la venta, sin recomendar, con las nueve funciones, sin soporte y sin extra", () => {
-    expect(getPlanFormDefaults()).toMatchObject({
+  it("en el alta la página de precios arranca a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin extra", () => {
+    expect(getPlanFormDefaults(undefined, ["QR", "KITCHEN", "REPORTES_DE_VENTAS"])).toMatchObject({
       recommended: false,
       sellable: true,
-      pricingFeatures: ["QR", "KITCHEN", "TABLES", "OPTIONS", "PROMOTIONS", "PAYMENTS", "BRAND", "ACCOUNTS", "SPLIT"],
+      pricingFeatures: ["QR", "KITCHEN", "REPORTES_DE_VENTAS"],
       supportOnboarding: "NONE",
       supportWhatsapp: false,
       deliveryAddonPriceArs: "",
     });
+  });
+
+  it("en el alta, sin el catálogo (todavía no llegó) no hay ninguna función tildada", () => {
+    expect(getPlanFormDefaults().pricingFeatures).toEqual([]);
+  });
+
+  it("en el alta las funciones del formulario son una copia del catálogo", () => {
+    const codes = ["QR", "KITCHEN"];
+    getPlanFormDefaults(undefined, codes).pricingFeatures.push("SPLIT");
+
+    expect(codes).toEqual(["QR", "KITCHEN"]);
+  });
+
+  it("en la edición descarta los códigos que el catálogo ya no tiene, en el orden del catálogo", () => {
+    const plan = makePlan({ pricingFeatures: ["SPLIT", "BORRADA", "QR"] });
+
+    expect(getPlanFormDefaults(plan, ["QR", "KITCHEN", "SPLIT"]).pricingFeatures).toEqual(["QR", "SPLIT"]);
+  });
+
+  it("en la edición, sin el catálogo, conserva los códigos que trae el plan", () => {
+    const plan = makePlan({ pricingFeatures: ["SPLIT", "BORRADA", "QR"] });
+
+    expect(getPlanFormDefaults(plan).pricingFeatures).toEqual(["SPLIT", "BORRADA", "QR"]);
+  });
+
+  it("un plan sin la lista de funciones se abre sin ninguna", () => {
+    const plan = makePlan();
+    delete (plan as Partial<typeof plan>).pricingFeatures;
+
+    expect(getPlanFormDefaults(plan).pricingFeatures).toEqual([]);
+    expect(getPlanFormDefaults(plan, ["QR"]).pricingFeatures).toEqual([]);
   });
 
   it("en la edición la página de precios sale del plan", () => {
@@ -916,9 +950,15 @@ describe("página de precios en el esquema", () => {
     }
   });
 
-  it("rechaza una función que no existe", () => {
-    const errors = errorsOf(createPlanSchema, { ...makeValues(), pricingFeatures: ["QR", "TELEPORT"] });
-    expect(Object.keys(errors).some((path) => path.startsWith("pricingFeatures"))).toBe(true);
+  it("no valida contra una lista fija: el catálogo es editable, cualquier código es un texto válido", () => {
+    expect(
+      createPlanSchema.safeParse(makeValues({ pricingFeatures: ["QR", "REPORTES_DE_VENTAS", "TELEPORT"] })).success
+    ).toBe(true);
+  });
+
+  it("rechaza una función repetida y un código vacío", () => {
+    expect(errorsOf(createPlanSchema, makeValues({ pricingFeatures: ["QR", "QR"] }))).toHaveProperty("pricingFeatures");
+    expect(Object.keys(errorsOf(createPlanSchema, makeValues({ pricingFeatures: [""] }))).some((path) => path.startsWith("pricingFeatures"))).toBe(true);
   });
 
   it("rechaza un nivel de soporte que no existe", () => {
@@ -965,7 +1005,8 @@ describe("página de precios en los cuerpos que se mandan", () => {
         supportOnboarding: "SESSION",
         supportWhatsapp: true,
         deliveryAddonPriceArs: "12000",
-      })
+      }),
+      { catalogCodes: CATALOG }
     );
 
     expect(payload).toMatchObject({
@@ -1008,14 +1049,57 @@ describe("página de precios en los cuerpos que se mandan", () => {
     }
   });
 
-  it("manda las funciones en el orden de la página, sea cual sea el orden en que se tildaron", () => {
-    const payload = buildUpdatePlanPayload(makeValues({ pricingFeatures: ["SPLIT", "QR", "OPTIONS"] }));
+  it("manda las funciones en el orden del catálogo, sea cual sea el orden en que se tildaron", () => {
+    const payload = buildUpdatePlanPayload(makeValues({ pricingFeatures: ["SPLIT", "QR", "OPTIONS"] }), {
+      catalogCodes: CATALOG,
+    });
 
     expect(payload.pricingFeatures).toEqual(["QR", "OPTIONS", "SPLIT"]);
   });
 
+  it("sigue el orden que el catálogo tenga hoy y acepta códigos nuevos", () => {
+    const catalog = ["REPORTES_DE_VENTAS", "SPLIT", "QR"];
+
+    expect(
+      buildUpdatePlanPayload(makeValues({ pricingFeatures: ["QR", "REPORTES_DE_VENTAS"] }), { catalogCodes: catalog })
+        .pricingFeatures
+    ).toEqual(["REPORTES_DE_VENTAS", "QR"]);
+    expect(
+      buildCreatePlanPayload(makeValues({ pricingFeatures: ["QR", "REPORTES_DE_VENTAS"] }), { catalogCodes: catalog })
+        .pricingFeatures
+    ).toEqual(["REPORTES_DE_VENTAS", "QR"]);
+  });
+
+  it("descarta en silencio un código que el catálogo ya no tiene: nunca se manda uno desconocido", () => {
+    for (const build of [buildCreatePlanPayload, buildUpdatePlanPayload]) {
+      const payload = build(makeValues({ pricingFeatures: ["QR", "BORRADA"] }), { catalogCodes: CATALOG });
+
+      expect(payload.pricingFeatures).toEqual(["QR"]);
+    }
+  });
+
   it("una lista vacía viaja vacía: en un PUT reemplaza la lista y es válida", () => {
-    expect(buildUpdatePlanPayload(makeValues({ pricingFeatures: [] }))).toHaveProperty("pricingFeatures", []);
+    expect(buildUpdatePlanPayload(makeValues({ pricingFeatures: [] }), { catalogCodes: CATALOG })).toHaveProperty(
+      "pricingFeatures",
+      []
+    );
+  });
+
+  it("sin el catálogo (no se pudo leer) la lista no viaja: el plan conserva la suya", () => {
+    expect(buildUpdatePlanPayload(makeValues({ pricingFeatures: ["QR"] }))).not.toHaveProperty("pricingFeatures");
+    expect(buildUpdatePlanPayload(makeValues({ pricingFeatures: ["QR"] }), { modulesTouched: true })).not.toHaveProperty(
+      "pricingFeatures"
+    );
+    expect(buildCreatePlanPayload(makeValues({ pricingFeatures: ["QR"] }))).not.toHaveProperty("pricingFeatures");
+  });
+
+  it("con el catálogo y los módulos tocados viajan las dos listas", () => {
+    const payload = buildUpdatePlanPayload(makeValues({ pricingFeatures: ["QR"] }), {
+      modulesTouched: true,
+      catalogCodes: CATALOG,
+    });
+
+    expect(payload).toMatchObject({ pricingFeatures: ["QR"], includedModules: expect.any(Array) });
   });
 
   it("guardar un plan sin tocar nada devuelve lo mismo que trae el plan", () => {
@@ -1028,7 +1112,7 @@ describe("página de precios en los cuerpos que se mandan", () => {
       deliveryAddonPriceArs: 12000,
     });
 
-    expect(buildUpdatePlanPayload(getPlanFormDefaults(plan))).toMatchObject({
+    expect(buildUpdatePlanPayload(getPlanFormDefaults(plan, CATALOG), { catalogCodes: CATALOG })).toMatchObject({
       recommended: true,
       sellable: false,
       pricingFeatures: ["KITCHEN", "BRAND"],

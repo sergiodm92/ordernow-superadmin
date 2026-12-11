@@ -1137,7 +1137,7 @@ export interface paths {
         };
         /**
          * Get establishment by name
-         * @description Public lookup by name (URL-encode it): the exact name wins and, failing that, the one establishment that matches ignoring case. Returns the full establishment, contact details included.
+         * @description Public lookup by name (URL-encode it): the exact name wins and, failing that, the one establishment that matches ignoring case. Returns the full establishment, contact details included, plus `ordersIncluded`: whether its plan takes orders at all (false is a carta-only restaurant, the FREE plan), so the public pages can decide what to draw without reading the whole menu card. If the plan cannot be read the field is omitted and the lookup still answers: read a missing `ordersIncluded` as true.
          */
         get: operations["EstablishmentsController_findByName"];
         put?: never;
@@ -3111,7 +3111,7 @@ export interface paths {
         };
         /**
          * Get the public menu card
-         * @description Public — no token needed. Returns the menus that are available, carry `channel` and are inside their schedule right now (in the establishment timezone), each with the available items linked to it, grouped by category and priced for that menu, plus the best promotion active for each item. With `includeOutOfStock=true` the items an ingredient that ran out keeps from being ordered are listed too, marked `outOfStock: true`.
+         * @description Public — no token needed. Returns the menus that are available, carry `channel` and are inside their schedule right now (in the establishment timezone), each with the available items linked to it, grouped by category and priced for that menu, plus the best promotion active for each item. With `includeOutOfStock=true` the items an ingredient that ran out keeps from being ordered are listed too, marked `outOfStock: true`. `ordersIncluded` says whether the plan takes orders at all: false is a carta-only restaurant (draw no cart, no tracking and no ordering notice), while an offer that is merely not accepting (`takeaway.accepting`, `delivery.accepting`) is switched off or paused and keeps the ordering interface.
          */
         get: operations["MenuCardController_generateByEstablishmentName"];
         put?: never;
@@ -7788,6 +7788,134 @@ export interface paths {
         patch: operations["PlanController_deactivatePlan"];
         trace?: never;
     };
+    "/api/v1/platform-settings/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How to contact OrderNow
+         * @description Public. The data the contact page and the legal texts show: email, phone (and when it is answered), WhatsApp and the office in Spanish and English. A field that is null is not shown.
+         */
+        get: operations["PlatformSettingsController_getContact"];
+        /**
+         * Change how to contact OrderNow
+         * @description Super admin only. Partial update: a field left out stays, null (or an empty text) clears it. The public pages read the new data at once.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["PlatformSettingsController_updateContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-settings/billing-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The discount for paying several months of a plan at once
+         * @description Public. The payment periods (1, 3, 6 and 12 months) with the percent off the list price each one carries; the monthly one is always 0. The public pricing page, the plan picker and the transfer amount of the restaurant read them.
+         */
+        get: operations["PlatformSettingsController_getBillingTerms"];
+        /**
+         * Change the discount for paying several months at once
+         * @description Super admin only. Changes the periods sent (3, 6 or 12 months, 0 to 90 percent); the ones left out keep their discount. It changes what the pages announce and the amount the restaurants are told to transfer from then on: payments already registered keep what was charged.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["PlatformSettingsController_updateBillingTerms"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-settings/pricing-features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The features a plan can list on the pricing page
+         * @description Public. The catalog, in the order the page reads it, with each line in Spanish and in English. A plan lists the codes (`pricingFeatures`).
+         */
+        get: operations["PricingFeaturesController_list"];
+        put?: never;
+        /**
+         * Add a feature to the catalog
+         * @description Super admin only. The code is generated from the Spanish label and the feature goes last. No plan lists it until one is edited to.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["PricingFeaturesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-settings/pricing-features/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the order of the catalog
+         * @description Super admin only. `codes` is the whole catalog in its new order: it has to name every existing feature exactly once.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        post: operations["PricingFeaturesController_reorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-settings/pricing-features/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a feature
+         * @description Super admin only. Changes the Spanish and/or the English line; the code stays, so the plans that list the feature keep it. The pricing page shows the new text at once.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["PricingFeaturesController_update"];
+        post?: never;
+        /**
+         * Delete a feature
+         * @description Super admin only. Deletes the feature and takes it off every plan that listed it. It cannot be undone.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        delete: operations["PricingFeaturesController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/track/{trackingToken}/online-payment": {
         parameters: {
             query?: never;
@@ -8915,58 +9043,6 @@ export interface paths {
          */
         get: operations["PlatformEstablishmentDetailController_findPlatformDetail"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform-settings/contact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * How to contact OrderNow
-         * @description Public. The data the contact page and the legal texts show: email, phone (and when it is answered), WhatsApp and the office in Spanish and English. A field that is null is not shown.
-         */
-        get: operations["PlatformSettingsController_getContact"];
-        /**
-         * Change how to contact OrderNow
-         * @description Super admin only. Partial update: a field left out stays, null (or an empty text) clears it. The public pages read the new data at once.
-         *
-         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
-         */
-        put: operations["PlatformSettingsController_updateContact"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform-settings/billing-terms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The discount for paying several months of a plan at once
-         * @description Public. The payment periods (1, 3, 6 and 12 months) with the percent off the list price each one carries; the monthly one is always 0. The public pricing page, the plan picker and the transfer amount of the restaurant read them.
-         */
-        get: operations["PlatformSettingsController_getBillingTerms"];
-        /**
-         * Change the discount for paying several months at once
-         * @description Super admin only. Changes the periods sent (3, 6 or 12 months, 0 to 90 percent); the ones left out keep their discount. It changes what the pages announce and the amount the restaurants are told to transfer from then on: payments already registered keep what was charged.
-         *
-         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
-         */
-        put: operations["PlatformSettingsController_updateBillingTerms"];
         post?: never;
         delete?: never;
         options?: never;
@@ -11006,6 +11082,126 @@ export interface components {
              * @example true
              */
             deliveryEnabled: boolean;
+        };
+        EstablishmentLookupResponseDto: {
+            /**
+             * @description Establishment id
+             * @example 12
+             */
+            id: number;
+            /**
+             * @description Unique across all establishments
+             * @example La Parrilla de Juan
+             */
+            name: string;
+            /** @example Argentina */
+            country: string;
+            /**
+             * @description State or province
+             * @example Buenos Aires
+             */
+            state: string;
+            /** @example La Plata */
+            city: string;
+            /**
+             * @description Street address
+             * @example Calle 7 1234
+             */
+            address: string;
+            /** @example +54-221-4567890 */
+            phone: string;
+            /**
+             * @description Contact email
+             * @example contacto@laparrilla.com
+             */
+            email: string;
+            /**
+             * Format: uuid
+             * @description UUID of the user who owns the establishment
+             * @example 3f2b8c1e-6d4a-4f7b-9a0e-1c2d3e4f5a6b
+             */
+            userOwnerId: string;
+            /**
+             * @description `PRE_PAID`: customers pay when they order. `POST_PAID`: orders run on a tab paid at the end
+             * @example PRE_PAID
+             */
+            checkoutMode: components["schemas"]["CheckoutMode"];
+            /** @example Traditional Argentine grill in the city centre */
+            description: string | null;
+            /** @example https://laparrilla.com */
+            website: string | null;
+            /** @example Argentine grill */
+            cuisineType: string | null;
+            /**
+             * @description Seating capacity
+             * @example 80
+             */
+            capacity: number | null;
+            /**
+             * @description Free-form opening hours text
+             * @example Tue-Sun 12:00-16:00, 20:00-00:30
+             */
+            openingHours: string | null;
+            /**
+             * @description Delivery radius; `null` when not set
+             * @example 5
+             */
+            deliveryRadius: number | null;
+            /** @example true */
+            acceptsReservations: boolean;
+            /** @example true */
+            hasWifi: boolean;
+            /** @example false */
+            hasParking: boolean;
+            /** @example true */
+            acceptsCards: boolean;
+            /**
+             * @description Public URL of the profile image
+             * @example https://cdn.ordernow.app/establishments/12/profile/8d0f5b2a.webp
+             */
+            profileImageUrl: string | null;
+            /**
+             * @description Public URL of the banner at the top of the online menu; null when the owner has not uploaded one (the menu then draws none)
+             * @example https://cdn.ordernow.app/establishments/12/menu-banner/3f9c1b7e.webp
+             */
+            menuBannerUrl: string | null;
+            /**
+             * @description Free-form theme value stored as-is (a plain name or a JSON string)
+             * @example dark
+             */
+            theme: string | null;
+            /**
+             * @description Notify staff about new orders
+             * @example true
+             */
+            notifyNewOrders: boolean;
+            /**
+             * @description Notify staff about cancelled orders
+             * @example true
+             */
+            notifyCancelledOrders: boolean;
+            /**
+             * @description Notify staff about reservations
+             * @example true
+             */
+            notifyReservations: boolean;
+            /**
+             * @description Notify staff about low stock
+             * @example true
+             */
+            notifyLowStock: boolean;
+            /**
+             * @description Send a daily report
+             * @example false
+             */
+            notifyDailyReports: boolean;
+            /** @description Floor plans sorted by floor; empty when none were uploaded */
+            floorPlans: components["schemas"]["FloorPlanDto"][];
+            /**
+             * @description Whether the plan of the establishment includes the ORDERS module: taking orders at all (the same flag as `ordersIncluded` of the public menu card). False is a carta-only restaurant (the FREE plan, or a locked restaurant, which reads the FREE plan): the public pages draw no cart, no tracking and no ordering notice. True for every plan with ORDERS and for a restaurant of a super admin. Omitted when the plan could not be read right now: a plan hiccup never turns the lookup into an error or a restaurant into a carta-only one, so a client treats a missing field as true
+             * @example true
+             */
+            ordersIncluded?: boolean;
         };
         MenuAppearanceDto: {
             /**
@@ -15655,6 +15851,11 @@ export interface components {
              * @example true
              */
             tablesIncluded: boolean;
+            /**
+             * @description Whether the plan of the establishment includes the ORDERS module: taking orders at all. When false (the FREE plan: the online menu only) the card is a carta and nothing else: do not draw a cart, an "add to order" button, order tracking or any ordering notice, because the establishment takes no order of any kind (`takeaway.accepting` and `delivery.accepting` are false too, and `tablesIncluded` is false). When true the establishment sells, and an offer that is not accepting (`takeaway.accepting` or `delivery.accepting` false) only means it is switched off or paused right now: keep the ordering interface and say so ("por ahora"). Always present
+             * @example true
+             */
+            ordersIncluded: boolean;
             /** @description What the establishment offers for delivery: whether it takes delivery orders right now (switched on and the plan includes delivery and ORDERS), the fixed fee, its delivery radius (information only: nothing validates the address against it) and whether a transfer can be chosen. The bank data itself is NOT here: only whoever orders by transfer sees it. Order with `channel: DELIVERY` on `POST /orders/guest` */
             delivery: components["schemas"]["MenuCardDeliveryDto"];
             /** @description What the establishment offers for take-away: whether it takes the diners' take-away orders right now (switched on, not paused and the plan includes ORDERS). The diner picks it up, and pays at the local or, before that, online or by transfer (`transferAvailable`; `onlinePayments` at the top level). Order with `channel: TAKEAWAY`, `customerName` and `customerPhone` and no `qrToken` on `POST /orders/guest` */
@@ -22364,11 +22565,6 @@ export interface components {
             reply: string;
         };
         /**
-         * @description Something the public pricing page can say a plan has: QR (online menu with a QR code), KITCHEN (kitchen and till in real time), TABLES (salon and tables), OPTIONS (extras and options on each dish), PROMOTIONS, PAYMENTS (online payments into the restaurant's own account), BRAND (the menu wearing the restaurant's style), ACCOUNTS (accounts, favorites and tracking for diners) or SPLIT (each diner pays their part)
-         * @enum {string}
-         */
-        PricingFeature: "QR" | "KITCHEN" | "TABLES" | "OPTIONS" | "PROMOTIONS" | "PAYMENTS" | "BRAND" | "ACCOUNTS" | "SPLIT";
-        /**
          * @description How OrderNow accompanies the first days of a restaurant: GUIDE (a step-by-step guide), SESSION (a session to load the menu together) or SESSION_FOLLOW_UP (that session plus follow-up)
          * @enum {string}
          */
@@ -22452,13 +22648,13 @@ export interface components {
              */
             sellable: boolean;
             /**
-             * @description What the public pricing page says the plan has. Commercial copy: it enforces nothing (the limits and `includedModules` do)
+             * @description What the public pricing page says the plan has: the codes of the pricing-feature catalog (`GET /platform-settings/pricing-features`) the plan lists. Commercial copy: it enforces nothing (the limits and `includedModules` do)
              * @example [
              *       "QR",
              *       "KITCHEN"
              *     ]
              */
-            pricingFeatures: components["schemas"]["PricingFeature"][];
+            pricingFeatures: string[];
             /**
              * @description How OrderNow accompanies the first days of a restaurant on this plan. null = the plan has no support at all (not even the 24/7 chat)
              * @example SESSION
@@ -24111,13 +24307,13 @@ export interface components {
              */
             sellable: boolean;
             /**
-             * @description What the public pricing page says the plan has, each at most once. Absent means all of them; an empty list is valid (the page lists nothing). Commercial copy: it enforces nothing
+             * @description What the public pricing page says the plan has: codes of the pricing-feature catalog (`GET /platform-settings/pricing-features`), each at most once. Absent means all of the catalog; an empty list is valid (the page lists nothing). A code that is not in the catalog is a 400. Commercial copy: it enforces nothing
              * @example [
              *       "QR",
              *       "KITCHEN"
              *     ]
              */
-            pricingFeatures?: components["schemas"]["PricingFeature"][];
+            pricingFeatures?: string[];
             /**
              * @description How OrderNow accompanies the first days of a restaurant on this plan: GUIDE, SESSION or SESSION_FOLLOW_UP. null or absent = the plan has no support at all
              * @example GUIDE
@@ -24232,13 +24428,13 @@ export interface components {
              */
             sellable?: boolean;
             /**
-             * @description What the public pricing page says the plan has, each at most once: REPLACES the list. An empty list is valid (the page lists nothing); absent leaves it as it is. Commercial copy: it enforces nothing
+             * @description What the public pricing page says the plan has: codes of the pricing-feature catalog (`GET /platform-settings/pricing-features`), each at most once. REPLACES the list. An empty list is valid (the page lists nothing); absent leaves it as it is. A code that is not in the catalog is a 400. Commercial copy: it enforces nothing
              * @example [
              *       "QR",
              *       "KITCHEN"
              *     ]
              */
-            pricingFeatures?: components["schemas"]["PricingFeature"][];
+            pricingFeatures?: string[];
             /**
              * @description How OrderNow accompanies the first days of a restaurant on this plan: GUIDE, SESSION or SESSION_FOLLOW_UP. null = the plan has no support at all; absent leaves it as it is
              * @example GUIDE
@@ -24279,6 +24475,185 @@ export interface components {
              * @example true
              */
             active?: boolean;
+        };
+        ContactInfoDto: {
+            /**
+             * @description The email address the contact page and the legal texts show
+             * @example hola@ordernow.com
+             */
+            email: string | null;
+            /**
+             * @description The phone number, as it is shown
+             * @example +54 11 5555-0100
+             */
+            phone: string | null;
+            /**
+             * @description When the phone is answered, as it is shown under the number. null = the page says its own default
+             * @example Lun-Vie 9:00 - 18:00
+             */
+            phoneHours: string | null;
+            /**
+             * @description The WhatsApp number as it is shown, with spaces and signs
+             * @example +54 11 5555-0200
+             */
+            whatsappDisplay: string | null;
+            /**
+             * @description The WhatsApp number for the wa.me link: digits only, with the country code (in Argentina 549 + area + number)
+             * @example 5491155550200
+             */
+            whatsappNumber: string | null;
+            /**
+             * @description The office in Spanish; a line break separates the lines
+             * @example Av. Corrientes 1234, Piso 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEs: string | null;
+            /**
+             * @description The office in English; a line break separates the lines
+             * @example Av. Corrientes 1234, Floor 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEn: string | null;
+            /**
+             * Format: date-time
+             * @description When the contact data was last saved
+             */
+            updatedAt: string | null;
+        };
+        UpdateContactInfoDto: {
+            /**
+             * Format: email
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example hola@ordernow.com
+             */
+            email?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example +54 11 5555-0100
+             */
+            phone?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example Lun-Vie 9:00 - 18:00
+             */
+            phoneHours?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example +54 11 5555-0200
+             */
+            whatsappDisplay?: string | null;
+            /**
+             * @description Digits only, 8 to 15, with the country code. Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example 5491155550200
+             */
+            whatsappNumber?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example Av. Corrientes 1234, Piso 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEs?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example Av. Corrientes 1234, Floor 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEn?: string | null;
+        };
+        BillingTermDto: {
+            /**
+             * @example 3
+             * @enum {integer}
+             */
+            months: 1 | 3 | 6 | 12;
+            /**
+             * @description Percent off the list price (the monthly price times the months) for paying the period at once. 0 means the period carries no discount (always 0 for 1 month)
+             * @example 5
+             */
+            discountPercent: number;
+        };
+        BillingTermsDto: {
+            terms: components["schemas"]["BillingTermDto"][];
+        };
+        BillingTermInputDto: {
+            /**
+             * @description The period: 3, 6 or 12 months (a monthly payment has no discount)
+             * @example 6
+             * @enum {integer}
+             */
+            months: 3 | 6 | 12;
+            /**
+             * @description Whole percent off, from 0 (no discount) to 90
+             * @example 10
+             */
+            discountPercent: number;
+        };
+        UpdateBillingTermsDto: {
+            terms: components["schemas"]["BillingTermInputDto"][];
+        };
+        PricingFeatureDto: {
+            /**
+             * @description The stable id a plan stores in `pricingFeatures`. Generated when the feature is created and never changed
+             * @example QR
+             */
+            code: string;
+            /**
+             * @description The line as the pricing page shows it in Spanish
+             * @example Carta online con QR
+             */
+            labelEs: string;
+            /**
+             * @description The line as the pricing page shows it in English
+             * @example Online menu with QR
+             */
+            labelEn: string;
+            /**
+             * @description The order the page reads the features in (smallest first)
+             * @example 0
+             */
+            displayOrder: number;
+        };
+        CreatePricingFeatureDto: {
+            /**
+             * @description The line in Spanish. The feature code is generated from it (capitals, digits and underscores)
+             * @example Reportes de ventas
+             */
+            labelEs: string;
+            /**
+             * @description The line in English
+             * @example Sales reports
+             */
+            labelEn: string;
+        };
+        ReorderPricingFeaturesDto: {
+            /**
+             * @description EVERY feature code, in the order the page should read them (the first is shown first). It has to name each existing feature exactly once
+             * @example [
+             *       "QR",
+             *       "KITCHEN",
+             *       "TABLES"
+             *     ]
+             */
+            codes: string[];
+        };
+        UpdatePricingFeatureDto: {
+            /**
+             * @description The line in Spanish. Absent leaves it as it is. The code never changes, so the plans that list the feature keep it
+             * @example Reportes de ventas y gastos
+             */
+            labelEs?: string;
+            /**
+             * @description The line in English. Absent leaves it as it is
+             * @example Sales and expense reports
+             */
+            labelEn?: string;
+        };
+        DeletedPricingFeatureDto: {
+            /**
+             * @description How many plans listed the feature and no longer do (it is taken off every plan together with the catalog entry)
+             * @example 2
+             */
+            removedFromPlans: number;
         };
         OpenOnlinePaymentDto: {
             /**
@@ -26087,121 +26462,6 @@ export interface components {
              *     ]
              */
             warnings: string[];
-        };
-        ContactInfoDto: {
-            /**
-             * @description The email address the contact page and the legal texts show
-             * @example hola@ordernow.com
-             */
-            email: string | null;
-            /**
-             * @description The phone number, as it is shown
-             * @example +54 11 5555-0100
-             */
-            phone: string | null;
-            /**
-             * @description When the phone is answered, as it is shown under the number. null = the page says its own default
-             * @example Lun-Vie 9:00 - 18:00
-             */
-            phoneHours: string | null;
-            /**
-             * @description The WhatsApp number as it is shown, with spaces and signs
-             * @example +54 11 5555-0200
-             */
-            whatsappDisplay: string | null;
-            /**
-             * @description The WhatsApp number for the wa.me link: digits only, with the country code (in Argentina 549 + area + number)
-             * @example 5491155550200
-             */
-            whatsappNumber: string | null;
-            /**
-             * @description The office in Spanish; a line break separates the lines
-             * @example Av. Corrientes 1234, Piso 8
-             *     Buenos Aires, Argentina
-             */
-            officeAddressEs: string | null;
-            /**
-             * @description The office in English; a line break separates the lines
-             * @example Av. Corrientes 1234, Floor 8
-             *     Buenos Aires, Argentina
-             */
-            officeAddressEn: string | null;
-            /**
-             * Format: date-time
-             * @description When the contact data was last saved
-             */
-            updatedAt: string | null;
-        };
-        UpdateContactInfoDto: {
-            /**
-             * Format: email
-             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example hola@ordernow.com
-             */
-            email?: string | null;
-            /**
-             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example +54 11 5555-0100
-             */
-            phone?: string | null;
-            /**
-             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example Lun-Vie 9:00 - 18:00
-             */
-            phoneHours?: string | null;
-            /**
-             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example +54 11 5555-0200
-             */
-            whatsappDisplay?: string | null;
-            /**
-             * @description Digits only, 8 to 15, with the country code. Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example 5491155550200
-             */
-            whatsappNumber?: string | null;
-            /**
-             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example Av. Corrientes 1234, Piso 8
-             *     Buenos Aires, Argentina
-             */
-            officeAddressEs?: string | null;
-            /**
-             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
-             * @example Av. Corrientes 1234, Floor 8
-             *     Buenos Aires, Argentina
-             */
-            officeAddressEn?: string | null;
-        };
-        BillingTermDto: {
-            /**
-             * @example 3
-             * @enum {integer}
-             */
-            months: 1 | 3 | 6 | 12;
-            /**
-             * @description Percent off the list price (the monthly price times the months) for paying the period at once. 0 means the period carries no discount (always 0 for 1 month)
-             * @example 5
-             */
-            discountPercent: number;
-        };
-        BillingTermsDto: {
-            terms: components["schemas"]["BillingTermDto"][];
-        };
-        BillingTermInputDto: {
-            /**
-             * @description The period: 3, 6 or 12 months (a monthly payment has no discount)
-             * @example 6
-             * @enum {integer}
-             */
-            months: 3 | 6 | 12;
-            /**
-             * @description Whole percent off, from 0 (no discount) to 90
-             * @example 10
-             */
-            discountPercent: number;
-        };
-        UpdateBillingTermsDto: {
-            terms: components["schemas"]["BillingTermInputDto"][];
         };
         /**
          * @description Which side wrote it: the restaurant, or the platform
@@ -30946,7 +31206,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["EstablishmentResponseDto"];
+                        data: components["schemas"]["EstablishmentLookupResponseDto"];
                     };
                 };
             };
@@ -52840,6 +53100,417 @@ export interface operations {
             };
         };
     };
+    PlatformSettingsController_getContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Datos de contacto obtenidos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ContactInfoDto"];
+                    };
+                };
+            };
+        };
+    };
+    PlatformSettingsController_updateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContactInfoDto"];
+            };
+        };
+        responses: {
+            /** @description Datos de contacto actualizados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ContactInfoDto"];
+                    };
+                };
+            };
+            /** @description A field is not valid (an email that is not one, a WhatsApp number that is not digits...) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PlatformSettingsController_getBillingTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periodos de pago obtenidos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingTermsDto"];
+                    };
+                };
+            };
+        };
+    };
+    PlatformSettingsController_updateBillingTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBillingTermsDto"];
+            };
+        };
+        responses: {
+            /** @description Periodos de pago actualizados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingTermsDto"];
+                    };
+                };
+            };
+            /** @description A period is not 3, 6 or 12, a discount is not a whole number from 0 to 90, or a period is sent twice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PricingFeaturesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Funciones de la pagina de precios obtenidas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PricingFeatureDto"][];
+                    };
+                };
+            };
+        };
+    };
+    PricingFeaturesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePricingFeatureDto"];
+            };
+        };
+        responses: {
+            /** @description Funcion creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PricingFeatureDto"];
+                    };
+                };
+            };
+            /** @description A label is empty or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PricingFeaturesController_reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderPricingFeaturesDto"];
+            };
+        };
+        responses: {
+            /** @description Orden de las funciones actualizado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PricingFeatureDto"][];
+                    };
+                };
+            };
+            /** @description The codes are not exactly the existing features */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PricingFeaturesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePricingFeatureDto"];
+            };
+        };
+        responses: {
+            /** @description Funcion actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PricingFeatureDto"];
+                    };
+                };
+            };
+            /** @description Validation failed — `details` lists every rejected field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Pricing feature not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PricingFeaturesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Funcion eliminada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DeletedPricingFeatureDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Pricing feature not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     OnlinePaymentsController_openLink: {
         parameters: {
             query?: never;
@@ -56491,164 +57162,6 @@ export interface operations {
             };
             /** @description Establishment not found, or its owner account cannot be read */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-        };
-    };
-    PlatformSettingsController_getContact: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Datos de contacto obtenidos */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        success: boolean;
-                        message: string;
-                        data: components["schemas"]["ContactInfoDto"];
-                    };
-                };
-            };
-        };
-    };
-    PlatformSettingsController_updateContact: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateContactInfoDto"];
-            };
-        };
-        responses: {
-            /** @description Datos de contacto actualizados */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        success: boolean;
-                        message: string;
-                        data: components["schemas"]["ContactInfoDto"];
-                    };
-                };
-            };
-            /** @description A field is not valid (an email that is not one, a WhatsApp number that is not digits...) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Bearer token missing, invalid, expired or revoked */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description The caller lacks the required permission */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-        };
-    };
-    PlatformSettingsController_getBillingTerms: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Periodos de pago obtenidos */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        success: boolean;
-                        message: string;
-                        data: components["schemas"]["BillingTermsDto"];
-                    };
-                };
-            };
-        };
-    };
-    PlatformSettingsController_updateBillingTerms: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateBillingTermsDto"];
-            };
-        };
-        responses: {
-            /** @description Periodos de pago actualizados */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        success: boolean;
-                        message: string;
-                        data: components["schemas"]["BillingTermsDto"];
-                    };
-                };
-            };
-            /** @description A period is not 3, 6 or 12, a discount is not a whole number from 0 to 90, or a period is sent twice */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description Bearer token missing, invalid, expired or revoked */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDto"];
-                };
-            };
-            /** @description The caller lacks the required permission */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

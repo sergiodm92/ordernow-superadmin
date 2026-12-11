@@ -1,44 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   NO_SUPPORT,
-  PRICING_FEATURES,
   SUPPORT_CHOICES,
   SUPPORT_LEVELS,
   fromSupportChoice,
-  pricingFeatureLabel,
   supportLabel,
   toSupportChoice,
 } from "@/modules/admin/utils/planContent";
-
-describe("las funciones de la página de precios", () => {
-  it("son las nueve del backend, en el orden en que las lee la página", () => {
-    expect(PRICING_FEATURES).toEqual([
-      "QR",
-      "KITCHEN",
-      "TABLES",
-      "OPTIONS",
-      "PROMOTIONS",
-      "PAYMENTS",
-      "BRAND",
-      "ACCOUNTS",
-      "SPLIT",
-    ]);
-  });
-
-  it("cada una tiene el rótulo acordado", () => {
-    expect(PRICING_FEATURES.map(pricingFeatureLabel)).toEqual([
-      "Carta online con QR",
-      "Cocina y caja en tiempo real",
-      "Salón y mesas con pedidos por mesa",
-      "Extras y opciones en cada plato",
-      "Promociones y descuentos",
-      "Pagos online a tu propia cuenta",
-      "Carta con el estilo de tu negocio y filtro de alérgenos",
-      "Cuentas, favoritos y seguimiento para tus clientes",
-      "Cada comensal paga su parte desde la mesa",
-    ]);
-  });
-});
 
 describe("el soporte", () => {
   it("tiene tres niveles, del que menos acompaña al que más", () => {

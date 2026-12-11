@@ -7,13 +7,8 @@ import {
   normalizePlanModules,
   toCanonicalPlanModules,
 } from "../utils/planModules";
-import {
-  NO_SUPPORT,
-  PRICING_FEATURES,
-  SUPPORT_CHOICE_VALUES,
-  fromSupportChoice,
-  toSupportChoice,
-} from "../utils/planContent";
+import { NO_SUPPORT, SUPPORT_CHOICE_VALUES, fromSupportChoice, toSupportChoice } from "../utils/planContent";
+import { keepCatalogCodes } from "../utils/pricingFeatures";
 
 /** Every plan type the backend knows, lowest tier first: it is also the order of the plans list (see `sortPlans`). */
 export const PLAN_TYPES = ["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"] as const;
@@ -165,7 +160,14 @@ const planFieldsShape = {
   // Página de precios: lo que se anuncia del plan (no activa ni bloquea nada).
   recommended: z.boolean(),
   sellable: z.boolean(),
-  pricingFeatures: z.array(z.enum(PRICING_FEATURES)),
+  /**
+   * The codes of the catalog the plan lists on the pricing page. The catalog is editable (it comes from the
+   * backend), so there is no fixed list to check against: a code the catalog no longer has is dropped when the
+   * form opens and when it saves (see `buildPlanFields`), and the backend answers 400 to one it does not know.
+   */
+  pricingFeatures: z.array(z.string().min(1)).refine((codes) => new Set(codes).size === codes.length, {
+    message: "Una función no puede repetirse.",
+  }),
   supportOnboarding: z.enum(SUPPORT_CHOICE_VALUES),
   supportWhatsapp: z.boolean(),
   /** Vacío = el delivery no se vende como extra. */
@@ -274,11 +276,16 @@ const toArsPriceInput = (price: number | null | undefined): string =>
 
 /**
  * Valores iniciales del formulario. Sin plan (alta): vacío, activo, con todos los módulos (como crea el backend), a la venta,
- * sin recomendar, con las nueve funciones de la página de precios, sin soporte y sin delivery como extra.
+ * sin recomendar, con todas las funciones del catálogo de la página de precios, sin soporte y sin delivery como extra.
  * Con plan (edición): lo que trae el plan, incluido `active`, que solo cambia con el interruptor. Los módulos son los que
  * el formulario sabe mostrar, en orden; un plan que no trae la lista (un backend anterior, sin módulos) se muestra con todos incluidos.
+ *
+ * `catalogCodes` are the codes of the pricing-page catalog, if it was read already. The catalog is editable and comes over the
+ * network: with it, a new plan starts with every function ticked and an existing one drops the codes the catalog no longer has
+ * (a plan read before a function was deleted). Without it (not here yet, or it could not be read) a new plan starts with none
+ * and an existing one keeps the plan's own: the form completes them when the catalog arrives.
  */
-export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
+export function getPlanFormDefaults(plan?: Plan, catalogCodes?: readonly string[]): PlanFormValues {
   return {
     planType: plan?.planType ?? "",
     displayName: plan?.displayName ?? "",
@@ -306,11 +313,18 @@ export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
     active: plan ? plan.active : true,
     recommended: plan?.recommended ?? false,
     sellable: plan?.sellable ?? true,
-    pricingFeatures: plan ? [...(plan.pricingFeatures ?? [])] : [...PRICING_FEATURES],
+    pricingFeatures: initialPricingFeatures(plan, catalogCodes),
     supportOnboarding: toSupportChoice(plan?.supportOnboarding),
     supportWhatsapp: plan?.supportWhatsapp ?? false,
     deliveryAddonPriceArs: toArsPriceInput(plan?.deliveryAddonPriceArs),
   };
+}
+
+/** The functions ticked when the form opens (a fresh array: the form edits it). */
+function initialPricingFeatures(plan: Plan | undefined, catalogCodes: readonly string[] | undefined): string[] {
+  if (!plan) return catalogCodes ? [...catalogCodes] : [];
+  const listed = plan.pricingFeatures ?? [];
+  return catalogCodes ? keepCatalogCodes(listed, catalogCodes) : [...listed];
 }
 
 /**
@@ -320,8 +334,18 @@ export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
 const toLimit = (value: number | null, unlimited: boolean): number =>
   unlimited ? -1 : (value as number);
 
+/** What the payload builders need besides the form values. */
+export type PlanPayloadOptions = {
+  /**
+   * The codes of the pricing-page catalog, in its order, or `undefined` when it could not be read. The ticked
+   * functions are sent in that order and only if the catalog still has them. Without the catalog the list is
+   * left out: an update keeps the plan's list, a create takes the whole catalog (the backend's default).
+   */
+  catalogCodes?: readonly string[];
+};
+
 /** Campos que comparten el alta y la edición. */
-function buildPlanFields(values: PlanFormValues) {
+function buildPlanFields(values: PlanFormValues, { catalogCodes }: PlanPayloadOptions) {
   return {
     displayName: values.displayName,
     description: values.description,
@@ -337,7 +361,7 @@ function buildPlanFields(values: PlanFormValues) {
     yearlyPriceUsd: values.yearlyPriceUsd,
     monthlyPriceArs: parseArsPriceInput(values.monthlyPriceArs),
     yearlyPriceArs: parseArsPriceInput(values.yearlyPriceArs),
-    ...buildPricingPageFields(values),
+    ...buildPricingPageFields(values, catalogCodes),
   };
 }
 
@@ -345,12 +369,12 @@ function buildPlanFields(values: PlanFormValues) {
  * Lo que dice la página de precios. `supportOnboarding: null` (sin soporte) y `deliveryAddonPriceArs: null`
  * (sin extra) viajan siempre: en un PUT son la orden de borrar. WhatsApp nunca viaja tildado sin soporte.
  */
-function buildPricingPageFields(values: PlanFormValues) {
+function buildPricingPageFields(values: PlanFormValues, catalogCodes: readonly string[] | undefined) {
   const supportOnboarding = fromSupportChoice(values.supportOnboarding);
   return {
     recommended: values.recommended,
     sellable: values.sellable,
-    pricingFeatures: PRICING_FEATURES.filter((feature) => values.pricingFeatures.includes(feature)),
+    ...(catalogCodes ? { pricingFeatures: keepCatalogCodes(values.pricingFeatures, catalogCodes) } : {}),
     supportOnboarding,
     supportWhatsapp: supportOnboarding === null ? false : values.supportWhatsapp,
     deliveryAddonPriceArs: parseArsPriceInput(values.deliveryAddonPriceArs),
@@ -372,11 +396,11 @@ export function haveModulesChanged(values: PlanFormValues, plan: Plan): boolean 
  * Cuerpo de POST /plans: incluye el tipo de plan y los módulos (en orden, sin repetidos; una lista
  * vacía se manda tal cual: un plan sin módulos).
  */
-export function buildCreatePlanPayload(values: PlanFormValues): CreatePlanDto {
+export function buildCreatePlanPayload(values: PlanFormValues, options: PlanPayloadOptions = {}): CreatePlanDto {
   return {
     // The select only offers PLAN_TYPES, and the backend validates the value anyway.
     planType: values.planType as CreatePlanDto["planType"],
-    ...buildPlanFields(values),
+    ...buildPlanFields(values, options),
     includedModules: toCanonicalPlanModules(values.includedModules),
     active: values.active ?? true,
   };
@@ -391,13 +415,16 @@ export function buildCreatePlanPayload(values: PlanFormValues): CreatePlanDto {
  * que sabe mostrar. Por eso solo viaja si se tocó el grupo (`modulesTouched`, ver `haveModulesChanged`):
  * guardar un precio no debe tocar los módulos del plan, ni los que esta pantalla no conoce ni los de
  * un plan que no trajo la lista. Cuando viaja es la lista completa, en orden; `[]` es un plan sin módulos.
+ *
+ * `pricingFeatures` also replaces the whole list, and the form only knows it if it could read the function catalog:
+ * without `catalogCodes` it does not travel and the plan keeps its own (see `PlanPayloadOptions`).
  */
 export function buildUpdatePlanPayload(
   values: PlanFormValues,
-  { modulesTouched = false }: { modulesTouched?: boolean } = {}
+  { modulesTouched = false, ...options }: { modulesTouched?: boolean } & PlanPayloadOptions = {}
 ): UpdatePlanPayload {
   return {
-    ...buildPlanFields(values),
+    ...buildPlanFields(values, options),
     ...(modulesTouched ? { includedModules: toCanonicalPlanModules(values.includedModules) } : {}),
     ...(values.active === undefined ? {} : { active: values.active }),
   };

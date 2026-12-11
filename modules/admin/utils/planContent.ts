@@ -1,32 +1,7 @@
 import type { Schemas } from "@/types/api";
 
-/** Lo que la página pública de precios puede decir que tiene un plan. */
-export type PricingFeature = Schemas["PricingFeature"];
-
 /** Cómo acompaña OrderNow la puesta en marcha de un restaurante en un plan con soporte. */
 export type SupportOnboarding = Schemas["SupportOnboarding"];
-
-/**
- * Los rótulos de las funciones de la página de precios. Es texto comercial: lo que anuncia el plan, no lo que
- * impone (eso lo hacen los límites y los módulos). El orden de las claves es el orden en que se ofrecen.
- * Con `Record`, una función nueva del backend no compila hasta que acá se le ponga su rótulo.
- */
-const PRICING_FEATURE_LABELS: Record<PricingFeature, string> = {
-  QR: "Carta online con QR",
-  KITCHEN: "Cocina y caja en tiempo real",
-  TABLES: "Salón y mesas con pedidos por mesa",
-  OPTIONS: "Extras y opciones en cada plato",
-  PROMOTIONS: "Promociones y descuentos",
-  PAYMENTS: "Pagos online a tu propia cuenta",
-  BRAND: "Carta con el estilo de tu negocio y filtro de alérgenos",
-  ACCOUNTS: "Cuentas, favoritos y seguimiento para tus clientes",
-  SPLIT: "Cada comensal paga su parte desde la mesa",
-};
-
-/** Las nueve funciones, en el orden en que las lee la página de precios. */
-export const PRICING_FEATURES = Object.keys(PRICING_FEATURE_LABELS) as [PricingFeature, ...PricingFeature[]];
-
-export const pricingFeatureLabel = (feature: PricingFeature): string => PRICING_FEATURE_LABELS[feature];
 
 /** Los niveles de soporte, del que menos acompaña al que más. */
 const SUPPORT_LABELS: Record<SupportOnboarding, string> = {

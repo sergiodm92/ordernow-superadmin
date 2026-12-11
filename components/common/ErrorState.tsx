@@ -28,7 +28,7 @@ export const ErrorState = ({ message, onRetry, retryLabel = 'Reintentar', size =
       {message}
     </p>
     {onRetry && (
-      <Button variant="outline" size="sm" onClick={onRetry}>
+      <Button type="button" variant="outline" size="sm" onClick={onRetry}>
         {retryLabel}
       </Button>
     )}

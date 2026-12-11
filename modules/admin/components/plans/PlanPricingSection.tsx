@@ -1,6 +1,9 @@
 "use client";
 
+import { useId } from "react";
 import type { UseFormReturn } from "react-hook-form";
+import { Settings2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   FormControl,
@@ -11,17 +14,15 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { ErrorState } from "@/components/common/ErrorState";
 import { FORM_INPUT_CLASS, SWITCH_ROW_CLASS } from "@/components/common/formStyles";
-import {
-  NO_SUPPORT,
-  PRICING_FEATURES,
-  SUPPORT_CHOICES,
-  type SupportChoice,
-  pricingFeatureLabel,
-} from "../../utils/planContent";
+import { usePricingFeatures } from "../../hooks/usePlatformSettings";
+import { NO_SUPPORT, SUPPORT_CHOICES, type SupportChoice } from "../../utils/planContent";
 import type { PlanFormValues } from "../../validations/planValidation";
 import { ArsPriceField } from "./PlanArsPriceField";
+import { PricingFeaturesDialog } from "./PricingFeaturesDialog";
 
 const SUPPORT_HELP =
   "Todo plan con soporte incluye el chat 24/7 y el asistente con IA; lo que cambia es el acompañamiento de la puesta en marcha. Sin soporte, el plan no tiene ni el chat.";
@@ -57,44 +58,96 @@ function SwitchRow({
   );
 }
 
-/** Las casillas de lo que dice la página de precios que tiene el plan. */
-function PricingFeaturesField({ form }: { form: UseFormReturn<PlanFormValues> }) {
+/** What happens to the list of functions while the catalog cannot be read: it is saved without touching it. */
+const unreadCatalogNote = (isEditing: boolean) =>
+  isEditing
+    ? "Mientras no se pueda leer, el plan se guarda sin cambiar su lista de funciones."
+    : "Mientras no se pueda leer, el plan se crea con todas las funciones.";
+
+/**
+ * The boxes for what the pricing page says the plan has: one per function of the catalog (the catalog is
+ * editable and is managed from the "Administrar funciones" button, right here). The field value is the
+ * ticked codes.
+ */
+function PricingFeaturesField({ form, isEditing }: { form: UseFormReturn<PlanFormValues>; isEditing: boolean }) {
+  const titleId = useId();
+  const { data: catalog, isLoading, isError, refetch } = usePricingFeatures();
+
   return (
     <FormField
       control={form.control}
       name="pricingFeatures"
       render={({ field }) => (
         <FormItem>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium leading-none">Qué incluye (lo que dice la página de precios)</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {PRICING_FEATURES.map((feature) => {
-                const id = `pricing-feature-${feature}`;
-                const checked = field.value.includes(feature);
-                return (
-                  <div
-                    key={feature}
-                    className="flex items-center gap-2 rounded-lg border border-zinc-200/60 p-3 dark:border-white/10"
-                  >
-                    <Checkbox
-                      id={id}
-                      checked={checked}
-                      onCheckedChange={(next) =>
-                        field.onChange(next ? [...field.value, feature] : field.value.filter((item) => item !== feature))
-                      }
-                    />
-                    <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
-                      {pricingFeatureLabel(feature)}
-                    </label>
-                  </div>
-                );
-              })}
+          <div role="group" aria-labelledby={titleId} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span id={titleId} className="text-sm font-medium leading-none">
+                Qué incluye (lo que dice la página de precios)
+              </span>
+              <PricingFeaturesDialog
+                trigger={
+                  <Button type="button" variant="outline" size="sm">
+                    <Settings2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Administrar funciones
+                  </Button>
+                }
+              />
             </div>
+            {isLoading ? (
+              <div role="status" aria-label="Cargando las funciones" className="grid gap-2 sm:grid-cols-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            ) : isError || !catalog ? (
+              <div className="space-y-1">
+                <ErrorState
+                  size="card"
+                  message="No se pudieron cargar las funciones de la página de precios."
+                  onRetry={() => refetch()}
+                />
+                <p className="text-xs text-muted-foreground">{unreadCatalogNote(isEditing)}</p>
+              </div>
+            ) : catalog.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Todavía no hay funciones en la lista. Agregalas con «Administrar funciones».
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {catalog.map(({ code, labelEs, labelEn }) => {
+                  const id = `pricing-feature-${code}`;
+                  return (
+                    <div
+                      key={code}
+                      className="flex items-center gap-2 rounded-lg border border-zinc-200/60 p-3 dark:border-white/10"
+                    >
+                      <Checkbox
+                        id={id}
+                        aria-describedby={`${id}-en`}
+                        checked={field.value.includes(code)}
+                        onCheckedChange={(next) =>
+                          field.onChange(
+                            next ? [...field.value, code] : field.value.filter((item) => item !== code)
+                          )
+                        }
+                      />
+                      <div className="min-w-0 leading-snug">
+                        <label htmlFor={id} className="cursor-pointer text-sm">
+                          {labelEs}
+                        </label>
+                        <p id={`${id}-en`} lang="en" className="text-xs text-muted-foreground">
+                          {labelEn}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             <FormDescription>
               Es lo que se anuncia: no activa ni bloquea nada. Lo que el plan permite de verdad lo definen los
               límites y los módulos.
             </FormDescription>
-          </fieldset>
+          </div>
           <FormMessage />
         </FormItem>
       )}
@@ -162,7 +215,7 @@ function SupportFields({ form }: { form: UseFormReturn<PlanFormValues> }) {
 }
 
 /** "Página de precios": lo que anuncia la página pública de este plan. Nada de esto activa ni bloquea funciones. */
-export function PlanPricingSection({ form }: { form: UseFormReturn<PlanFormValues> }) {
+export function PlanPricingSection({ form, isEditing }: { form: UseFormReturn<PlanFormValues>; isEditing: boolean }) {
   return (
     <div className="space-y-4">
       <h4 className="text-sm font-medium text-zinc-900 dark:text-white">Página de precios</h4>
@@ -180,7 +233,7 @@ export function PlanPricingSection({ form }: { form: UseFormReturn<PlanFormValue
         help="Si lo apagás, el plan deja de ofrecerse en la página de precios y al elegir plan. Los restaurantes que ya lo tienen lo conservan y se les siguen registrando pagos."
       />
 
-      <PricingFeaturesField form={form} />
+      <PricingFeaturesField form={form} isEditing={isEditing} />
       <SupportFields form={form} />
 
       <ArsPriceField
