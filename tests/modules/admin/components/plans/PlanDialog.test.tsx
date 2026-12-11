@@ -40,11 +40,11 @@ const renderWithClient = (ui: ReactElement) => {
 };
 
 /** Se abre como lo hace la página de planes: con el plan a editar y sin disparador. */
-const renderEdit = (plan: Plan = makePlan()) => {
+const renderEdit = (plan: Plan = makePlan(), plans: Plan[] = []) => {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   const onClose = vi.fn();
   renderWithClient(
-    <PlanDialog plan={plan} title="Editar plan" onSubmit={onSubmit} onClose={onClose} trigger={null} />
+    <PlanDialog plans={plans} plan={plan} title="Editar plan" onSubmit={onSubmit} onClose={onClose} trigger={null} />
   );
   return { onSubmit, onClose, user: userEvent.setup() };
 };
@@ -1399,7 +1399,7 @@ describe("PlanDialog: página de precios", () => {
     }
     expect(
       screen.getByText(
-        "Es lo que se anuncia: no activa ni bloquea nada. Lo que el plan permite de verdad lo definen los límites y los módulos."
+        "Es lo que se anuncia: no activa ni bloquea nada. Lo que el plan permite de verdad lo definen los límites y los módulos. La página de precios muestra cada plan como «Todo lo del plan anterior, más:» y las funciones que tildes acá."
       )
     ).toBeInTheDocument();
   });
@@ -1722,5 +1722,72 @@ describe("PlanDialog: página de precios", () => {
     expect(await screen.findByText(ARS_PRICE_MESSAGES.max)).toBeInTheDocument();
 
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlanDialog: cada plan carga solo lo que suma al de abajo", () => {
+  const free = makePlan({ id: 1, planType: "FREE", displayName: "Gratis", pricingFeatures: ["QR", "KITCHEN"] });
+  const light = makePlan({ id: 2, planType: "LIGHT", displayName: "Light", pricingFeatures: ["OPTIONS"] });
+  const pro = makePlan({ id: 3, planType: "PRO", displayName: "Pro", pricingFeatures: ["TABLES", "SPLIT"] });
+  const enterprise = makePlan({ id: 4, planType: "ENTERPRISE", displayName: "Enterprise", pricingFeatures: [] });
+
+  it("no ofrece las funciones que ya incluyen los planes de abajo y lo avisa", async () => {
+    renderEdit(pro, [free, light, pro, enterprise]);
+
+    expect(await featureBox("Salón y mesas con pedidos por mesa")).toBeChecked();
+    expect(await featureBox("Cada comensal paga su parte desde la mesa")).toBeChecked();
+    expect(await featureBox("Promociones y descuentos")).not.toBeChecked();
+    for (const covered of ["Carta online con QR", "Cocina y caja en tiempo real", "Extras y opciones en cada plato"]) {
+      expect(screen.queryByRole("checkbox", { name: covered })).toBeNull();
+    }
+    expect(screen.getByTestId("inherited-features-note")).toHaveTextContent(
+      "Se ocultan 3 funciones que ya las incluyen los planes de abajo (Gratis, Light)"
+    );
+  });
+
+  it("el primer plan ofrece todo el catálogo y no dice nada de lo heredado", async () => {
+    renderEdit(free, [free, light, pro]);
+
+    expect(await featureBox("Carta online con QR")).toBeChecked();
+    expect(await featureBox("Cada comensal paga su parte desde la mesa")).not.toBeChecked();
+    expect(screen.queryByTestId("inherited-features-note")).toBeNull();
+  });
+
+  it("guarda solo lo que el plan suma: lo que ya listan los de abajo no se repite, aunque el plan lo tuviera cargado", async () => {
+    const { onSubmit, user } = renderEdit(
+      makePlan({ ...pro, pricingFeatures: ["QR", "KITCHEN", "OPTIONS", "TABLES"] }),
+      [free, light, pro]
+    );
+
+    await user.click(await featureBox("Promociones y descuentos"));
+    await user.click(screen.getByRole("button", { name: "Actualizar plan" }));
+
+    expect(lastPayload(onSubmit).pricingFeatures).toEqual(["TABLES", "PROMOTIONS"]);
+  });
+
+  it("no cuenta como plan de abajo a uno apagado ni a uno que ya no se vende: la página de precios no lo muestra", async () => {
+    const hidden = makePlan({ ...light, sellable: false });
+    const off = makePlan({ id: 9, planType: "BASIC", displayName: "Basic", active: false, pricingFeatures: ["PAYMENTS"] });
+    renderEdit(pro, [free, hidden, off, pro]);
+
+    expect(await featureBox("Extras y opciones en cada plato")).not.toBeChecked();
+    expect(await featureBox("Pagos online a tu propia cuenta")).not.toBeChecked();
+    expect(screen.getByTestId("inherited-features-note")).toHaveTextContent("(Gratis)");
+  });
+
+  it("al crear, lo que se ofrece depende del tipo de plan que se elige", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderWithClient(
+      <PlanDialog plans={[free, light]} title="Crear plan" onSubmit={onSubmit} trigger={<button>Abrir</button>} />
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await featureBox("Carta online con QR");
+
+    await user.click(screen.getByLabelText("Tipo de plan"));
+    await user.click(await screen.findByRole("option", { name: "PRO" }));
+
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Carta online con QR" })).toBeNull());
+    expect(await featureBox("Salón y mesas con pedidos por mesa")).toBeInTheDocument();
   });
 });

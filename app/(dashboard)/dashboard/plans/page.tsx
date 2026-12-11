@@ -63,6 +63,7 @@ export default function PlansPage() {
               }
             />
             <PlanDialog
+              plans={plans}
               title="Nuevo plan"
               onSubmit={async (payload) => {
                 await createPlan.mutateAsync(payload);
@@ -92,6 +93,7 @@ export default function PlansPage() {
 
       {editingPlan && (
         <PlanDialog
+          plans={plans}
           plan={editingPlan}
           title="Editar plan"
           onSubmit={handleUpdatePlan}
@@ -112,8 +114,8 @@ export default function PlansPage() {
       >
         <InlineNotice tone="warning">
           El backend no elimina un plan que alguna suscripción o intento de pago todavía use. Para sacarlo del
-          catálogo sin borrarlo, edítalo y apaga el interruptor «Activo». Un tipo eliminado se vuelve a crear con sus
-          valores de fábrica la próxima vez que arranque el servidor.
+          catálogo sin borrarlo, edítalo y apaga el interruptor «Activo». Un plan eliminado no vuelve solo: el servidor
+          solo crea los planes de fábrica cuando la base está vacía.
         </InlineNotice>
       </ConfirmDialog>
     </div>

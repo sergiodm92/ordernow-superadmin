@@ -42,6 +42,7 @@ import {
 } from "../../validations/planValidation";
 import { usePricingFeatures } from "../../hooks/usePlatformSettings";
 import { getApiFieldError } from "../../utils/apiError";
+import { codesListedBy, plansBelow } from "../../utils/planChain";
 import { pricingFeatureCodes } from "../../utils/pricingFeatures";
 import {
   PLAN_MODULES,
@@ -227,6 +228,8 @@ function PlanModulesField({
 }
 
 type PlanDialogBaseProps = {
+  /** Every plan: the ones below this one are already included in it, so its list of functions only offers what they lack. */
+  plans?: readonly Plan[];
   trigger?: ReactNode;
   title: string;
   onClose?: () => void;
@@ -247,7 +250,7 @@ type PlanDialogProps = PlanDialogBaseProps &
   );
 
 export function PlanDialog(props: PlanDialogProps) {
-  const { plan, trigger, title, onClose } = props;
+  const { plan, trigger, title, onClose, plans = [] } = props;
   const [open, setOpen] = useState(!!plan);
 
   useEffect(() => {
@@ -280,14 +283,24 @@ export function PlanDialog(props: PlanDialogProps) {
     form.setValue("pricingFeatures", getPlanFormDefaults(plan, catalogCodes).pricingFeatures);
   }, [catalogCodes, form, plan]);
 
+  // Each plan stores only what it adds to the plan below ("Todo lo del plan anterior, más:"): the lines the lower plans
+  // already list are not offered here and are not saved again
+  const planType = form.watch("planType");
+  const lowerPlans = useMemo(() => plansBelow(plans, planType, plan?.id), [plans, planType, plan?.id]);
+  const coveredCodes = useMemo(() => codesListedBy(lowerPlans), [lowerPlans]);
+
   const handleSubmit = async (data: PlanFormValues) => {
     try {
       if (props.plan) {
         await props.onSubmit(
-          buildUpdatePlanPayload(data, { modulesTouched: haveModulesChanged(data, props.plan), catalogCodes })
+          buildUpdatePlanPayload(data, {
+            modulesTouched: haveModulesChanged(data, props.plan),
+            catalogCodes,
+            coveredCodes,
+          })
         );
       } else {
-        await props.onSubmit(buildCreatePlanPayload(data, { catalogCodes }));
+        await props.onSubmit(buildCreatePlanPayload(data, { catalogCodes, coveredCodes }));
       }
     } catch (error) {
       // The failure is already toasted (the axios interceptor shows the backend's message): the
@@ -507,7 +520,7 @@ export function PlanDialog(props: PlanDialogProps) {
             )}
           />
 
-          <PlanPricingSection form={form} isEditing={isEditing} />
+          <PlanPricingSection form={form} isEditing={isEditing} coveredCodes={coveredCodes} lowerPlans={lowerPlans} />
 
           <FormField
             control={form.control}

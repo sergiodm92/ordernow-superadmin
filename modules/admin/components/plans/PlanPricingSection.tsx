@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { ErrorState } from "@/components/common/ErrorState";
 import { FORM_INPUT_CLASS, SWITCH_ROW_CLASS } from "@/components/common/formStyles";
 import { usePricingFeatures } from "../../hooks/usePlatformSettings";
+import type { Plan } from "../../types/plan";
 import { NO_SUPPORT, SUPPORT_CHOICES, type SupportChoice } from "../../utils/planContent";
 import type { PlanFormValues } from "../../validations/planValidation";
 import { ArsPriceField } from "./PlanArsPriceField";
@@ -64,14 +65,36 @@ const unreadCatalogNote = (isEditing: boolean) =>
     ? "Mientras no se pueda leer, el plan se guarda sin cambiar su lista de funciones."
     : "Mientras no se pueda leer, el plan se crea con todas las funciones.";
 
+/** Says which lines are not offered because a plan below already lists them, and what is left to tick. */
+function inheritedNote(lowerPlans: readonly Plan[], inherited: number, left: number): string {
+  const names = lowerPlans.map((plan) => plan.displayName).join(", ");
+  const lines = inherited === 1 ? "1 función" : `${inherited} funciones`;
+  const verb = inherited === 1 ? "ya la incluye" : "ya las incluyen";
+  const rest = left === 0 ? " No queda ninguna por sumar." : "";
+  return `Se ocultan ${lines} que ${verb} los planes de abajo (${names}): este plan las hereda.${rest}`;
+}
+
 /**
  * The boxes for what the pricing page says the plan has: one per function of the catalog (the catalog is
  * editable and is managed from the "Administrar funciones" button, right here). The field value is the
- * ticked codes.
+ * ticked codes. Each plan shows everything the plans below it list plus its own lines, so the lines those
+ * plans already list are not offered here (they are inherited): only what the plan can still add.
  */
-function PricingFeaturesField({ form, isEditing }: { form: UseFormReturn<PlanFormValues>; isEditing: boolean }) {
+function PricingFeaturesField({
+  form,
+  isEditing,
+  coveredCodes,
+  lowerPlans,
+}: {
+  form: UseFormReturn<PlanFormValues>;
+  isEditing: boolean;
+  coveredCodes: ReadonlySet<string>;
+  lowerPlans: readonly Plan[];
+}) {
   const titleId = useId();
   const { data: catalog, isLoading, isError, refetch } = usePricingFeatures();
+  const offered = catalog?.filter(({ code }) => !coveredCodes.has(code)) ?? [];
+  const inherited = (catalog?.length ?? 0) - offered.length;
 
   return (
     <FormField
@@ -112,40 +135,48 @@ function PricingFeaturesField({ form, isEditing }: { form: UseFormReturn<PlanFor
                 Todavía no hay funciones en la lista. Agregalas con «Administrar funciones».
               </p>
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {catalog.map(({ code, labelEs, labelEn }) => {
-                  const id = `pricing-feature-${code}`;
-                  return (
-                    <div
-                      key={code}
-                      className="flex items-center gap-2 rounded-lg border border-zinc-200/60 p-3 dark:border-white/10"
-                    >
-                      <Checkbox
-                        id={id}
-                        aria-describedby={`${id}-en`}
-                        checked={field.value.includes(code)}
-                        onCheckedChange={(next) =>
-                          field.onChange(
-                            next ? [...field.value, code] : field.value.filter((item) => item !== code)
-                          )
-                        }
-                      />
-                      <div className="min-w-0 leading-snug">
-                        <label htmlFor={id} className="cursor-pointer text-sm">
-                          {labelEs}
-                        </label>
-                        <p id={`${id}-en`} lang="en" className="text-xs text-muted-foreground">
-                          {labelEn}
-                        </p>
+              <>
+                {inherited > 0 && (
+                  <p className="text-sm text-muted-foreground" data-testid="inherited-features-note">
+                    {inheritedNote(lowerPlans, inherited, offered.length)}
+                  </p>
+                )}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {offered.map(({ code, labelEs, labelEn }) => {
+                    const id = `pricing-feature-${code}`;
+                    return (
+                      <div
+                        key={code}
+                        className="flex items-center gap-2 rounded-lg border border-zinc-200/60 p-3 dark:border-white/10"
+                      >
+                        <Checkbox
+                          id={id}
+                          aria-describedby={`${id}-en`}
+                          checked={field.value.includes(code)}
+                          onCheckedChange={(next) =>
+                            field.onChange(
+                              next ? [...field.value, code] : field.value.filter((item) => item !== code)
+                            )
+                          }
+                        />
+                        <div className="min-w-0 leading-snug">
+                          <label htmlFor={id} className="cursor-pointer text-sm">
+                            {labelEs}
+                          </label>
+                          <p id={`${id}-en`} lang="en" className="text-xs text-muted-foreground">
+                            {labelEn}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
             <FormDescription>
               Es lo que se anuncia: no activa ni bloquea nada. Lo que el plan permite de verdad lo definen los
-              límites y los módulos.
+              límites y los módulos. La página de precios muestra cada plan como «Todo lo del plan anterior, más:» y
+              las funciones que tildes acá.
             </FormDescription>
           </div>
           <FormMessage />
@@ -215,7 +246,17 @@ function SupportFields({ form }: { form: UseFormReturn<PlanFormValues> }) {
 }
 
 /** "Página de precios": lo que anuncia la página pública de este plan. Nada de esto activa ni bloquea funciones. */
-export function PlanPricingSection({ form, isEditing }: { form: UseFormReturn<PlanFormValues>; isEditing: boolean }) {
+export function PlanPricingSection({
+  form,
+  isEditing,
+  coveredCodes,
+  lowerPlans,
+}: {
+  form: UseFormReturn<PlanFormValues>;
+  isEditing: boolean;
+  coveredCodes: ReadonlySet<string>;
+  lowerPlans: readonly Plan[];
+}) {
   return (
     <div className="space-y-4">
       <h4 className="text-sm font-medium text-zinc-900 dark:text-white">Página de precios</h4>
@@ -233,7 +274,7 @@ export function PlanPricingSection({ form, isEditing }: { form: UseFormReturn<Pl
         help="Si lo apagás, el plan deja de ofrecerse en la página de precios y al elegir plan. Los restaurantes que ya lo tienen lo conservan y se les siguen registrando pagos."
       />
 
-      <PricingFeaturesField form={form} isEditing={isEditing} />
+      <PricingFeaturesField form={form} isEditing={isEditing} coveredCodes={coveredCodes} lowerPlans={lowerPlans} />
       <SupportFields form={form} />
 
       <ArsPriceField

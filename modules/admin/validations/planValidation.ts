@@ -342,10 +342,15 @@ export type PlanPayloadOptions = {
    * left out: an update keeps the plan's list, a create takes the whole catalog (the backend's default).
    */
   catalogCodes?: readonly string[];
+  /**
+   * The codes the plans below already list. The page shows each plan with everything the ones under it list plus its own
+   * lines, so the plan stores only what it adds and these are left out of its list.
+   */
+  coveredCodes?: ReadonlySet<string>;
 };
 
 /** Campos que comparten el alta y la edición. */
-function buildPlanFields(values: PlanFormValues, { catalogCodes }: PlanPayloadOptions) {
+function buildPlanFields(values: PlanFormValues, { catalogCodes, coveredCodes }: PlanPayloadOptions) {
   return {
     displayName: values.displayName,
     description: values.description,
@@ -361,7 +366,7 @@ function buildPlanFields(values: PlanFormValues, { catalogCodes }: PlanPayloadOp
     yearlyPriceUsd: values.yearlyPriceUsd,
     monthlyPriceArs: parseArsPriceInput(values.monthlyPriceArs),
     yearlyPriceArs: parseArsPriceInput(values.yearlyPriceArs),
-    ...buildPricingPageFields(values, catalogCodes),
+    ...buildPricingPageFields(values, catalogCodes, coveredCodes),
   };
 }
 
@@ -369,12 +374,19 @@ function buildPlanFields(values: PlanFormValues, { catalogCodes }: PlanPayloadOp
  * Lo que dice la página de precios. `supportOnboarding: null` (sin soporte) y `deliveryAddonPriceArs: null`
  * (sin extra) viajan siempre: en un PUT son la orden de borrar. WhatsApp nunca viaja tildado sin soporte.
  */
-function buildPricingPageFields(values: PlanFormValues, catalogCodes: readonly string[] | undefined) {
+function buildPricingPageFields(
+  values: PlanFormValues,
+  catalogCodes: readonly string[] | undefined,
+  coveredCodes: ReadonlySet<string> | undefined
+) {
   const supportOnboarding = fromSupportChoice(values.supportOnboarding);
   return {
     recommended: values.recommended,
     sellable: values.sellable,
-    ...(catalogCodes ? { pricingFeatures: keepCatalogCodes(values.pricingFeatures, catalogCodes) } : {}),
+    // Only what the plan adds: what the plans below already list is inherited, so it is not stored again
+    ...(catalogCodes
+      ? { pricingFeatures: keepCatalogCodes(values.pricingFeatures, catalogCodes).filter((code) => !coveredCodes?.has(code)) }
+      : {}),
     supportOnboarding,
     supportWhatsapp: supportOnboarding === null ? false : values.supportWhatsapp,
     deliveryAddonPriceArs: parseArsPriceInput(values.deliveryAddonPriceArs),

@@ -1,7 +1,7 @@
 import type { Plan } from "../types/plan";
 import { PLAN_TYPES } from "../validations/planValidation";
 
-const tierIndex = (planType: string): number => {
+export const tierIndex = (planType: string): number => {
   const index = (PLAN_TYPES as readonly string[]).indexOf(planType);
   return index === -1 ? PLAN_TYPES.length : index;
 };
