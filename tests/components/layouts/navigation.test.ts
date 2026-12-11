@@ -32,6 +32,7 @@ describe("NAV_SECTIONS", () => {
       "/dashboard/establishments",
       "/dashboard/employees",
       "/dashboard/chat",
+      "/dashboard/contact",
       "/dashboard/roles",
       "/dashboard/permissions",
       "/dashboard/subscribers",
@@ -68,6 +69,13 @@ describe("NAV_SECTIONS", () => {
     expect(isNavItemActive("/dashboard/payments", "/dashboard/payments")).toBe(true);
   });
 
+  it("los datos de contacto de OrderNow van en 'Plataforma', sin contador", () => {
+    const platform = NAV_SECTIONS.find((section) => section.label === "Plataforma");
+    const contact = platform?.items.find((item) => item.href === "/dashboard/contact");
+    expect(contact?.label).toBe("Datos de contacto");
+    expect(contact?.badge).toBeUndefined();
+  });
+
   it("el chat va en 'Plataforma'; él y los comprobantes son los únicos items con contador en vivo", () => {
     const platform = NAV_SECTIONS.find((section) => section.label === "Plataforma");
     expect(platform?.items.map((item) => item.href)).toContain("/dashboard/chat");
@@ -84,6 +92,7 @@ describe("NAV_SECTIONS", () => {
       "Establecimientos",
       "Empleados",
       "Chat con restaurantes",
+      "Datos de contacto",
       "Roles",
       "Permisos",
       "Suscripciones",

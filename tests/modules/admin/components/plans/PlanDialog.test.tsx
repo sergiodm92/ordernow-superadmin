@@ -60,7 +60,7 @@ describe("PlanDialog en modo edición", () => {
     renderEdit();
 
     await screen.findByLabelText("Tipo de plan");
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Tipo de plan" })).not.toBeInTheDocument();
   });
 
   it("al guardar llama a onSubmit sin planType", async () => {
@@ -97,6 +97,12 @@ describe("PlanDialog en modo edición", () => {
       yearlyPriceUsd: 99.9,
       monthlyPriceArs: 29900,
       yearlyPriceArs: null,
+      recommended: false,
+      sellable: true,
+      pricingFeatures: ["QR", "KITCHEN", "TABLES"],
+      supportOnboarding: "SESSION",
+      supportWhatsapp: false,
+      deliveryAddonPriceArs: null,
       active: true,
     });
   });
@@ -610,7 +616,7 @@ describe("PlanDialog: límite de cartas", () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     await user.click(await screen.findByRole("option", { name: "FREE" }));
     await user.type(screen.getByLabelText("Nombre"), "Gratis");
     await user.type(screen.getByLabelText("Descripción"), "Solo la carta online");
@@ -726,7 +732,7 @@ describe("PlanDialog en modo alta", () => {
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
     expect(await screen.findByLabelText("Tipo de plan")).toBeEnabled();
-    expect(screen.getByRole("combobox")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Tipo de plan" })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
@@ -740,7 +746,7 @@ describe("PlanDialog en modo alta", () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     await user.click(await screen.findByRole("option", { name: "BASIC" }));
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
@@ -758,11 +764,43 @@ describe("PlanDialog en modo alta", () => {
     });
   });
 
+  it("ofrece también el tipo LIGHT, que el alta no tenía", async () => {
+    const { user } = renderCreate();
+
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
+
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  });
+
+  it("nace a la venta, sin recomendar, con las nueve funciones, sin soporte y sin delivery como extra", async () => {
+    const { onSubmit, user } = renderCreate();
+
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
+    await user.click(await screen.findByRole("option", { name: "LIGHT" }));
+    await user.type(screen.getByLabelText("Nombre"), "Light");
+    await user.type(screen.getByLabelText("Descripción"), "Plan light");
+    await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({
+      planType: "LIGHT",
+      recommended: false,
+      sellable: true,
+      pricingFeatures: ["QR", "KITCHEN", "TABLES", "OPTIONS", "PROMOTIONS", "PAYMENTS", "BRAND", "ACCOUNTS", "SPLIT"],
+      supportOnboarding: null,
+      supportWhatsapp: false,
+      deliveryAddonPriceArs: null,
+    });
+  });
+
   it("crea un plan con precios en ARS", async () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     await user.click(await screen.findByRole("option", { name: "PRO" }));
     await user.type(screen.getByLabelText("Nombre"), "Pro");
     await user.type(screen.getByLabelText("Descripción"), "Plan pro");
@@ -782,7 +820,7 @@ describe("PlanDialog en modo alta", () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
     await user.click(screen.getByRole("option", { name: "LIGHT" }));
@@ -798,7 +836,7 @@ describe("PlanDialog en modo alta", () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     await user.click(await screen.findByRole("option", { name: "BASIC" }));
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
@@ -826,7 +864,7 @@ describe("PlanDialog: módulos incluidos", () => {
   /** Opens the create dialog and fills what the form requires: the type, the name and the description. */
   const fillCreateForm = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     await user.click(await screen.findByRole("option", { name: "BASIC" }));
     await user.type(screen.getByLabelText("Nombre"), "Basic");
     await user.type(screen.getByLabelText("Descripción"), "Plan basico");
@@ -1241,5 +1279,243 @@ describe("PlanDialog: módulos incluidos", () => {
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
       expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["ORDERS", "KITCHEN", "TABLES"]);
     });
+  });
+});
+
+describe("PlanDialog: página de precios", () => {
+  const featureBox = (label: string) => screen.findByRole("checkbox", { name: label });
+  const supportSelect = () => screen.findByRole("combobox", { name: "Soporte" });
+  const whatsappBox = () => screen.findByRole("checkbox", { name: "Canal directo por WhatsApp" });
+
+  /** Elige un nivel en el select de soporte. */
+  const chooseSupport = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
+    await user.click(await supportSelect());
+    await user.click(await screen.findByRole("option", { name: label }));
+  };
+
+  it("explica el interruptor Recomendado y el interruptor Se vende", async () => {
+    renderEdit();
+
+    expect(await screen.findByRole("switch", { name: "Recomendado" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Se marca con «Recomendado» en la página de precios. Hay uno solo: si lo activás acá, se lo saca al plan que lo tenía."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Se vende" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Si lo apagás, el plan deja de ofrecerse en la página de precios y al elegir plan/)
+    ).toBeInTheDocument();
+  });
+
+  it("Recomendado y Se vende se abren con lo que trae el plan", async () => {
+    renderEdit(makePlan({ recommended: true, sellable: false }));
+
+    expect(await screen.findByRole("switch", { name: "Recomendado" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "Se vende" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("marcar Recomendado se guarda como recommended=true", async () => {
+    const { onSubmit, user } = renderEdit();
+
+    await user.click(await screen.findByRole("switch", { name: "Recomendado" }));
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("recommended", true);
+  });
+
+  it("apagar Se vende manda sellable=false y deja el plan activo", async () => {
+    const { onSubmit, user } = renderEdit();
+
+    await user.click(await screen.findByRole("switch", { name: "Se vende" }));
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({ sellable: false, active: true });
+  });
+
+  it("lista las nueve funciones con sus rótulos y avisa que no activan ni bloquean nada", async () => {
+    renderEdit(makePlan({ pricingFeatures: [] }));
+
+    await screen.findByText("Qué incluye (lo que dice la página de precios)");
+    const labels = [
+      "Carta online con QR",
+      "Cocina y caja en tiempo real",
+      "Salón y mesas con pedidos por mesa",
+      "Extras y opciones en cada plato",
+      "Promociones y descuentos",
+      "Pagos online a tu propia cuenta",
+      "Carta con el estilo de tu negocio y filtro de alérgenos",
+      "Cuentas, favoritos y seguimiento para tus clientes",
+      "Cada comensal paga su parte desde la mesa",
+    ];
+    for (const label of labels) {
+      expect(await featureBox(label)).not.toBeChecked();
+    }
+    expect(
+      screen.getByText(
+        "Es lo que se anuncia: no activa ni bloquea nada. Lo que el plan permite de verdad lo definen los límites y los módulos."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("tilda las funciones que el plan trae", async () => {
+    renderEdit(makePlan({ pricingFeatures: ["QR", "SPLIT"] }));
+
+    expect(await featureBox("Carta online con QR")).toBeChecked();
+    expect(await featureBox("Cada comensal paga su parte desde la mesa")).toBeChecked();
+    expect(await featureBox("Promociones y descuentos")).not.toBeChecked();
+  });
+
+  it("tildar y destildar funciones cambia la lista que se guarda, en el orden de la página", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR", "KITCHEN"] }));
+
+    await user.click(await featureBox("Cada comensal paga su parte desde la mesa"));
+    await user.click(await featureBox("Cocina y caja en tiempo real"));
+    await user.click(await featureBox("Promociones y descuentos"));
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", ["QR", "PROMOTIONS", "SPLIT"]);
+  });
+
+  it("destildar todas manda la lista vacía (es válida: la página no lista nada)", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ pricingFeatures: ["QR"] }));
+
+    await user.click(await featureBox("Carta online con QR"));
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("pricingFeatures", []);
+  });
+
+  it("el select de soporte ofrece Sin soporte y los tres niveles, y dice qué incluye todo soporte", async () => {
+    const { user } = renderEdit();
+
+    await user.click(await supportSelect());
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual(["Sin soporte", "Guía paso a paso", "Sesión para cargar la carta", "Sesión y seguimiento"]);
+    await user.keyboard("{Escape}");
+
+    expect(
+      screen.getByText(
+        "Todo plan con soporte incluye el chat 24/7 y el asistente con IA; lo que cambia es el acompañamiento de la puesta en marcha. Sin soporte, el plan no tiene ni el chat."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("se abre con el soporte del plan y guardar sin tocar lo conserva", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ supportOnboarding: "SESSION_FOLLOW_UP", supportWhatsapp: true }));
+
+    expect(await supportSelect()).toHaveTextContent("Sesión y seguimiento");
+    expect(await whatsappBox()).toBeChecked();
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({ supportOnboarding: "SESSION_FOLLOW_UP", supportWhatsapp: true });
+  });
+
+  it("cambiar el nivel de soporte se guarda", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ supportOnboarding: "SESSION" }));
+
+    await chooseSupport(user, "Guía paso a paso");
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("supportOnboarding", "GUIDE");
+  });
+
+  it("con soporte se puede tildar el canal directo por WhatsApp y se guarda", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ supportOnboarding: "GUIDE", supportWhatsapp: false }));
+
+    const whatsapp = await whatsappBox();
+    expect(whatsapp).toBeEnabled();
+    await user.click(whatsapp);
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({ supportOnboarding: "GUIDE", supportWhatsapp: true });
+  });
+
+  it("sin soporte, WhatsApp queda deshabilitado y destildado, y se guarda supportOnboarding=null", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ supportOnboarding: "SESSION", supportWhatsapp: true }));
+    expect(await whatsappBox()).toBeChecked();
+
+    await chooseSupport(user, "Sin soporte");
+
+    expect(await whatsappBox()).toBeDisabled();
+    expect(await whatsappBox()).not.toBeChecked();
+    expect(screen.getByText("Necesita que el plan tenga soporte.")).toBeInTheDocument();
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toMatchObject({ supportOnboarding: null, supportWhatsapp: false });
+  });
+
+  it("un plan sin soporte se abre con WhatsApp deshabilitado y, al volver a darle soporte, se habilita", async () => {
+    const { user } = renderEdit(makePlan({ supportOnboarding: null, supportWhatsapp: false }));
+
+    expect(await supportSelect()).toHaveTextContent("Sin soporte");
+    expect(await whatsappBox()).toBeDisabled();
+
+    await chooseSupport(user, "Sesión para cargar la carta");
+
+    expect(await whatsappBox()).toBeEnabled();
+  });
+
+  it("el precio del delivery como extra es un campo de pesos enteros: vacío = no se vende como extra", async () => {
+    renderEdit();
+
+    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
+    expect(addon).toHaveValue("");
+    expect(addon).toHaveAttribute("type", "text");
+    expect(addon).toHaveAttribute("inputmode", "numeric");
+    expect(screen.getByText(/Vacío = el delivery no se vende como extra/)).toBeInTheDocument();
+  });
+
+  it("guarda el precio del delivery como extra como entero y dice cómo lo va a guardar", async () => {
+    const { onSubmit, user } = renderEdit();
+    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
+
+    await user.type(addon, "12000");
+    expect(await screen.findByText("Se guardará como $ 12.000")).toBeInTheDocument();
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("deliveryAddonPriceArs", 12000);
+  });
+
+  it("vaciar el precio del extra manda null para borrarlo", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ deliveryAddonPriceArs: 12000 }));
+    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
+    expect(addon).toHaveValue("12000");
+
+    await user.clear(addon);
+    await submitEdit(user);
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(lastPayload(onSubmit)).toHaveProperty("deliveryAddonPriceArs", null);
+  });
+
+  it("rechaza un precio de extra con puntos, con 0 o que pasa el tope, y no guarda", async () => {
+    const { onSubmit, user } = renderEdit();
+    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
+
+    await user.type(addon, "12.000");
+    await submitEdit(user);
+    expect(await screen.findByText(ARS_PRICE_MESSAGES.format)).toBeInTheDocument();
+
+    await user.clear(addon);
+    await user.type(addon, "0");
+    await submitEdit(user);
+    expect(await screen.findByText(ARS_PRICE_MESSAGES.min)).toBeInTheDocument();
+
+    await user.clear(addon);
+    await user.type(addon, "100000000");
+    await submitEdit(user);
+    expect(await screen.findByText(ARS_PRICE_MESSAGES.max)).toBeInTheDocument();
+
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

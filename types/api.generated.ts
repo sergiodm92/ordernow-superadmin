@@ -1108,6 +1108,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/establishments/{id}/plan-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the plan usage and limits of one restaurant
+         * @description What the restaurant uses (menu items, tables, employees, categories, option groups, promotions, menus) next to the limits of ITS OWN plan, and whether that plan includes delivery. The plan is the effective plan of THIS restaurant, the one every limit gate reads: a paid plan in force, a free period or a payment registered for it, and FREE when nothing entitles it (a locked restaurant gets the FREE limits). A restaurant whose owner is a super admin (one of OrderNow itself) is never limited, as the gates treat it: every `max*` is -1 (unlimited) and `deliveryEnabled` is true, whatever `planType` says. Same shape as GET /subscriptions/usage, which is the owner-level view (summed over every restaurant of the owner, against the strongest plan among them): an owner whose restaurants are on different plans reads each restaurant here. The caller must own the restaurant, work at it as an active employee (any role: the screens that gate a creation are shown to the staff too), or hold `ROLE_SUPER_ADMIN`. No permission is required and the caller does not need to be a billing administrator.
+         */
+        get: operations["EstablishmentsController_getPlanUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/establishments/establishment-name/{name}": {
         parameters: {
             query?: never;
@@ -1117,7 +1137,7 @@ export interface paths {
         };
         /**
          * Get establishment by name
-         * @description Public lookup by exact, case-sensitive name (URL-encode it). Returns the full establishment, contact details included.
+         * @description Public lookup by name (URL-encode it): the exact name wins and, failing that, the one establishment that matches ignoring case. Returns the full establishment, contact details included.
          */
         get: operations["EstablishmentsController_findByName"];
         put?: never;
@@ -1137,7 +1157,7 @@ export interface paths {
         };
         /**
          * Get the look of the online menu
-         * @description Public lookup by exact, case-sensitive name (URL-encode it). Returns the main color, the background color and the type of letter the owner picked for the online menu; each one is null while the default applies.
+         * @description Public lookup by name (URL-encode it): the exact name wins and, failing that, the one establishment that matches ignoring case. Returns the main color, the background color and the type of letter the owner picked for the online menu; each one is null while the default applies.
          */
         get: operations["EstablishmentsController_findMenuAppearanceByName"];
         put?: never;
@@ -1157,7 +1177,7 @@ export interface paths {
         };
         /**
          * Get the title and the subtitle of the online menu
-         * @description Public lookup by exact, case-sensitive name (URL-encode it). Returns the title and the subtitle the owner wrote for the top of the online menu; `title` is null while the name of the establishment applies and `subtitle` is null while the default one ("Restaurante & Bar") applies, or an empty string when the owner took it away. `showLogo` is the owner's switch to draw the establishment's profile image to the left of them and `logoUrl` is that image (null while there is none).
+         * @description Public lookup by name (URL-encode it): the exact name wins and, failing that, the one establishment that matches ignoring case. Returns the title and the subtitle the owner wrote for the top of the online menu; `title` is null while the name of the establishment applies and `subtitle` is null while the default one ("Restaurante & Bar") applies, or an empty string when the owner took it away. `showLogo` is the owner's switch to draw the establishment's profile image to the left of them and `logoUrl` is that image (null while there is none).
          */
         get: operations["EstablishmentsController_findMenuHeaderByName"];
         put?: never;
@@ -3599,7 +3619,7 @@ export interface paths {
         put?: never;
         /**
          * Mail a sign-in code to a diner
-         * @description Public. Mails a 6-digit code, valid 10 minutes, to the address. Answers 204 whether an account with that email exists or not, so it never tells. A new code makes the previous ones of the address useless. One code per address per minute: sooner answers 429 `CUSTOMER_CODE_TOO_SOON` with `context.retryAfterSeconds`. Outside production the code is always 123456 and nothing is mailed.
+         * @description Public. Mails a 6-digit code, valid 10 minutes, to the address. Answers 204 whether an account with that email exists or not, so it never tells. The optional `establishmentName` is the exact name of the restaurant the diner is ordering from (trimmed, at most 100 characters): the mail is titled with the name that restaurant has stored (subject, header and title), never with the typed text, instead of OrderNow. A name that matches no restaurant is ignored and the mail is titled OrderNow; the answer (204, or 429 from the cooldown of the address) is the same either way. A new code makes the previous ones of the address useless. One code per address per minute: sooner answers 429 `CUSTOMER_CODE_TOO_SOON` with `context.retryAfterSeconds`. Outside production the code is always 123456 and nothing is mailed.
          */
         post: operations["CustomerAuthController_sendCode"];
         delete?: never;
@@ -3995,7 +4015,7 @@ export interface paths {
         put?: never;
         /**
          * Create a staff order
-         * @description Creates an order at a table and sends it straight to the kitchen, in a POST_PAID and in a PRE_PAID establishment alike: prices the cart, takes the stock of tracked items, stores the order as `IN_PROGRESS`, generates its tickets (state `OPEN`) and marks the table `OCCUPIED`. Nobody has to approve it, not even the cashier. The stock, the order, the tickets and the table are saved in one transaction: a failed order leaves everything as it was. After the commit the order and its tickets are announced on the realtime topics. The order is born without a payment (`paymentId` null) and the cashier collects it afterwards with `POST /check-out/pay`, once the kitchen has served every ticket. PRE_PAID only decides what happens with the order a diner places from their own phone. Diners ordering online (`POST /orders/guest`) are different: in a POST_PAID establishment their order waits as `PENDING_APPROVAL` until it is approved with `POST /check-out/approve/{orderId}`, and in a PRE_PAID one as `PENDING` until its payment is approved. With `channel` `DELIVERY` and no `tableId` it is an order for delivery taken by phone (`establishmentId`, `customerName` and `delivery` say where it goes and to whom): it has no table, goes to the kitchen the same way, and the courier or the cashier collects it afterwards. Staff can load it even when the establishment offers no delivery to diners: it needs neither a plan with delivery nor the `deliveryOrdersEnabled` switch, which only stop the diners' orders (`POST /orders/guest` answers 409 `DELIVERY_NOT_AVAILABLE`). With `channel` `TAKEAWAY` and no `tableId` it is a take-away order loaded at the counter (`establishmentId` and `customerName`; `delivery` must not be sent, 400): no table, no delivery and no fee, it goes to the kitchen the same way and the cashier collects it afterwards from "Por cobrar", once every ticket is served. Neither the plan nor `deliveryOrdersEnabled` nor a delivery pause gates it. With a `tableId` the channel only picks the menus, whichever it is. Only for callers with access to the table's establishment (the one of `establishmentId` for an order with no table): its owner, its employees, and super admins. The order starts at `revision` 0; read it with `GET /orders/{id}` before editing its items (`PUT /orders/{id}/items`). `data` is a confirmation text, not the order.
+         * @description Creates an order at a table and sends it straight to the kitchen, in a POST_PAID and in a PRE_PAID establishment alike: prices the cart, takes the stock of tracked items, stores the order as `IN_PROGRESS`, generates its tickets (state `OPEN`) and marks the table `OCCUPIED`. Nobody has to approve it, not even the cashier. The stock, the order, the tickets and the table are saved in one transaction: a failed order leaves everything as it was. After the commit the order and its tickets are announced on the realtime topics. The order is born without a payment (`paymentId` null) and the cashier collects it afterwards with `POST /check-out/pay`, once the kitchen has served every ticket. PRE_PAID only decides what happens with the order a diner places from their own phone. Diners ordering online (`POST /orders/guest`) are different: in a POST_PAID establishment their order waits as `PENDING_APPROVAL` until it is approved with `POST /check-out/approve/{orderId}`, and in a PRE_PAID one as `PENDING` until its payment is approved. With `channel` `DELIVERY` and no `tableId` it is an order for delivery taken by phone (`establishmentId`, `customerName` and `delivery` say where it goes and to whom): it has no table, goes to the kitchen the same way, and the courier or the cashier collects it afterwards. Staff can load it even when the establishment offers no delivery to diners: it needs neither a plan with delivery nor the `deliveryOrdersEnabled` switch, which only stop the diners' orders (`POST /orders/guest` answers 409 `DELIVERY_NOT_AVAILABLE`). It does need the ORDERS module: on a plan without it (the FREE plan, the online menu only) it answers 403 `PLAN_MODULE_NOT_INCLUDED`, as every order does. With `channel` `TAKEAWAY` and no `tableId` it is a take-away order loaded at the counter (`establishmentId` and `customerName`; `delivery` must not be sent, 400): no table, no delivery and no fee, it goes to the kitchen the same way and the cashier collects it afterwards from "Por cobrar", once every ticket is served. Neither the delivery part of the plan nor `deliveryOrdersEnabled` nor a delivery pause gates it, but the ORDERS module of the plan does (403 `PLAN_MODULE_NOT_INCLUDED`, as for any order). With a `tableId` the channel only picks the menus, whichever it is. Only for callers with access to the table's establishment (the one of `establishmentId` for an order with no table): its owner, its employees, and super admins. The order starts at `revision` 0; read it with `GET /orders/{id}` before editing its items (`PUT /orders/{id}/items`). `data` is a confirmation text, not the order.
          */
         post: operations["OrdersController_createOrder"];
         delete?: never;
@@ -4334,6 +4354,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an order without tickets as ready
+         * @description The staff's "ready" for an `IN_PROGRESS` order that has NO tickets: what the kitchen's last "served" is for an order that has them. It is how a restaurant whose plan does not include the `KITCHEN` module (no comandas, no kitchen display) moves its orders on: they are born with no tickets. The order leaves `IN_PROGRESS` exactly as it does when its last ticket is served: `COMPLETED` when it already has a payment (paid online, or paid up front), `AWAITING_PAYMENT` when it has none yet (the cashier collects it afterwards, `POST /check-out/pay`). One conditional UPDATE guarded on `IN_PROGRESS` AND on the order still having no ticket does it, so a payment, a ticket written meanwhile (an edit, a remake) or another request landing at the same moment wins or loses cleanly, and the order `STATUS_UPDATED` event goes out once, after the change. Nothing else is written: no ticket, stock or payment. It is not gated by the plan, and it stays available to a restaurant WITH the `KITCHEN` module on purpose: it is the way out for an order that was taken while the plan had none and is still `IN_PROGRESS` with no ticket after an upgrade (or it can be finished with `PATCH /orders/{id}/state`). The pickup of a delivery (`POST /deliveries/{id}/pickup`) and `PUT /orders/{id}/serve` (`global`) do the same move by themselves for an order with no tickets at a restaurant without the `KITCHEN` module, and refuse (409 `ORDER_NOT_IN_PROGRESS`) one that is not `IN_PROGRESS` and has not already left the kitchen (`AWAITING_PAYMENT` or `COMPLETED`), such as a `CANCELED` or `PENDING_APPROVAL` one. Not for orders with tickets: those are served through the kitchen. Returns the order as `GET /orders/{id}` does.
+         *
+         *     **Required permission** (any of): `order:update`
+         */
+        put: operations["OrdersController_markOrderReady"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/deliver": {
         parameters: {
             query?: never;
@@ -4452,6 +4494,28 @@ export interface paths {
          *     **Required permission** (any of): `payment:update`
          */
         post: operations["CheckOutController_payOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/check-out/pay-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay one part of the bill of a table ("dividir la cuenta")
+         * @description Collects one part of what a table owes, so its bill can be paid by several people, each with their own method. The part is chosen one of three ways (`mode`): `ITEMS` (the lines in `allocations`, each for at most what is left of it: a shared plate is paid in several parts), `EQUAL` (an equal share of what is left among `parts` people, rounded up to the cent, the last payer pays what is left) or `AMOUNT` (a free `amount` of the bill, applied to the oldest order first). The bill is the open orders of the table (a table joined to another is the bill of its main table) that the kitchen has served entirely; an order still cooking waits, and if none is served the call answers 409 `ORDER_NOT_FULLY_SERVED`. Delivery and take-away orders have no table and are not part of a bill. A diner paying their own part from the phone (`POST /bill-requests/establishment-name/{name}/qr/{qrToken}/split-payments`) RESERVES what it pays until its gateway link dies: `expectedBalance` is then the balance without what is reserved (`payableBalance` of the bill), a part cannot take what a diner holds (`SHARE_EXCEEDS_BALANCE`, `LINE_ALREADY_PAID`), and a part that takes all the rest does not close an order that has a reservation: the payment that confirms the reservation does. Each part writes one payment per order it touches (`payments.split`), allocated to the order and, for `ITEMS`, to its lines. The order is not linked to a payment until the part that covers the last of it: that one applies the discounts of every part to the order and completes it, as if one payment had paid it. Until then the order stays `AWAITING_PAYMENT` with a balance (`coveredAmount`), and it cannot be edited, canceled, collected whole or paid online: what is left is collected as one more part, or `POST /check-out/pay` collects it. The discount of the payment method follows the owner's `splitPaymentDiscount` setting: `PER_PART` gives each part the discount of its own method on what it covers, `NONE` only gives it to a payment that covers the whole order in one go. `expectedBalance` is the balance the client showed (the served orders of the table, before any payment discount): if the bill moved since (another part, an order served), the call is refused with 409 `BALANCE_CHANGED`, with the current balance in `context.balance`, and nothing is written. `clientRequestId` is a UUID the client makes up for each part: sending it again answers what the first call did, so a retry after a lost answer never collects twice. Like every collection of the staff it needs an open shift of the till (409 `CASH_REGISTER_CLOSED`), `payment:update`, and access to the table's establishment. A part that is voided (`POST /payments/establishment/{id}/{paymentId}/void`) gives its share of the bill back.
+         *
+         *     **Required permission** (any of): `payment:update`
+         */
+        post: operations["CheckOutController_payShare"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4688,6 +4752,30 @@ export interface paths {
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
         get: operations["PaymentsController_getLedgerDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/establishment/{establishmentId}/ledger/{paymentId}/share-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the receipt of the part of the bill a payment belongs to
+         * @description The receipt (NOT an invoice) of one part of a bill paid in parts ("dividir la cuenta"): the part is every payment its request wrote, one per order it touched, so any of them gives the same receipt. It says where and when it was paid, the method, what the part covered, collected and discounted, the dishes it paid when it was chosen by item, and who collected it at the till. Only a paid (`APPROVED`) part has one.
+         *
+         *     **Required permission** (any of): `payment:read`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["PaymentsController_getShareReceipt"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6931,7 +7019,7 @@ export interface paths {
         };
         /**
          * Get my plan usage
-         * @description Compares the caller's plan limits with what is in use. Counts are summed over every establishment the caller owns, so a caller who owns none gets zeros. The plan measured is the EFFECTIVE plan: the stored plan only counts while the subscription status entitles it (ACTIVE; PAST_DUE until its grace period ends; CANCELED until its paid period ends). No subscription, SUSPENDED, EXPIRED, a missing or lapsed grace, a lapsed period, or an unknown status is measured against the FREE plan. So `planType` here is the effective plan and, for a SUSPENDED or lapsed subscription, can differ from the plan GET /subscriptions/current returns.
+         * @description Compares the caller's plan limits with what is in use. Counts are summed over every establishment the caller owns, so a caller who owns none gets zeros. The plan measured is the EFFECTIVE plan: the stored plan only counts while the subscription status entitles it (ACTIVE; PAST_DUE until its grace period ends; CANCELED until its paid period ends). No subscription, SUSPENDED, EXPIRED, a missing or lapsed grace, a lapsed period, or an unknown status is measured against the FREE plan. So `planType` here is the effective plan and, for a SUSPENDED or lapsed subscription, can differ from the plan GET /subscriptions/current returns. This is the OWNER-LEVEL view, summed over every restaurant against the strongest plan among them: an owner whose restaurants have different plans reads the limits of each restaurant from GET /establishments/{id}/plan-usage instead.
          */
         get: operations["SubscriptionController_getUsage"];
         put?: never;
@@ -7103,8 +7191,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Assign a plan to a user
-         * @description Only `ROLE_SUPER_ADMIN`. Grants the plan to the user with no charge behind it, and the plan is the one every limit reads: the establishments the user owns, and everybody who works in them, are limited by it from this moment. The subscription becomes ACTIVE with no payment provider (its stored period is 100 years long, like FREE, but that end is never read). For the billing of the restaurants of the user it covers ONE month from now, like a period paid by hand: then 5 days of grace, and every restaurant of the user that nothing else covers is LOCKED until OrderNow registers a payment, gives a free period or confirms a receipt for it (a courtesy that never ends is a FREE_PERIOD grant with no end, not this). A change of tier of a plan already assigned (BASIC, PRO or ENTERPRISE with no provider) KEEPS the day its month counts from (`currentPeriodStart`): it gives no month away and unlocks no restaurant (to unlock one, register a payment, give a free period or confirm a receipt). The month starts now only when the user had nothing, a provider plan or FREE. It is created when the user had none. Assigning FREE takes a granted plan back. It never calls Stripe or Mercado Pago. While one of them may still charge the user (the subscription names a provider and is not CANCELED) it answers 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` and changes nothing: the user cancels it first (POST /subscriptions/cancel), and then the plan can be assigned. A CANCELED subscription is replaced and the provider ids it kept are cleared. The plan must exist and be active.
+         * Take back the plan assigned to a user (FREE only)
+         * @description Only `ROLE_SUPER_ADMIN`. A plan belongs to ONE restaurant, not to its owner, so this route no longer gives a paid plan to a user: `LIGHT`, `BASIC`, `PRO` and `ENTERPRISE` are refused with 409 `PLAN_ASSIGNMENT_IS_PER_RESTAURANT` (`context.planType` is the one refused) before anything is read or written. Give a restaurant its plan with a free period (POST /subscriptions/admin/grants) or by registering a payment for it (POST /subscriptions/admin/payments). What is left is `FREE`, which takes a plan back. It exists for the plans assigned to an owner BEFORE this refusal: each one still entitles EVERY restaurant of that owner, for ONE month from the day it was given plus 5 days of grace (the stored period, 100 years long, is never read), and then it lapses by itself. The highest tier among the sources of a restaurant wins, so while its month runs a legacy PRO or ENTERPRISE row overrides the own LOWER free period or payment of a restaurant (in its 5 days of grace it only applies when nothing else covers the restaurant): take it back with FREE, or wait up to about 35 days for it to lapse, BEFORE giving the restaurants of that owner their own plans. Assigning FREE ends it at once, and it creates the FREE subscription of a user who had none. It never calls Stripe or Mercado Pago. While one of them may still charge the user (the subscription names a provider and is not CANCELED) it answers 409 `SUBSCRIPTION_BILLED_BY_PROVIDER` and changes nothing: the user cancels it first (POST /subscriptions/cancel). A CANCELED subscription is replaced and the provider ids it kept are cleared. The FREE plan must exist and be active.
          *
          *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7535,7 +7623,7 @@ export interface paths {
         put?: never;
         /**
          * Send OrderNow the receipt of a transfer that pays the plan (administrators)
-         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. Multipart: the file in `receipt` (a PDF, JPEG, PNG or WebP of up to 10 MB, checked by its first bytes, never by its name or declared type) and, optionally, a `data` text part with the JSON `{"note": "...", "requestedPlanType": "PRO", "requestedMonths": 1}`, every property optional: `note` (up to 280 characters, for OrderNow), `requestedPlanType` (the paid plan the receipt pays for: it must be an ACTIVE paid plan, one of those listed by `GET /plans/active`) and `requestedMonths` (1 or 12, only with a plan, default 1). OrderNow sees them next to the receipt; they pay for nothing and do not decide what OrderNow registers. Allowed in any state of the restaurant: paying in advance, in its grace, LOCKED or cancelled.
+         * @description For the ADMINISTRATORS of the restaurant (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN` with access to it): employees without an admin role get 403. Multipart: the file in `receipt` (a PDF, JPEG, PNG or WebP of up to 10 MB, checked by its first bytes, never by its name or declared type) and, optionally, a `data` text part with the JSON `{"note": "...", "requestedPlanType": "PRO", "requestedMonths": 1}`, every property optional: `note` (up to 280 characters, for OrderNow), `requestedPlanType` (the paid plan the receipt pays for: it must be an ACTIVE paid plan, one of those listed by `GET /plans/active`) and `requestedMonths` (1, 3, 6 or 12, only with a plan, default 1). OrderNow sees them next to the receipt; they pay for nothing and do not decide what OrderNow registers. Allowed in any state of the restaurant: paying in advance, in its grace, LOCKED or cancelled.
          *
          *     It pays for NOTHING by itself: the restaurant stays where it is (a LOCKED one stays LOCKED) until OrderNow looks at the receipt and confirms it, which registers the payment (and emails the owner, as every registered payment does), or rejects it with a reason. The file is kept in the private bucket like the receipt of a payment (the bytes as received, their SHA-256), never public. One at a time: while one is PENDING another is refused (withdraw it first). Answers the billing, as `GET /establishments/{establishmentId}/billing` does, with `paymentClaim` PENDING. Limited to 10 requests per hour from one client IP address.
          *
@@ -7613,7 +7701,7 @@ export interface paths {
         put?: never;
         /**
          * Create plan
-         * @description `active` defaults to true. `monthlyPriceArs` and `yearlyPriceArs` are optional (whole pesos, 1 or more): a plan with no ARS price for a cycle cannot be bought with Mercado Pago for that cycle.
+         * @description `active` defaults to true. `monthlyPriceArs` and `yearlyPriceArs` are optional (whole pesos, 1 or more): a plan with no ARS price for a cycle cannot be bought with Mercado Pago for that cycle. `includedModules` is optional (a list of unique `ORDERS` / `KITCHEN` / `SALON` / `TABLES`: the modules the plan gives a restaurant); without it the plan includes all four, and an empty list is a plan with none (the online menu only). A list with `KITCHEN`, `SALON` or `TABLES` must include `ORDERS` too (400 otherwise). `maxMenus` is optional (the menus of a restaurant; -1 or absent means unlimited).
          *
          *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7660,7 +7748,7 @@ export interface paths {
         get: operations["PlanController_getPlanById"];
         /**
          * Update plan
-         * @description Partial update: only the fields sent change, and `null` counts as not sent, except for `monthlyPriceArs` and `yearlyPriceArs`, where `null` clears the price (whole pesos, 1 or more, otherwise). A price change reaches new checkouts only: a Mercado Pago subscription that already exists keeps the amount it was authorized with. The plan's `planType` can't be changed; sending it is rejected with 400.
+         * @description Partial update: only the fields sent change, and `null` counts as not sent, except for `monthlyPriceArs` and `yearlyPriceArs`, where `null` clears the price (whole pesos, 1 or more, otherwise). A price change reaches new checkouts only: a Mercado Pago subscription that already exists keeps the amount it was authorized with. The plan's `planType` can't be changed; sending it is rejected with 400. `includedModules` replaces the list of modules (`ORDERS`, `KITCHEN`, `SALON`, `TABLES`) the plan includes when it is sent: an empty list is a plan with none (the online menu only), and an unknown or repeated value, or `KITCHEN`, `SALON` or `TABLES` without `ORDERS`, is a 400. `maxMenus` caps the menus (cartas) of each restaurant on the plan (-1 is unlimited): a restaurant that already has more keeps them and is only refused a new one (403 `PLAN_LIMIT_EXCEEDED`). Every restaurant on the plan reads the change at once: it is refused the CREATION of what a missing module holds (403 `PLAN_MODULE_NOT_INCLUDED`), and what already exists keeps working. The `includedModules` and `maxMenus` of the FREE plan also govern a restaurant that is `LOCKED`, since a locked restaurant falls back to the FREE plan: it is the online menu only (no module, one menu) unless the super admin gives that row more.
          *
          *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -7734,6 +7822,266 @@ export interface paths {
          * @description Public — no login needed, the order's tracking token is the credential. Looks the diner's payment up at Mercado Pago (as the establishment, by the payment's `external_reference`) and at MODO (the payment requests opened for it) and, if one is approved for exactly the amount owed, settles the order the same way the gateway's notification does: PRE_PAID orders go to the kitchen, POST_PAID orders are paid and closed. The web app calls it when the diner comes back from the gateway, so that a notification that never reached the API does not leave a paid order waiting. Nothing the caller sends is believed; it is idempotent and safe to repeat. Answers `paymentStatus: null` for an order with no online payment. Limited to 20 requests per minute for one order tracking token from one client IP address.
          */
         post: operations["OnlinePaymentsController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bill-requests/establishment-name/{establishmentName}/qr/{qrToken}/split-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay my part of the bill of the table, online
+         * @description Public — no login needed, the QR code of the table is the credential. Only where the owner lets the diners pay their part (`dinerSplitEnabled` of the settings, the bill's `splitPayEnabled`) and the establishment charges after serving. RESERVES the part the diner chose (by item, by equal shares or a free amount, like the cashier's part: `PayShareDto`) and answers the page where they pay it at the gateway (`gateway`; the first connected one when omitted). While the part waits (`PENDING`), what it reserves is held: the bill, the cashier and every other diner see the balance without it, and the orders it touches are not collected whole, edited or moved. The reservation ends when the link dies (`expiresAt`) or when the diner releases it. The gateway confirms through its usual notification, which approves the part and covers the orders; nothing is charged by this call. Idempotent by `clientRequestId`: the same key answers the part it already made and its link while it is alive. The browser makes the key up (a UUID) and keeps it to follow the part. Limited to 10 requests per minute for one table QR code from one client IP address.
+         */
+        post: operations["DinerSharePaymentController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bill-requests/establishment-name/{establishmentName}/qr/{qrToken}/split-payments/{clientRequestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See how my part of the bill is going
+         * @description Public — the QR code of the table plus the `clientRequestId` of the part are the credential. Answers `PENDING` (with the link while it is alive), `APPROVED`, `EXPIRED` or `REJECTED`. Poll it after the diner comes back from the gateway. Limited to 60 requests per minute for one table QR code from one client IP address.
+         */
+        get: operations["DinerSharePaymentController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bill-requests/establishment-name/{establishmentName}/qr/{qrToken}/split-payments/{clientRequestId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The receipt of my part of the bill
+         * @description Public — the QR code of the table plus the `clientRequestId` of the part are the credential, and the part has to be of the bill of that table. The proof of what the diner paid: where and when, the method, what the part covered, collected and discounted, and the dishes it paid when it was chosen by item. It is not an invoice. Only a paid (`APPROVED`) part has one. Limited to 60 requests per minute for one table QR code from one client IP address.
+         */
+        get: operations["DinerSharePaymentController_receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bill-requests/establishment-name/{establishmentName}/qr/{qrToken}/split-payments/{clientRequestId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check at the gateway whether my part was paid
+         * @description Public — like `GET`. Looks the part's payment up at the gateway (as the establishment) and, if it is approved for exactly what was reserved, settles it the way the gateway's notification does. The web app calls it when the diner comes back from the gateway, so a notification that never arrived does not leave a paid part waiting. Idempotent. Limited to 60 requests per minute for one table QR code from one client IP address.
+         */
+        post: operations["DinerSharePaymentController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bill-requests/establishment-name/{establishmentName}/qr/{qrToken}/split-payments/{clientRequestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release my part of the bill
+         * @description Public — like `GET`. The diner chose another part (or none): what the part reserved is free again at once. Refused with 409 `SHARE_NOT_PENDING` once it was paid, and with 409 `ORDER_NOT_PAYABLE_ONLINE` while a gateway already took the money for it. Limited to 10 requests per minute for one table QR code from one client IP address.
+         */
+        post: operations["DinerSharePaymentController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-charges/establishment/{establishmentId}/gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The gateways the till can charge with
+         * @description The payment gateways the establishment has connected and that work (Mercado Pago, MODO), in that order. The till offers one method per gateway, and none when the list is empty.
+         *
+         *     **Required permission** (any of): `payment:update`, `payment:charge_online`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["StaffOnlineChargeController_gateways"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-charges/establishment/{establishmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Collect a part of the bill of a table with Mercado Pago or MODO (the amount is loaded, the payer scans a QR)
+         * @description RESERVES the part the cashier chose (by item, by equal shares or a free amount, like `POST /check-out/pay-share`: `PayShareDto`) and answers the page where it is paid at the gateway (`paymentLink`, `gateway`; the first connected one when omitted), for exactly that amount. The till shows the link as a QR and whoever scans it pays from their phone. Pass `orderId` to collect ONE order of the table (its balance as `AMOUNT`). While the charge waits (`PENDING`) what it reserves is held: the bill, the cashier and every diner see the balance without it, and the orders it touches are not collected whole, edited or moved. The reservation ends when the link dies (`expiresAt`) or when the cashier releases it. The gateway confirms through its usual notification, which approves the part and covers the orders (an order that reaches its total is completed); nothing is charged by this call. An online payment carries no payment-method discount, and it needs no open shift of the till: the money goes to the account of the establishment at the gateway. `expectedBalance` is the balance the client showed (the `payableBalance` of the bill, or of the order when `orderId` is given): if the bill moved since, the call is refused with 409 `BALANCE_CHANGED` (the current balance in `context.balance`) and nothing is reserved. Idempotent by `clientRequestId`: the same key answers the part it already made and its link while it is alive.
+         *
+         *     **Required permission** (any of): `payment:update`, `payment:charge_online`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["StaffOnlineChargeController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-charges/establishment/{establishmentId}/{clientRequestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See how a charge is going
+         * @description Answers `PENDING` (with the link while it is alive), `APPROVED`, `EXPIRED` or `REJECTED`. The till polls it while it shows the QR.
+         *
+         *     **Required permission** (any of): `payment:update`, `payment:charge_online`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["StaffOnlineChargeController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-charges/establishment/{establishmentId}/{clientRequestId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check at the gateway whether a charge was paid
+         * @description Looks the charge's payment up at the gateway (as the establishment) and, if it is approved for exactly what was reserved, settles it the way the gateway's notification does: a notification that never arrived does not leave a paid part waiting. Idempotent.
+         *
+         *     **Required permission** (any of): `payment:update`, `payment:charge_online`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["StaffOnlineChargeController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-charges/establishment/{establishmentId}/{clientRequestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a charge
+         * @description The cashier chose another way to collect (or none): what the charge reserved is free again at once. Refused with 409 `SHARE_NOT_PENDING` once it was paid, and with 409 `ORDER_NOT_PAYABLE_ONLINE` while a gateway already took the money for it.
+         *
+         *     **Required permission** (any of): `payment:update`, `payment:charge_online`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["StaffOnlineChargeController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/mercadopago/fixed-qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fixed QR of the counter
+         * @description Whether it can be set up (`available`: Mercado Pago connected), whether it is (`configured`), whether it is on (`enabled`), the QR to print and whether an order is waiting in it right now (`busy`).
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        get: operations["FixedQrController_get"];
+        /**
+         * Switch the fixed QR of the counter on or off
+         * @description Off, the till does not offer it. It cannot be switched off while an order waits in it (409 `FIXED_QR_BUSY`), and it has to be set up first (409 `FIXED_QR_NOT_CONFIGURED`).
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["FixedQrController_toggle"];
+        /**
+         * Set up the fixed QR of the counter
+         * @description Creates the store (with the real address of the establishment: Mercado Pago validates it) and the point of sale in the Mercado Pago account the establishment connected, and answers the QR to print. Idempotent: once it exists it answers what there is.
+         *
+         *     **Required role** (any of): `ROLE_ADMIN`, `ROLE_MULTI_ADMIN`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        post: operations["FixedQrController_setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8567,6 +8915,58 @@ export interface paths {
          */
         get: operations["PlatformEstablishmentDetailController_findPlatformDetail"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-settings/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How to contact OrderNow
+         * @description Public. The data the contact page and the legal texts show: email, phone (and when it is answered), WhatsApp and the office in Spanish and English. A field that is null is not shown.
+         */
+        get: operations["PlatformSettingsController_getContact"];
+        /**
+         * Change how to contact OrderNow
+         * @description Super admin only. Partial update: a field left out stays, null (or an empty text) clears it. The public pages read the new data at once.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["PlatformSettingsController_updateContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-settings/billing-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The discount for paying several months of a plan at once
+         * @description Public. The payment periods (1, 3, 6 and 12 months) with the percent off the list price each one carries; the monthly one is always 0. The public pricing page, the plan picker and the transfer amount of the restaurant read them.
+         */
+        get: operations["PlatformSettingsController_getBillingTerms"];
+        /**
+         * Change the discount for paying several months at once
+         * @description Super admin only. Changes the periods sent (3, 6 or 12 months, 0 to 90 percent); the ones left out keep their discount. It changes what the pages announce and the amount the restaurants are told to transfer from then on: payments already registered keep what was charged.
+         *
+         *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["PlatformSettingsController_updateBillingTerms"];
         post?: never;
         delete?: never;
         options?: never;
@@ -10444,6 +10844,12 @@ export interface components {
              * @enum {string|null}
              */
             paymentProvider: "STRIPE" | "MERCADO_PAGO" | null;
+            /**
+             * Format: date-time
+             * @description For a plan OrderNow assigned by hand to the owner (a paid plan, `paymentProvider` null, `status` `ACTIVE` or `CANCELED`, with a start): the instant after which it entitles nothing any more, i.e. the end of its month plus 5 days of grace for an `ACTIVE` row, the end of its month with no grace for a `CANCELED` one (the stored period end, 100 years ahead, is never read). It may be in the PAST: a lapsed row keeps reading `ACTIVE`, so a client compares this date with its own clock to tell whether the plan still covers anything. null for every other plan (FREE, billed by a provider, any other status)
+             * @example 2026-10-06T12:00:00.000Z
+             */
+            assignedPlanCoveredUntil: string | null;
         };
         PlatformEstablishmentMemberDto: {
             /**
@@ -10518,6 +10924,88 @@ export interface components {
             counts: components["schemas"]["PlatformEstablishmentOverviewCountsDto"];
             /** @description Present only when the request sent `includeMembers=true`; absent otherwise. The accounts of the establishment: its owner first, then the staff with an ACTIVE employee record, ordered by first name, last name and email. An owner who also has an employee record here is listed once, as the owner. Capped at 10000 members across the whole answer (see the operation description) */
             members?: components["schemas"]["PlatformEstablishmentMemberDto"][];
+        };
+        PlanUsageDto: {
+            /**
+             * @description The effective plan tier the usage is measured against: the caller's (GET /subscriptions/usage) or the restaurant's own (GET /establishments/{id}/plan-usage)
+             * @example BASIC
+             */
+            planType: components["schemas"]["PlanType"];
+            /**
+             * @description Menu items in use
+             * @example 42
+             */
+            currentMenuItems: number;
+            /**
+             * @description Menu item limit; -1 means unlimited
+             * @example 100
+             */
+            maxMenuItems: number;
+            /**
+             * @description Tables in use
+             * @example 12
+             */
+            currentTables: number;
+            /**
+             * @description Table limit; -1 means unlimited
+             * @example 20
+             */
+            maxTables: number;
+            /**
+             * @description Active employees in use. The inactive record that deleting a user account leaves behind does not count
+             * @example 4
+             */
+            currentEmployees: number;
+            /**
+             * @description Employee limit; -1 means unlimited
+             * @example 10
+             */
+            maxEmployees: number;
+            /**
+             * @description Categories in use
+             * @example 8
+             */
+            currentCategories: number;
+            /**
+             * @description Category limit; -1 means unlimited
+             * @example 20
+             */
+            maxCategories: number;
+            /**
+             * @description Library option groups in use (groups private to a single item are not counted)
+             * @example 6
+             */
+            currentOptionGroups: number;
+            /**
+             * @description Option group limit; -1 means unlimited
+             * @example 30
+             */
+            maxOptionGroups: number;
+            /**
+             * @description Promotions in use
+             * @example 2
+             */
+            currentPromotions: number;
+            /**
+             * @description Promotion limit; -1 means unlimited
+             * @example 30
+             */
+            maxPromotions: number;
+            /**
+             * @description Menus (cartas) in use, the default one included. The FREE plan allows that one only
+             * @example 1
+             */
+            currentMenus: number;
+            /**
+             * @description Menu limit; -1 means unlimited
+             * @example 1
+             */
+            maxMenus: number;
+            /**
+             * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it. A restaurant of a super admin always has it (GET /establishments/{id}/plan-usage)
+             * @example true
+             */
+            deliveryEnabled: boolean;
         };
         MenuAppearanceDto: {
             /**
@@ -11049,6 +11537,11 @@ export interface components {
          * @enum {string}
          */
         IngredientMode: "NONE" | "BASIC" | "FULL";
+        /**
+         * @description A product module a plan can include: ORDERS (taking, paying and following orders, and the cash register), KITCHEN (comandas, KDS, production areas), SALON (seatings and table attention) or TABLES (tables, sectors, groups, waiters and the table QR flows)
+         * @enum {string}
+         */
+        PlanModule: "KITCHEN" | "SALON" | "TABLES" | "ORDERS";
         EstablishmentSettingsResponseDto: {
             /**
              * @description Settings row id
@@ -11217,6 +11710,17 @@ export interface components {
              */
             allergenFilterEnabled: boolean;
             /**
+             * @description How the discount of a payment method works when an order is paid in parts: `PER_PART` (each part takes the discount of its own method) or `NONE` (parts take none)
+             * @example PER_PART
+             * @enum {string}
+             */
+            splitPaymentDiscount: "PER_PART" | "NONE";
+            /**
+             * @description Whether the diners can pay their own part of the table's bill online from the table's QR code
+             * @example false
+             */
+            dinerSplitEnabled: boolean;
+            /**
              * @description Whether the establishment takes the diners' orders for delivery. The plan must also include delivery: the public menu card says whether it is accepting. The staff can still load a delivery order by hand whatever this says
              * @example false
              */
@@ -11226,6 +11730,16 @@ export interface components {
              * @example true
              */
             deliveryIncludedInPlan: boolean;
+            /**
+             * @description The product modules the plan of THIS restaurant includes (a restaurant of a super admin has all of them): ORDERS (taking, paying and following orders: Inicio, Pedidos, Caja, Entregas, Pagos, Estadisticas and Balance), KITCHEN (comandas, the kitchen display, production areas), SALON (seatings, table attention) and TABLES (tables, sectors, groups, waiters and the table QR flows). May be empty (the FREE plan: the online menu only, so hide every operational screen). KITCHEN, SALON and TABLES always come with ORDERS. Read only: the PUT ignores it. A module that is not listed generates no data (no tickets without KITCHEN) and refuses new rows with 403 `PLAN_MODULE_NOT_INCLUDED`, while what already exists stays readable and can still be finished. Hide the screens of the modules that are missing
+             * @example [
+             *       "KITCHEN",
+             *       "SALON",
+             *       "TABLES",
+             *       "ORDERS"
+             *     ]
+             */
+            includedModules: components["schemas"]["PlanModule"][];
             /**
              * Format: date-time
              * @description Until when delivery orders are paused (`PUT /establishments/:id/settings/delivery-pause`); null when they are not. A pause that already ended reads as null: the establishment takes orders again by itself
@@ -11445,6 +11959,17 @@ export interface components {
              * @example false
              */
             allergenFilterEnabled?: boolean;
+            /**
+             * @description How the discount of a payment method works when an order is paid in parts ("dividir la cuenta"): `PER_PART` (the default) gives each part the discount of its own method, on what the part covers; `NONE` gives parts no discount, and only a payment that covers the whole order in one go gets it
+             * @example PER_PART
+             * @enum {string}
+             */
+            splitPaymentDiscount?: "PER_PART" | "NONE";
+            /**
+             * @description Whether the diners can pay their own part of the table's bill online from the QR code of the table ("Pagar mi parte"). Off by default. It only works in an establishment that charges after serving and has a payment gateway connected; the cashier can always split the bill, whatever this says
+             * @example false
+             */
+            dinerSplitEnabled?: boolean;
             /**
              * @description Whether the establishment takes the diners' orders for delivery. Turning it on needs a plan that includes delivery (403 `PLAN_LIMIT_EXCEEDED`); turning it off needs nothing. The staff can still load a delivery order by hand whatever this says
              * @example false
@@ -12108,6 +12633,11 @@ export interface components {
              * @enum {string|null}
              */
             paymentStatus: "PENDING" | "APPROVED" | "REJECTED" | "VOIDED" | null;
+            /**
+             * @description The order is (or was) paid in parts: its payment is only the part that closed it, and no payment shows while it is still open
+             * @example false
+             */
+            paidInParts: boolean;
         };
         CommandDto: {
             /** @description Ticket ID: the comanda */
@@ -13044,6 +13574,8 @@ export interface components {
             categories: components["schemas"]["MenuCopyFitDto"];
             /** @description Library option groups only */
             optionGroups: components["schemas"]["MenuCopyFitDto"];
+            /** @description Menus (cartas): the copy adds one when the branch has no menu with that name. The FREE plan allows one menu only */
+            menus: components["schemas"]["MenuCopyFitDto"];
         };
         MenuCopyMissingAreaDto: {
             /** @example Barra */
@@ -14793,7 +15325,7 @@ export interface components {
         OnlineGateway: "MERCADO_PAGO" | "MODO";
         MenuCardDeliveryDto: {
             /**
-             * @description True when the establishment takes delivery orders right now: it switched them on, did not pause them and its plan includes delivery. When false, offer no delivery
+             * @description True when the establishment takes delivery orders right now: it switched them on, did not pause them and its plan includes delivery and the ORDERS module (the FREE plan is the online menu only). When false, offer no delivery
              * @example true
              */
             accepting: boolean;
@@ -14821,7 +15353,7 @@ export interface components {
         };
         MenuCardTakeawayDto: {
             /**
-             * @description True when the establishment takes the diners' take-away orders right now: it switched them on and did not pause them. When false, offer no take-away. Any plan
+             * @description True when the establishment takes the diners' take-away orders right now: it switched them on, did not pause them and its plan includes the ORDERS module (the FREE plan is the online menu only: always false there). When false, offer no take-away
              * @example true
              */
             accepting: boolean;
@@ -15118,9 +15650,14 @@ export interface components {
             paymentDiscounts: {
                 [key: string]: number;
             };
-            /** @description What the establishment offers for delivery: whether it takes delivery orders right now (switched on and the plan includes delivery), the fixed fee, its delivery radius (information only: nothing validates the address against it) and whether a transfer can be chosen. The bank data itself is NOT here: only whoever orders by transfer sees it. Order with `channel: DELIVERY` on `POST /orders/guest` */
+            /**
+             * @description Whether the plan of the establishment includes the TABLES module: tables with a QR code, dine-in orders, "Llamar al mozo", "Pedir la cuenta" and paying a part of the bill. When false there are no tables to order from: do not offer the table flow, and offer only take-away and delivery where the establishment takes them (the public table flows answer as if there were no tables: a table order, POST /orders/guest with a qrToken, answers the 404 of a QR code that names no table, and GET /tables/establishment-name/{name} is empty). Always present
+             * @example true
+             */
+            tablesIncluded: boolean;
+            /** @description What the establishment offers for delivery: whether it takes delivery orders right now (switched on and the plan includes delivery and ORDERS), the fixed fee, its delivery radius (information only: nothing validates the address against it) and whether a transfer can be chosen. The bank data itself is NOT here: only whoever orders by transfer sees it. Order with `channel: DELIVERY` on `POST /orders/guest` */
             delivery: components["schemas"]["MenuCardDeliveryDto"];
-            /** @description What the establishment offers for take-away: whether it takes the diners' take-away orders right now (switched on and not paused). The diner picks it up, and pays at the local or, before that, online or by transfer (`transferAvailable`; `onlinePayments` at the top level). Order with `channel: TAKEAWAY`, `customerName` and `customerPhone` and no `qrToken` on `POST /orders/guest` */
+            /** @description What the establishment offers for take-away: whether it takes the diners' take-away orders right now (switched on, not paused and the plan includes ORDERS). The diner picks it up, and pays at the local or, before that, online or by transfer (`transferAvailable`; `onlinePayments` at the top level). Order with `channel: TAKEAWAY`, `customerName` and `customerPhone` and no `qrToken` on `POST /orders/guest` */
             takeaway: components["schemas"]["MenuCardTakeawayDto"];
             /** @description Menus that are available, carry the requested channel and are inside their schedule right now, ordered by `priority` (highest first) then id */
             menus: components["schemas"]["MenuCardMenuDto"][];
@@ -15896,6 +16433,11 @@ export interface components {
              * @example ana@example.com
              */
             email: string;
+            /**
+             * @description The exact name of the restaurant the diner is ordering from (the one of its online menu, found the way the menu finds it; spaces around it and control characters are dropped, at most 100 characters). The mail is titled with the name the restaurant has stored, never with the typed text, instead of OrderNow. A name that matches no restaurant is ignored: the mail is titled OrderNow and the answer is the same
+             * @example La Parrilla
+             */
+            establishmentName?: string;
         };
         VerifyCustomerCodeDto: {
             /**
@@ -17214,6 +17756,11 @@ export interface components {
              */
             paymentDiscount: number;
             /**
+             * @description What the parts of an order paid in parts ("dividir la cuenta") already cover of it, before any payment discount: `total` minus this is what is left to collect. 0 for an order paid whole, or not paid at all. An order with a part cannot be edited, canceled or paid online
+             * @example 0
+             */
+            coveredAmount: number;
+            /**
              * @description subtotal − discountTotal, never negative; null for orders created before pricing totals were recorded and for staff PRE_PAID orders created by `POST /check-out/finish`
              * @example 25
              */
@@ -17652,6 +18199,93 @@ export interface components {
              */
             paymentMethod: components["schemas"]["PaymentMethod"];
         };
+        ShareAllocationDto: {
+            /**
+             * @description The order line (`order_items.id`)
+             * @example 77
+             */
+            orderItemId: number;
+            /**
+             * @description What the part pays of the line, before any payment discount: at most what is left of it. A shared plate is paid in several parts
+             * @example 4500.5
+             */
+            amount: number;
+        };
+        PayShareDto: {
+            /**
+             * @description The table whose bill is being paid. A table joined to another is the same bill as its main table
+             * @example 12
+             */
+            tableId: number;
+            /**
+             * @description How this part is paid
+             * @example CASH
+             */
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            /**
+             * @description `ITEMS`: the part pays the lines in `allocations`. `EQUAL`: an equal share of what is left, among `parts` people. `AMOUNT`: a free `amount` of the bill (the oldest order first)
+             * @example EQUAL
+             * @enum {string}
+             */
+            mode: "ITEMS" | "EQUAL" | "AMOUNT";
+            /**
+             * @description `AMOUNT`: what the part covers of the bill, before any payment discount (what the diner owes, not what they hand over once discounted). At most the balance
+             * @example 20000
+             */
+            amount?: number;
+            /**
+             * @description `EQUAL`: how many people still have to pay what is left, this one included (1 to 100). The share is the balance divided by them, rounded up to the cent; the last one pays what is left
+             * @example 3
+             */
+            parts?: number;
+            /** @description `ITEMS`: what the part pays of each line */
+            allocations?: components["schemas"]["ShareAllocationDto"][];
+            /**
+             * @description What the client showed as left to pay when the part was chosen: the `payableBalance` of the bill (the served orders of the table, before any payment discount, less what diners paying online hold). If the bill changed since (another part was paid, an order was served), the call is refused with 409 `BALANCE_CHANGED` and nothing is collected
+             * @example 45000
+             */
+            expectedBalance: number;
+            /**
+             * Format: uuid
+             * @description A key the client makes up (a UUID) for each part it means to collect. Sending the same key again answers what the first call did instead of collecting twice, so a retry after a lost answer is safe
+             * @example 3f6c1b8e-6a64-4d6a-9f7e-0f6f6b3b8f10
+             */
+            clientRequestId: string;
+        };
+        PayShareResultDto: {
+            /**
+             * @description The payments written, one per order the part touched
+             * @example [
+             *       301
+             *     ]
+             */
+            paymentIds: number[];
+            /**
+             * @description What the part covered of the bill, before any payment discount
+             * @example 15000
+             */
+            covered: number;
+            /**
+             * @description What the part collected: what it covered less the discount of its method
+             * @example 13500
+             */
+            collected: number;
+            /**
+             * @description The discount the method gave the part, 0 when it had none
+             * @example 1500
+             */
+            discount: number;
+            /**
+             * @description What is left to pay of the served orders of the table after this part
+             * @example 30000
+             */
+            balance: number;
+            /**
+             * @description The orders this part finished paying: they are COMPLETED
+             * @example []
+             */
+            closedOrderIds: number[];
+        };
         PaymentTableDto: {
             /**
              * @description Table id
@@ -17961,6 +18595,16 @@ export interface components {
              */
             amount: number;
             /**
+             * @description The payment is one part of an order paid in parts (the diners split the bill): it covers `amount + discountAmount` of the order, not all of it
+             * @example false
+             */
+            split: boolean;
+            /**
+             * @description What the payment method discount took off this payment (0 when none); a part covers `amount + discountAmount` of the order
+             * @example 0
+             */
+            discountAmount: number;
+            /**
              * @description Where the payment stands
              * @example APPROVED
              */
@@ -18030,6 +18674,42 @@ export interface components {
             deliveryFee: number;
             /** @description What the order cost: subtotal - discounts + delivery fee */
             total: number | null;
+            /**
+             * @description What the approved parts of the order cover of it; 0 when it was paid whole (then this payment is the whole order)
+             * @example 0
+             */
+            coveredAmount: number;
+        };
+        PaymentLedgerPartDto: {
+            /**
+             * @description Payment id
+             * @example 42
+             */
+            id: number;
+            /**
+             * @description How the part was paid
+             * @example CASH
+             */
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            /**
+             * @description What the part collected
+             * @example 6000
+             */
+            amount: number;
+            /**
+             * @description The method discount of the part
+             * @example 0
+             */
+            discountAmount: number;
+            /**
+             * @description Where the part stands
+             * @example APPROVED
+             */
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: date-time */
+            collectedAt: string;
+            /** @description Who collected it */
+            collectedBy: string | null;
         };
         PaymentLedgerItemDto: {
             /**
@@ -18161,6 +18841,16 @@ export interface components {
              */
             amount: number;
             /**
+             * @description The payment is one part of an order paid in parts (the diners split the bill): it covers `amount + discountAmount` of the order, not all of it
+             * @example false
+             */
+            split: boolean;
+            /**
+             * @description What the payment method discount took off this payment (0 when none); a part covers `amount + discountAmount` of the order
+             * @example 0
+             */
+            discountAmount: number;
+            /**
              * @description Where the payment stands
              * @example APPROVED
              */
@@ -18220,6 +18910,8 @@ export interface components {
             note: string | null;
             /** @description The order it paid; null for a payment with no order */
             order: components["schemas"]["PaymentLedgerOrderDto"] | null;
+            /** @description Every part of the order when this payment is one of them (oldest first); empty for a payment of an order paid whole */
+            parts: components["schemas"]["PaymentLedgerPartDto"][];
             /** @description What was paid for: the lines of the order (or, with no order, of the payment itself) */
             items: components["schemas"]["PaymentLedgerItemDto"][];
             /** @description The till shift the money came into; null when the till was closed */
@@ -18232,6 +18924,77 @@ export interface components {
             refunds: components["schemas"]["PaymentLedgerRefundDto"][];
             /** @description A fiscal document that is still in force holds the payment */
             fiscallyLinked: boolean;
+        };
+        ShareReceiptLineDto: {
+            /**
+             * @description The name of the dish when it was ordered
+             * @example Margherita Pizza
+             */
+            name: string;
+            /**
+             * @description Units of the line on the order
+             * @example 2
+             */
+            quantity: number;
+            /**
+             * @description What the line costs on the order, after its own discount: when `amount` is lower, the dish was shared and this part paid its share
+             * @example 12500
+             */
+            lineTotal: number;
+            /**
+             * @description What this part paid of the line, before the discount of its payment method
+             * @example 6250
+             */
+            amount: number;
+        };
+        ShareReceiptDto: {
+            /**
+             * @description The number of the receipt: the lowest payment id of the part (a part that touches several orders is several payments)
+             * @example 301
+             */
+            number: number;
+            /**
+             * @description The name of the establishment
+             * @example La Parrilla
+             */
+            establishmentName: string;
+            /**
+             * @description The table the part was paid at; a group of joined tables reads "4 + 5 + 6"
+             * @example 12
+             */
+            tableLabel: string | null;
+            /**
+             * Format: date-time
+             * @description When the part was paid
+             */
+            paidAt: string;
+            /**
+             * @description How the part was paid
+             * @example ONLINE
+             */
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            /**
+             * @description What the part covers of the bill: what it collected plus the discount of its method
+             * @example 15000
+             */
+            covered: number;
+            /**
+             * @description What was actually paid
+             * @example 13500
+             */
+            collected: number;
+            /**
+             * @description The discount the method gave the part, 0 when it had none
+             * @example 1500
+             */
+            discount: number;
+            /** @description The dishes the part paid, when it was chosen by item. A part of equal shares or of a free amount names no dish: this is empty */
+            lines: components["schemas"]["ShareReceiptLineDto"][];
+            /**
+             * @description Who collected the part: only in the receipt the staff reads, and only for a part collected at the till (`null` for the diner and for an online part)
+             * @example cashier@laparrilla.com
+             */
+            collectedBy: string | null;
         };
         PaymentSummaryDto: {
             /**
@@ -20748,6 +21511,11 @@ export interface components {
         BillRequestView: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
         BillItemDto: {
             /**
+             * @description Id of the order line: what a part paid by item names
+             * @example 501
+             */
+            orderItemId: number;
+            /**
              * @description Item name when the order was placed
              * @example Margherita Pizza
              */
@@ -20764,6 +21532,16 @@ export interface components {
              * @example 25
              */
             lineTotal: number;
+            /**
+             * @description What parts paid by item already covered of this line, before any payment discount (0 when none): `lineTotal` less this is what is left to pay of it. A part paid by equal shares or a free amount counts against the order, not a line
+             * @example 0
+             */
+            paid: number;
+            /**
+             * @description What a diner paying it online right now holds of this line (a reservation that is alive): nobody else can pay it until that part is paid or released. 0 when none. `lineTotal` less `paid` and this is what is free to pay
+             * @example 0
+             */
+            reserved: number;
         };
         BillOrderDto: {
             /**
@@ -20783,6 +21561,21 @@ export interface components {
              * @example 25
              */
             total: number;
+            /**
+             * @description What parts of the order already paid ("dividir la cuenta"), before any payment discount: 0 when none did. `total` less this is what the order still owes
+             * @example 0
+             */
+            covered: number;
+            /**
+             * @description What a diner paying online right now holds of the order (live reservations): 0 when none. `total` less `covered` and this is what is free to pay
+             * @example 0
+             */
+            reserved: number;
+            /**
+             * @description The kitchen served every ticket of the order: only then can it be paid (by the cashier or by a diner). An order that is still cooking is part of the bill but not of what a part can pay yet
+             * @example true
+             */
+            payable: boolean;
         };
         TableBillDto: {
             /**
@@ -20791,10 +21584,20 @@ export interface components {
              */
             tableNumber: string;
             /**
-             * @description What the table owes: the sum of the totals of `orders`
+             * @description What the table owes: the sum of what each of `orders` still owes (its total less what parts of it already paid)
              * @example 25
              */
             billTotal: number;
+            /**
+             * @description What diners paying online right now hold of the bill (live reservations of its payable orders): money not covered yet that nobody else can pay
+             * @example 0
+             */
+            reservedTotal: number;
+            /**
+             * @description What a part can pay of the bill right now, and the `expectedBalance` a part must send: what the payable orders still owe, less what is reserved. `billTotal` is what the table owes, including the orders still cooking
+             * @example 25
+             */
+            payableBalance: number;
             /** @description Orders of the table that wait for the cashier to accept them (PENDING_APPROVAL). They are not billed */
             notYetAccepted: components["schemas"]["NotYetAcceptedDto"];
             /**
@@ -20804,6 +21607,11 @@ export interface components {
             requestStatus: components["schemas"]["BillRequestView"];
             /** @description The orders the bill is made of: IN_PROGRESS or AWAITING_PAYMENT, with no payment yet, lowest id first */
             orders: components["schemas"]["BillOrderDto"][];
+            /**
+             * @description Whether a diner can pay their own part of this bill from the phone: the owner turned it on (`dinerSplitEnabled`) and the establishment charges after serving. It still needs a payment gateway: the menu card says which are connected (`onlineGateways`)
+             * @example false
+             */
+            splitPayEnabled: boolean;
         };
         /** @enum {string} */
         BillRequestStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELED";
@@ -20870,6 +21678,21 @@ export interface components {
              */
             total: number;
             /**
+             * @description What parts of the order already paid ("dividir la cuenta"), before any payment discount: 0 when none did. `total` less this is what the order still owes
+             * @example 0
+             */
+            covered: number;
+            /**
+             * @description What a diner paying online right now holds of the order (live reservations): 0 when none. `total` less `covered` and this is what is free to pay
+             * @example 0
+             */
+            reserved: number;
+            /**
+             * @description The kitchen served every ticket of the order: only then can it be paid (by the cashier or by a diner). An order that is still cooking is part of the bill but not of what a part can pay yet
+             * @example true
+             */
+            payable: boolean;
+            /**
              * @description Name the diner gave on a guest order; null for an order placed by staff
              * @example Jane Doe
              */
@@ -20882,10 +21705,20 @@ export interface components {
              */
             tableNumber: string;
             /**
-             * @description What the table owes: the sum of the totals of `orders`
+             * @description What the table owes: the sum of what each of `orders` still owes (its total less what parts of it already paid)
              * @example 25
              */
             billTotal: number;
+            /**
+             * @description What diners paying online right now hold of the bill (live reservations of its payable orders): money not covered yet that nobody else can pay
+             * @example 0
+             */
+            reservedTotal: number;
+            /**
+             * @description What a part can pay of the bill right now, and the `expectedBalance` a part must send: what the payable orders still owe, less what is reserved. `billTotal` is what the table owes, including the orders still cooking
+             * @example 25
+             */
+            payableBalance: number;
             /** @description Orders of the table that wait for the cashier to accept them (PENDING_APPROVAL). They are not billed */
             notYetAccepted: components["schemas"]["NotYetAcceptedDto"];
             /**
@@ -21413,8 +22246,18 @@ export interface components {
              * @example 18200
              */
             total: number;
-            /** @description The payment of the order, or null while it has none */
+            /** @description The payment of the order, or null while it has none. For an order paid in parts, what its approved parts collected (even before the order closes) and the method of the latest one */
             payment: components["schemas"]["SeatingHistoryPaymentDto"] | null;
+            /**
+             * @description What the approved parts of the order cover of it, 0 for an order paid whole
+             * @example 0
+             */
+            coveredAmount: number;
+            /**
+             * @description How many approved parts the order was paid in, 0 for an order paid whole
+             * @example 0
+             */
+            parts: number;
             /** @description Its lines. Empty in the old staff flow, which saves no lines */
             items: components["schemas"]["SeatingHistoryLineDto"][];
         };
@@ -21520,6 +22363,16 @@ export interface components {
             /** @description The answer, in Markdown (bold for the names of screens and buttons) */
             reply: string;
         };
+        /**
+         * @description Something the public pricing page can say a plan has: QR (online menu with a QR code), KITCHEN (kitchen and till in real time), TABLES (salon and tables), OPTIONS (extras and options on each dish), PROMOTIONS, PAYMENTS (online payments into the restaurant's own account), BRAND (the menu wearing the restaurant's style), ACCOUNTS (accounts, favorites and tracking for diners) or SPLIT (each diner pays their part)
+         * @enum {string}
+         */
+        PricingFeature: "QR" | "KITCHEN" | "TABLES" | "OPTIONS" | "PROMOTIONS" | "PAYMENTS" | "BRAND" | "ACCOUNTS" | "SPLIT";
+        /**
+         * @description How OrderNow accompanies the first days of a restaurant: GUIDE (a step-by-step guide), SESSION (a session to load the menu together) or SESSION_FOLLOW_UP (that session plus follow-up)
+         * @enum {string}
+         */
+        SupportOnboarding: "GUIDE" | "SESSION" | "SESSION_FOLLOW_UP";
         PlanDto: {
             /**
              * @description Plan ID
@@ -21569,10 +22422,58 @@ export interface components {
              */
             maxPromotions: number;
             /**
+             * @description Maximum menus (cartas) of a restaurant, counted per restaurant; -1 means unlimited
+             * @example -1
+             */
+            maxMenus: number;
+            /**
              * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled: boolean;
+            /**
+             * @description The product modules the plan includes: ORDERS (taking, paying and following orders, and the cash register), KITCHEN (comandas, the kitchen display and the production areas), SALON (seatings and table attention) and TABLES (tables, sectors, groups, waiters and the table QR flows). May be empty (the online menu only); KITCHEN, SALON and TABLES come with ORDERS. A restaurant on a plan without a module gets no data from it (no tickets without KITCHEN) and cannot create new rows of it (403 `PLAN_MODULE_NOT_INCLUDED`); what already exists stays readable and can still be finished
+             * @example [
+             *       "KITCHEN",
+             *       "SALON",
+             *       "TABLES",
+             *       "ORDERS"
+             *     ]
+             */
+            includedModules: components["schemas"]["PlanModule"][];
+            /**
+             * @description The plan the pricing page marks as recommended. At most one plan has it
+             * @example false
+             */
+            recommended: boolean;
+            /**
+             * @description Whether new restaurants are offered the plan (the public pricing page and the plan picker). A plan that is not sellable stays active: the restaurants that have it keep it and its payments keep being registered
+             * @example true
+             */
+            sellable: boolean;
+            /**
+             * @description What the public pricing page says the plan has. Commercial copy: it enforces nothing (the limits and `includedModules` do)
+             * @example [
+             *       "QR",
+             *       "KITCHEN"
+             *     ]
+             */
+            pricingFeatures: components["schemas"]["PricingFeature"][];
+            /**
+             * @description How OrderNow accompanies the first days of a restaurant on this plan. null = the plan has no support at all (not even the 24/7 chat)
+             * @example SESSION
+             */
+            supportOnboarding: (string & components["schemas"]["SupportOnboarding"]) | null;
+            /**
+             * @description Whether the support of the plan adds a direct WhatsApp channel
+             * @example false
+             */
+            supportWhatsapp: boolean;
+            /**
+             * @description Pesos per month the delivery costs as an add-on. When set, the pricing page sells delivery as an add-on of that price instead of saying the plan includes it (or not). null = it is not sold as an add-on. Nothing charges it yet: the module is still the plan's `deliveryEnabled`
+             * @example 12000
+             */
+            deliveryAddonPriceArs: number | null;
             /**
              * @description Monthly price in USD
              * @example 49.99
@@ -21742,80 +22643,14 @@ export interface components {
              * @example null
              */
             gracePeriodEnd: string | null;
+            /**
+             * Format: date-time
+             * @description For a plan OrderNow assigned by hand to the owner (a paid plan, no provider, `ACTIVE` or `CANCELED`, with a `currentPeriodStart`): the instant after which it entitles nothing any more, i.e. the end of its month plus 5 days of grace for an `ACTIVE` row, the end of its month with no grace for a `CANCELED` one. The stored `currentPeriodEnd` (100 years ahead) is never read for that. It may be in the PAST: a lapsed row keeps reading `ACTIVE` and this is the date a client compares with its own clock. null for every other subscription (FREE, billed by a provider, any other status, no start) and for the implicit FREE plan
+             * @example 2026-10-06T12:00:00.000Z
+             */
+            assignedPlanCoveredUntil: string | null;
             /** @description The newest checkout the caller started and has not finished (PENDING and not expired), so that the web can offer to continue it instead of starting another. It is filled by GET /subscriptions/current, for the implicit FREE plan too, and by POST /subscriptions/checkouts/{id}/verify; null when there is none, and always null in the responses of the other routes that return a subscription */
             pendingCheckout: components["schemas"]["PendingCheckoutDto"] | null;
-        };
-        PlanUsageDto: {
-            /**
-             * @description The caller's current plan tier
-             * @example BASIC
-             */
-            planType: components["schemas"]["PlanType"];
-            /**
-             * @description Menu items in use
-             * @example 42
-             */
-            currentMenuItems: number;
-            /**
-             * @description Menu item limit; -1 means unlimited
-             * @example 100
-             */
-            maxMenuItems: number;
-            /**
-             * @description Tables in use
-             * @example 12
-             */
-            currentTables: number;
-            /**
-             * @description Table limit; -1 means unlimited
-             * @example 20
-             */
-            maxTables: number;
-            /**
-             * @description Active employees in use. The inactive record that deleting a user account leaves behind does not count
-             * @example 4
-             */
-            currentEmployees: number;
-            /**
-             * @description Employee limit; -1 means unlimited
-             * @example 10
-             */
-            maxEmployees: number;
-            /**
-             * @description Categories in use
-             * @example 8
-             */
-            currentCategories: number;
-            /**
-             * @description Category limit; -1 means unlimited
-             * @example 20
-             */
-            maxCategories: number;
-            /**
-             * @description Library option groups in use (groups private to a single item are not counted)
-             * @example 6
-             */
-            currentOptionGroups: number;
-            /**
-             * @description Option group limit; -1 means unlimited
-             * @example 30
-             */
-            maxOptionGroups: number;
-            /**
-             * @description Promotions in use
-             * @example 2
-             */
-            currentPromotions: number;
-            /**
-             * @description Promotion limit; -1 means unlimited
-             * @example 30
-             */
-            maxPromotions: number;
-            /**
-             * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
-             * @example true
-             */
-            deliveryEnabled: boolean;
         };
         /**
          * @description Paid plan tier accepted by checkout, matched case-insensitively. FREE and unknown values are rejected with 400
@@ -21958,8 +22793,8 @@ export interface components {
         };
         AssignPlanDto: {
             /**
-             * @description Plan to grant (case-insensitive). It must exist and be active. FREE is allowed: it is how a granted plan is taken back. Unknown values are rejected with 400
-             * @example PRO
+             * @description Plan to assign (case-insensitive). Only FREE is accepted: it takes back a plan that was assigned to the owner before plans became per restaurant. A paid plan is refused with 409 `PLAN_ASSIGNMENT_IS_PER_RESTAURANT`: give the restaurant a free period or register a payment for it. FREE must exist and be active. Unknown values are rejected with 400
+             * @example FREE
              */
             planType: components["schemas"]["PlanType"];
         };
@@ -22633,11 +23468,11 @@ export interface components {
              */
             requestedPlanType: (string & components["schemas"]["BillablePlanType"]) | null;
             /**
-             * @description How many months the sender says the receipt pays for: 1 (monthly) or 12 (yearly). Set exactly when `requestedPlanType` is, null otherwise
+             * @description How many months the sender says the receipt pays for: 1 (monthly), 3, 6 or 12 (yearly). Set exactly when `requestedPlanType` is, null otherwise
              * @example 1
              * @enum {integer|null}
              */
-            requestedMonths: 1 | 12 | null;
+            requestedMonths: 1 | 3 | 6 | 12 | null;
             /**
              * @description PENDING: sent, waiting for OrderNow (it pays for nothing yet; at most one per restaurant). CONFIRMED: OrderNow registered the payment it stands for. REJECTED: OrderNow did not accept it (see `rejectReason`)
              * @example PENDING
@@ -22941,11 +23776,11 @@ export interface components {
              */
             requestedPlanType: (string & components["schemas"]["BillablePlanType"]) | null;
             /**
-             * @description How many months the sender says the receipt pays for: 1 (monthly) or 12 (yearly). Set exactly when `requestedPlanType` is, null otherwise
+             * @description How many months the sender says the receipt pays for: 1 (monthly), 3, 6 or 12 (yearly). Set exactly when `requestedPlanType` is, null otherwise
              * @example 1
              * @enum {integer|null}
              */
-            requestedMonths: 1 | 12 | null;
+            requestedMonths: 1 | 3 | 6 | 12 | null;
             /**
              * @description Why OrderNow did not accept it, written for the restaurant: only when REJECTED, null otherwise
              * @example null
@@ -23178,11 +24013,11 @@ export interface components {
              */
             requestedPlanType?: components["schemas"]["BillablePlanType"];
             /**
-             * @description How many months the receipt pays for: 1 (monthly) or 12 (yearly). Only with `requestedPlanType` (without it: 400). Default 1 when `requestedPlanType` is sent
+             * @description How many months the receipt pays for: 1 (monthly), 3, 6 or 12 (yearly). Only with `requestedPlanType` (without it: 400). Default 1 when `requestedPlanType` is sent
              * @example 1
              * @enum {integer}
              */
-            requestedMonths?: 1 | 12;
+            requestedMonths?: 1 | 3 | 6 | 12;
         };
         BillingAccessDto: {
             /**
@@ -23243,10 +24078,62 @@ export interface components {
              */
             maxPromotions: number;
             /**
+             * @description Maximum menus (cartas) of a restaurant, counted per restaurant. Whole number; -1 means unlimited. Absent means unlimited. The default menu every restaurant is born with counts as one
+             * @default -1
+             * @example -1
+             */
+            maxMenus: number;
+            /**
              * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled: boolean;
+            /**
+             * @description The product modules the plan includes (ORDERS, KITCHEN, SALON, TABLES), each at most once. Absent means all four; an empty list is valid (a plan with none of them: the online menu only). A list with KITCHEN, SALON or TABLES must include ORDERS too
+             * @example [
+             *       "KITCHEN",
+             *       "SALON",
+             *       "TABLES",
+             *       "ORDERS"
+             *     ]
+             */
+            includedModules?: components["schemas"]["PlanModule"][];
+            /**
+             * @description Marks the plan as the one the pricing page recommends. At most one plan has it: setting it here takes it away from the one that had it. Defaults to false
+             * @default false
+             * @example false
+             */
+            recommended: boolean;
+            /**
+             * @description Whether new restaurants are offered the plan (the public pricing page and the plan picker). A plan that is not sellable stays active: the restaurants that have it keep it. Defaults to true
+             * @default true
+             * @example true
+             */
+            sellable: boolean;
+            /**
+             * @description What the public pricing page says the plan has, each at most once. Absent means all of them; an empty list is valid (the page lists nothing). Commercial copy: it enforces nothing
+             * @example [
+             *       "QR",
+             *       "KITCHEN"
+             *     ]
+             */
+            pricingFeatures?: components["schemas"]["PricingFeature"][];
+            /**
+             * @description How OrderNow accompanies the first days of a restaurant on this plan: GUIDE, SESSION or SESSION_FOLLOW_UP. null or absent = the plan has no support at all
+             * @example GUIDE
+             */
+            supportOnboarding?: (string & components["schemas"]["SupportOnboarding"]) | null;
+            /**
+             * @description Whether the support of the plan adds a direct WhatsApp channel. Defaults to false
+             * @default false
+             * @example false
+             */
+            supportWhatsapp: boolean;
+            /**
+             * @description Pesos per month the delivery costs as an add-on, in whole pesos (1 or more): when set, the pricing page sells delivery as an add-on of that price. Absent or null = it is not sold as one
+             * @example 12000
+             */
+            deliveryAddonPriceArs?: number | null;
             /**
              * @description Monthly price in USD, stored with 2 decimals
              * @example 49.99
@@ -23316,10 +24203,57 @@ export interface components {
              */
             maxPromotions?: number;
             /**
+             * @description Maximum menus (cartas) of a restaurant, counted per restaurant. Whole number; -1 means unlimited
+             * @example -1
+             */
+            maxMenus?: number;
+            /**
              * @description Whether the plan includes delivery: the diners can order for delivery (with the restaurant's own switch on) and delivery accounts (`ROLE_DELIVERY`) can be registered. The staff can still load a delivery order by hand without it
              * @example true
              */
             deliveryEnabled?: boolean;
+            /**
+             * @description The product modules the plan includes (ORDERS, KITCHEN, SALON, TABLES), each at most once: REPLACES the list. An empty list is valid (a plan with none of them: the online menu only); absent leaves it as it is. A list with KITCHEN, SALON or TABLES must include ORDERS too. Taking a module away never touches what restaurants already have: it only stops them from generating data in it and from creating new rows of it
+             * @example [
+             *       "ORDERS",
+             *       "KITCHEN",
+             *       "SALON"
+             *     ]
+             */
+            includedModules?: components["schemas"]["PlanModule"][];
+            /**
+             * @description Marks the plan as the one the pricing page recommends. At most one plan has it: setting it takes it away from the one that had it; false only clears this plan
+             * @example false
+             */
+            recommended?: boolean;
+            /**
+             * @description Whether new restaurants are offered the plan (the public pricing page and the plan picker). A plan that is not sellable stays active: the restaurants that have it keep it
+             * @example true
+             */
+            sellable?: boolean;
+            /**
+             * @description What the public pricing page says the plan has, each at most once: REPLACES the list. An empty list is valid (the page lists nothing); absent leaves it as it is. Commercial copy: it enforces nothing
+             * @example [
+             *       "QR",
+             *       "KITCHEN"
+             *     ]
+             */
+            pricingFeatures?: components["schemas"]["PricingFeature"][];
+            /**
+             * @description How OrderNow accompanies the first days of a restaurant on this plan: GUIDE, SESSION or SESSION_FOLLOW_UP. null = the plan has no support at all; absent leaves it as it is
+             * @example GUIDE
+             */
+            supportOnboarding?: (string & components["schemas"]["SupportOnboarding"]) | null;
+            /**
+             * @description Whether the support of the plan adds a direct WhatsApp channel.
+             * @example false
+             */
+            supportWhatsapp?: boolean;
+            /**
+             * @description Pesos per month the delivery costs as an add-on, in whole pesos (1 or more): when set, the pricing page sells delivery as an add-on of that price. null clears it (it is not sold as an add-on); absent leaves it as it is
+             * @example 12000
+             */
+            deliveryAddonPriceArs?: number | null;
             /**
              * @description Monthly price in USD, stored with 2 decimals
              * @example 49.99
@@ -23387,6 +24321,246 @@ export interface components {
              * @example REJECTED
              */
             modoStatus: string | null;
+        };
+        StartDinerSharePaymentDto: {
+            /**
+             * @description `ITEMS`: the part pays the lines in `allocations`. `EQUAL`: an equal share of what is left, among `parts` people. `AMOUNT`: a free `amount` of the bill (the oldest order first)
+             * @example EQUAL
+             * @enum {string}
+             */
+            mode: "ITEMS" | "EQUAL" | "AMOUNT";
+            /**
+             * @description `AMOUNT`: what the part covers of the bill, before any payment discount (what the diner owes, not what they hand over once discounted). At most the balance
+             * @example 20000
+             */
+            amount?: number;
+            /**
+             * @description `EQUAL`: how many people still have to pay what is left, this one included (1 to 100). The share is the balance divided by them, rounded up to the cent; the last one pays what is left
+             * @example 3
+             */
+            parts?: number;
+            /** @description `ITEMS`: what the part pays of each line */
+            allocations?: components["schemas"]["ShareAllocationDto"][];
+            /**
+             * @description What the client showed as left to pay when the part was chosen: the `payableBalance` of the bill (the served orders of the table, before any payment discount, less what diners paying online hold). If the bill changed since (another part was paid, an order was served), the call is refused with 409 `BALANCE_CHANGED` and nothing is collected
+             * @example 45000
+             */
+            expectedBalance: number;
+            /**
+             * Format: uuid
+             * @description A key the client makes up (a UUID) for each part it means to collect. Sending the same key again answers what the first call did instead of collecting twice, so a retry after a lost answer is safe
+             * @example 3f6c1b8e-6a64-4d6a-9f7e-0f6f6b3b8f10
+             */
+            clientRequestId: string;
+            /**
+             * @description The gateway to pay with (the first one the establishment has connected when omitted: Mercado Pago before MODO)
+             * @example MERCADO_PAGO
+             */
+            gateway?: components["schemas"]["OnlineGateway"];
+        };
+        DinerSharePaymentDto: {
+            /**
+             * Format: uuid
+             * @description The key the browser made up for this part: the diner's handle on it, to follow, verify or release it
+             * @example 3f6c1b8e-6a64-4d6a-9f7e-0f6f6b3b8f10
+             */
+            clientRequestId: string;
+            /**
+             * @description `PENDING`: reserved and waiting for the diner to pay at the gateway. `APPROVED`: the gateway confirmed it and the part is paid. `EXPIRED`: nobody paid before the link died, and what it reserved is free again. `REJECTED`: the diner released it, or it could not be taken
+             * @example PENDING
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "EXPIRED" | "REJECTED";
+            /**
+             * @description What the part covers of the bill, and what the gateway charges for it (an online payment of a bill carries no method discount)
+             * @example 12500
+             */
+            amount: number;
+            /**
+             * Format: date-time
+             * @description When the reservation ends (the gateway link dies then); `null` once it is paid or released
+             * @example 2026-12-09T22:30:00.000Z
+             */
+            expiresAt: string | null;
+            /**
+             * @description The page where the diner pays, at the gateway: only while the part is `PENDING`
+             * @example https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=2938571634-0b2c
+             */
+            paymentLink: string | null;
+            /**
+             * @description The gateway the link belongs to; `null` when there is none
+             * @example MERCADO_PAGO
+             */
+            gateway: (string & components["schemas"]["OnlineGateway"]) | null;
+        };
+        FixedQrAvailabilityDto: {
+            /** @example true */
+            available: boolean;
+        };
+        OnlineChargeGatewaysDto: {
+            /**
+             * @description The connected gateways, in the order Mercado Pago, MODO. Empty when the establishment charges with none: a part cannot be collected online
+             * @example [
+             *       "MERCADO_PAGO",
+             *       "MODO"
+             *     ]
+             */
+            gateways: components["schemas"]["OnlineGateway"][];
+            /** @description The fixed QR of the counter: `available` when the establishment set it up, switched it on and has Mercado Pago connected */
+            fixedQr: components["schemas"]["FixedQrAvailabilityDto"];
+        };
+        /**
+         * @description `LINK` (default): the page of the gateway is opened for exactly the amount and shown as a QR. `FIXED_QR`: the amount is loaded into the fixed QR of the counter (Mercado Pago "QR atendido") and the client scans the QR that is printed there; `gateway` is ignored. A point of sale holds ONE order at a time: while one waits, another is refused with 409 `FIXED_QR_BUSY`
+         * @enum {string}
+         */
+        OnlineChargeVia: "LINK" | "FIXED_QR";
+        StartStaffOnlineChargeDto: {
+            /**
+             * @description The table whose bill is being paid. A table joined to another is the same bill as its main table
+             * @example 12
+             */
+            tableId: number;
+            /**
+             * @description `ITEMS`: the part pays the lines in `allocations`. `EQUAL`: an equal share of what is left, among `parts` people. `AMOUNT`: a free `amount` of the bill (the oldest order first)
+             * @example EQUAL
+             * @enum {string}
+             */
+            mode: "ITEMS" | "EQUAL" | "AMOUNT";
+            /**
+             * @description `AMOUNT`: what the part covers of the bill, before any payment discount (what the diner owes, not what they hand over once discounted). At most the balance
+             * @example 20000
+             */
+            amount?: number;
+            /**
+             * @description `EQUAL`: how many people still have to pay what is left, this one included (1 to 100). The share is the balance divided by them, rounded up to the cent; the last one pays what is left
+             * @example 3
+             */
+            parts?: number;
+            /** @description `ITEMS`: what the part pays of each line */
+            allocations?: components["schemas"]["ShareAllocationDto"][];
+            /**
+             * @description What the client showed as left to pay when the part was chosen: the `payableBalance` of the bill (the served orders of the table, before any payment discount, less what diners paying online hold). If the bill changed since (another part was paid, an order was served), the call is refused with 409 `BALANCE_CHANGED` and nothing is collected
+             * @example 45000
+             */
+            expectedBalance: number;
+            /**
+             * Format: uuid
+             * @description A key the client makes up (a UUID) for each part it means to collect. Sending the same key again answers what the first call did instead of collecting twice, so a retry after a lost answer is safe
+             * @example 3f6c1b8e-6a64-4d6a-9f7e-0f6f6b3b8f10
+             */
+            clientRequestId: string;
+            /**
+             * @description Collect ONE order of the table: the part is planned on that order alone (`mode` `AMOUNT` with its balance collects it whole) and `expectedBalance` is the balance of THAT order. Left out, the part is applied to the whole bill of the table
+             * @example 301
+             */
+            orderId?: number;
+            /**
+             * @description The gateway to charge with (the first one the establishment has connected when omitted: Mercado Pago before MODO)
+             * @example MERCADO_PAGO
+             */
+            gateway?: components["schemas"]["OnlineGateway"];
+            /**
+             * @description `LINK` (default): the page of the gateway is opened for exactly the amount and shown as a QR. `FIXED_QR`: the amount is loaded into the fixed QR of the counter (Mercado Pago "QR atendido") and the client scans the QR that is printed there; `gateway` is ignored. A point of sale holds ONE order at a time: while one waits, another is refused with 409 `FIXED_QR_BUSY`
+             * @example LINK
+             */
+            via?: components["schemas"]["OnlineChargeVia"];
+        };
+        StaffOnlineChargeDto: {
+            /**
+             * Format: uuid
+             * @description The key the browser made up for this part: the diner's handle on it, to follow, verify or release it
+             * @example 3f6c1b8e-6a64-4d6a-9f7e-0f6f6b3b8f10
+             */
+            clientRequestId: string;
+            /**
+             * @description `PENDING`: reserved and waiting for the diner to pay at the gateway. `APPROVED`: the gateway confirmed it and the part is paid. `EXPIRED`: nobody paid before the link died, and what it reserved is free again. `REJECTED`: the diner released it, or it could not be taken
+             * @example PENDING
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "EXPIRED" | "REJECTED";
+            /**
+             * @description What the part covers of the bill, and what the gateway charges for it (an online payment of a bill carries no method discount)
+             * @example 12500
+             */
+            amount: number;
+            /**
+             * Format: date-time
+             * @description When the reservation ends (the gateway link dies then); `null` once it is paid or released
+             * @example 2026-12-09T22:30:00.000Z
+             */
+            expiresAt: string | null;
+            /**
+             * @description The page where the diner pays, at the gateway: only while the part is `PENDING`
+             * @example https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=2938571634-0b2c
+             */
+            paymentLink: string | null;
+            /**
+             * @description The gateway the link belongs to; `null` when there is none
+             * @example MERCADO_PAGO
+             */
+            gateway: (string & components["schemas"]["OnlineGateway"]) | null;
+            /**
+             * @description The payments of the part, one per order it touches (`GET /payments/establishment/{id}/ledger/{paymentId}/share-receipt` reads the receipt of any of them once the part is `APPROVED`)
+             * @example [
+             *       301
+             *     ]
+             */
+            paymentIds: number[];
+            /**
+             * @description `LINK`: the part is paid at the page `paymentLink`. `FIXED_QR`: it is paid by scanning the fixed QR of the counter (`paymentLink` is null)
+             * @example LINK
+             */
+            via: components["schemas"]["OnlineChargeVia"];
+        };
+        FixedQrStatusDto: {
+            /** @description The platform takes Mercado Pago payments and this establishment has connected its account: the QR can be set up */
+            available: boolean;
+            /** @description The store and the point of sale exist in Mercado Pago */
+            configured: boolean;
+            /** @description The owner has it switched on: the till offers it */
+            enabled: boolean;
+            /** @description The QR to print, as an image (an https address) */
+            qrImageUrl: string | null;
+            /** @description The printable sheet with the QR (an https address) */
+            qrTemplateUrl: string | null;
+            /** @description How the point of sale is named in Mercado Pago */
+            name: string | null;
+            /** @description An order is waiting in the point of sale right now: no other can be loaded, and it cannot be switched off, until it ends */
+            busy: boolean;
+        };
+        SetupFixedQrDto: {
+            /**
+             * @description How the store is named in the Mercado Pago account (default: `Local` and the id of the establishment)
+             * @example La Bambina
+             */
+            name?: string;
+            /** @example Av. Corrientes */
+            streetName: string;
+            /** @example 1234 */
+            streetNumber: string;
+            /** @example Buenos Aires */
+            cityName: string;
+            /**
+             * @description The province, as Mercado Pago names it
+             * @example Capital Federal
+             */
+            stateName: string;
+            /**
+             * @description Latitude of the venue. Mercado Pago refuses a store without it (`location.latitude must be defined`)
+             * @example -24.7821
+             */
+            latitude: number;
+            /**
+             * @description Longitude of the venue. Mercado Pago refuses a store without it
+             * @example -65.4232
+             */
+            longitude: number;
+            /** @example Frente a la plaza */
+            reference?: string;
+        };
+        ToggleFixedQrDto: {
+            /** @example true */
+            enabled: boolean;
         };
         FiscalEncryptionStatusDto: {
             /**
@@ -24745,6 +25919,12 @@ export interface components {
              */
             paymentProvider: "STRIPE" | "MERCADO_PAGO" | null;
             /**
+             * Format: date-time
+             * @description For a plan OrderNow assigned by hand to the owner (a paid plan, `paymentProvider` null, `status` `ACTIVE` or `CANCELED`, with a start): the instant after which it entitles nothing any more, i.e. the end of its month plus 5 days of grace for an `ACTIVE` row, the end of its month with no grace for a `CANCELED` one (the stored period end, 100 years ahead, is never read). It may be in the PAST: a lapsed row keeps reading `ACTIVE`, so a client compares this date with its own clock to tell whether the plan still covers anything. null for every other plan (FREE, billed by a provider, any other status)
+             * @example 2026-10-06T12:00:00.000Z
+             */
+            assignedPlanCoveredUntil: string | null;
+            /**
              * @description The tier whose limits apply to THIS establishment now: the plan it is entitled to (its manual payments, its free periods, or its owner subscription), FREE when nothing entitles it (LOCKED). It may differ from `planType` either way: a paid plan of the owner that no longer covers it (its month or its grace is over, `PAST_DUE` past its grace, `SUSPENDED`, `EXPIRED`) leaves it on FREE, and a payment or a free period of the establishment gives it a paid tier while the owner holds FREE. Another establishment of the same owner can read another tier
              * @example FREE
              */
@@ -24907,6 +26087,121 @@ export interface components {
              *     ]
              */
             warnings: string[];
+        };
+        ContactInfoDto: {
+            /**
+             * @description The email address the contact page and the legal texts show
+             * @example hola@ordernow.com
+             */
+            email: string | null;
+            /**
+             * @description The phone number, as it is shown
+             * @example +54 11 5555-0100
+             */
+            phone: string | null;
+            /**
+             * @description When the phone is answered, as it is shown under the number. null = the page says its own default
+             * @example Lun-Vie 9:00 - 18:00
+             */
+            phoneHours: string | null;
+            /**
+             * @description The WhatsApp number as it is shown, with spaces and signs
+             * @example +54 11 5555-0200
+             */
+            whatsappDisplay: string | null;
+            /**
+             * @description The WhatsApp number for the wa.me link: digits only, with the country code (in Argentina 549 + area + number)
+             * @example 5491155550200
+             */
+            whatsappNumber: string | null;
+            /**
+             * @description The office in Spanish; a line break separates the lines
+             * @example Av. Corrientes 1234, Piso 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEs: string | null;
+            /**
+             * @description The office in English; a line break separates the lines
+             * @example Av. Corrientes 1234, Floor 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEn: string | null;
+            /**
+             * Format: date-time
+             * @description When the contact data was last saved
+             */
+            updatedAt: string | null;
+        };
+        UpdateContactInfoDto: {
+            /**
+             * Format: email
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example hola@ordernow.com
+             */
+            email?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example +54 11 5555-0100
+             */
+            phone?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example Lun-Vie 9:00 - 18:00
+             */
+            phoneHours?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example +54 11 5555-0200
+             */
+            whatsappDisplay?: string | null;
+            /**
+             * @description Digits only, 8 to 15, with the country code. Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example 5491155550200
+             */
+            whatsappNumber?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example Av. Corrientes 1234, Piso 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEs?: string | null;
+            /**
+             * @description Absent leaves it as it is; null (or an empty text) clears it, and the page stops showing that row.
+             * @example Av. Corrientes 1234, Floor 8
+             *     Buenos Aires, Argentina
+             */
+            officeAddressEn?: string | null;
+        };
+        BillingTermDto: {
+            /**
+             * @example 3
+             * @enum {integer}
+             */
+            months: 1 | 3 | 6 | 12;
+            /**
+             * @description Percent off the list price (the monthly price times the months) for paying the period at once. 0 means the period carries no discount (always 0 for 1 month)
+             * @example 5
+             */
+            discountPercent: number;
+        };
+        BillingTermsDto: {
+            terms: components["schemas"]["BillingTermDto"][];
+        };
+        BillingTermInputDto: {
+            /**
+             * @description The period: 3, 6 or 12 months (a monthly payment has no discount)
+             * @example 6
+             * @enum {integer}
+             */
+            months: 3 | 6 | 12;
+            /**
+             * @description Whole percent off, from 0 (no discount) to 90
+             * @example 10
+             */
+            discountPercent: number;
+        };
+        UpdateBillingTermsDto: {
+            terms: components["schemas"]["BillingTermInputDto"][];
         };
         /**
          * @description Which side wrote it: the restaurant, or the platform
@@ -27436,7 +28731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the permission; ranks at or below one of the user's roles (`You cannot manage a user whose role is equal to or higher than yours`); or the user has no employee record at an establishment the caller has access to (`You can only manage users who work at one of your establishments`); or `role` is one the caller may not grant (`You cannot grant these roles: ...`); or the caller changes its own role (`You cannot change your own role`); or `role` is `ROLE_DELIVERY`, the account does not hold it yet and the plan of the establishment where it works does not include delivery (`PLAN_LIMIT_EXCEEDED`; an account without an active employee record is not checked, and a courier stays editable whatever its plan) */
+            /** @description The caller lacks the permission; ranks at or below one of the user's roles (`You cannot manage a user whose role is equal to or higher than yours`); or the user has no employee record at an establishment the caller has access to (`You can only manage users who work at one of your establishments`); or `role` is one the caller may not grant (`You cannot grant these roles: ...`); or the caller changes its own role (`You cannot change your own role`); or `role` is `ROLE_DELIVERY`, the account does not hold it yet and the plan of the establishment where it works does not include delivery (`PLAN_LIMIT_EXCEEDED`; an account without an active employee record is not checked, and a courier stays editable whatever its plan); or `role` is `ROLE_WAITER`, the account does not hold it yet and the plan of the establishment where it works does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, nothing changes; same exemptions) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27717,7 +29012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `user:create`, asks for a role it cannot grant (`You cannot grant these roles: <names>`), asks for `ROLE_ADMIN` with an `establishmentId` it does not own (`Only the owner of the establishment can add an administrator to it`; also for an id that does not exist), has no access to `establishmentId` (also the answer for an id that does not exist) or to the establishment of `employeeId`, or the plan of that establishment does not allow it (`PLAN_LIMIT_EXCEEDED`): it has no room for another employee (not checked with `employeeId`), or it does not include delivery and `roles` has `ROLE_DELIVERY` (checked after the access to the establishment, with `establishmentId` or `employeeId`; the plan of a restaurant is never revealed to a caller without access to it) */
+            /** @description The caller lacks `user:create`, asks for a role it cannot grant (`You cannot grant these roles: <names>`), asks for `ROLE_ADMIN` with an `establishmentId` it does not own (`Only the owner of the establishment can add an administrator to it`; also for an id that does not exist), has no access to `establishmentId` (also the answer for an id that does not exist) or to the establishment of `employeeId`, or the plan of that establishment does not allow it (`PLAN_LIMIT_EXCEEDED`): it has no room for another employee (not checked with `employeeId`), or it does not include delivery and `roles` has `ROLE_DELIVERY` (checked after the access to the establishment, with `establishmentId` or `employeeId`; the plan of a restaurant is never revealed to a caller without access to it), or `roles` has `ROLE_WAITER` and the plan of the restaurant does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29567,6 +30862,69 @@ export interface operations {
             };
         };
     };
+    EstablishmentsController_getPlanUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan usage retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PlanUsageDto"];
+                    };
+                };
+            };
+            /** @description `id` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller doesn't own, work at or administer this establishment (checked after the 404) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Establishment not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     EstablishmentsController_findByName: {
         parameters: {
             query?: never;
@@ -30569,7 +31927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to `establishmentId`. An `establishmentId` that does not exist also answers 403, except to ROLE_SUPER_ADMIN. */
+            /** @description The caller has no access to `establishmentId`. An `establishmentId` that does not exist also answers 403, except to ROLE_SUPER_ADMIN. Or the plan of that restaurant does not include the KITCHEN module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `KITCHEN`; creation only, checked after the access check and before any write). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30762,7 +32120,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to the ticket type's establishment, or the ticket type belongs to no establishment and the caller is not a super admin; or the caller has no access to the target `establishmentId`. An `establishmentId` that does not exist also answers 403, except to ROLE_SUPER_ADMIN. */
+            /** @description The caller has no access to the ticket type's establishment, or the ticket type belongs to no establishment and the caller is not a super admin; or the caller has no access to the target `establishmentId`. An `establishmentId` that does not exist also answers 403, except to ROLE_SUPER_ADMIN. Or the ticket type is MOVED to a restaurant (`establishmentId`) whose plan does not include the KITCHEN module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `KITCHEN`; checked after the access check and before any write). Editing a ticket type where it is is never refused by the plan. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31290,7 +32648,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `table:create`, has no access to `establishmentId` (checked before the establishment lookup, so an unknown id also answers 403 to a non-admin), or the establishment owner's plan allows no more tables (`PLAN_LIMIT_EXCEEDED`) */
+            /** @description The caller lacks `table:create`, has no access to `establishmentId` (checked before the establishment lookup, so an unknown id also answers 403 to a non-admin), the establishment owner's plan allows no more tables (`PLAN_LIMIT_EXCEEDED`), or the plan of the restaurant does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31853,7 +33211,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
             };
             cookie?: never;
@@ -31889,7 +33247,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
                 /** @description The `qrToken` of the table, as carried by its QR code */
                 qrToken: string;
@@ -32020,7 +33378,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `table:create`, or has no access to `establishmentId` (checked before the establishment lookup, so an unknown id also answers 403 to a non-admin) */
+            /** @description The caller lacks `table:create`, has no access to `establishmentId` (checked before the establishment lookup, so an unknown id also answers 403 to a non-admin), or the plan of the restaurant does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32717,7 +34075,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
                 /** @description The `qrToken` of the table, as carried by its QR code */
                 qrToken: string;
@@ -32766,7 +34124,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
                 /** @description The `qrToken` of the table, as carried by its QR code */
                 qrToken: string;
@@ -34090,7 +35448,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `data.establishmentId` (also when it does not exist, unless the caller reaches every establishment) */
+            /** @description The caller lacks the required permission, or has no access to `data.establishmentId` (also when it does not exist, unless the caller reaches every establishment); or the plan of the restaurant allows no more menus (`PLAN_LIMIT_EXCEEDED`: the FREE plan allows the default menu only) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36897,7 +38255,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
             };
             cookie?: never;
@@ -36942,7 +38300,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
             };
             cookie?: never;
@@ -39617,7 +40975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Establishment not found; no table of the establishment has this `qrToken` (unknown, retired or from another establishment) or the `tableNumber` is not that table's; or the establishment has no settings or no default ticket type (kitchen sector) */
+            /** @description Establishment not found; no table of the establishment has this `qrToken` (unknown, retired or from another establishment, or the plan of the establishment has no TABLES module: a public flow never answers a plan error) or the `tableNumber` is not that table's; or the establishment has no settings or no default ticket type (kitchen sector) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -39682,7 +41040,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first; for an order with no table (delivery or take-away), the caller has no access to its `establishmentId` */
+            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first; for an order with no table (delivery or take-away), the caller has no access to its `establishmentId`; or the plan of the restaurant does not include the ORDERS module (the FREE plan is the online menu only: no order of any kind) or, for an order at a table, the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS` or `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40721,6 +42079,78 @@ export interface operations {
             };
         };
     };
+    OrdersController_markOrderReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id */
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Order marked as ready successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OrderDto"];
+                    };
+                };
+            };
+            /** @description `orderId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission, or has no access to the order's establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Order not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `ORDER_NOT_IN_PROGRESS` (the order is in any other state, or moved out of `IN_PROGRESS` while the request ran) or `ORDER_HAS_TICKETS` (the order has tickets: they are served through the kitchen). Nothing is written */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     OrdersController_deliverOrder: {
         parameters: {
             query?: never;
@@ -40832,7 +42262,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first */
+            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first; or the plan of the restaurant does not include the ORDERS module (the FREE plan is the online menu only) or the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS` or `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41157,7 +42587,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description At least one ticket of the order is not SERVED (code `ORDER_NOT_FULLY_SERVED`; the message gives how many are left). Nothing is written: send the same call again once the kitchen has served them */
+            /** @description At least one ticket of the order is not SERVED (code `ORDER_NOT_FULLY_SERVED`; the message gives how many are left), or a diner is paying a part of it from the phone right now (code `SHARE_IN_PROGRESS`, with the reserved amount in `context.reserved`: the order is collected once that is confirmed or expires). Nothing is written: send the same call again once the kitchen has served them / the reservation ended */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41168,6 +42598,78 @@ export interface operations {
             };
             /** @description Masked error: the order is neither IN_PROGRESS nor AWAITING_PAYMENT (for example canceled meanwhile), or it already has a payment (a repeated or concurrent call). Nothing is written */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    CheckOutController_payShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayShareDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PayShareResultDto"];
+                    };
+                };
+            };
+            /** @description The part is not valid (`INVALID_SHARE`: a missing or out-of-range `parts`, `amount` or `allocations` for the `mode`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller has no access to the table's establishment. An unknown `tableId` answers 404 first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The table does not exist, has no open bill (`NO_BILL`), or a line is not in the bill (`LINE_NOT_FOUND`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `BALANCE_CHANGED`, `NOTHING_TO_PAY`, `SHARE_EXCEEDS_BALANCE`, `LINE_ALREADY_PAID`, `ORDER_NOT_FULLY_SERVED` or `CASH_REGISTER_CLOSED`. Nothing is written */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -41929,6 +43431,71 @@ export interface operations {
             };
             /** @description The payment does not exist or belongs to another establishment (`Payment not found in establishment: {establishmentId}`) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PaymentsController_getShareReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+                /** @description Payment id */
+                paymentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Receipt fetched successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ShareReceiptDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission (`Insufficient permissions`), or has no access to `establishmentId` (`No tiene acceso a este establecimiento`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The payment does not exist in the establishment, or it is not one part of a split bill (`SHARE_NOT_FOUND`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_PAID`: the part is not paid (waiting, released, voided or rejected) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -43042,7 +44609,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the permission, or has no access to the establishment */
+            /** @description The caller lacks the permission, or has no access to the establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) and no money is left to finish: a restaurant without the module can still record the movements of the shift it has open while money is still left to finish: an order to collect, cash a courier holds, a payment waiting in the cashier queue, or a delivery or take-away order waiting with a bank transfer */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -43368,7 +44935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the permission, or has no access to the establishment */
+            /** @description The caller lacks the permission, or has no access to the establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) and no money is left to finish: a restaurant without the module can still open a shift while money is still left to finish: an order to collect, cash a courier holds, a payment waiting in the cashier queue, or a delivery or take-away order waiting with a bank transfer, because every collection of the staff needs one open */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46797,7 +48364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `waiter_assignment:manage` (waiters only hold `read`), or has no access to `establishmentId` */
+            /** @description The caller lacks `waiter_assignment:manage` (waiters only hold `read`), has no access to `establishmentId`, or the plan of the restaurant does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46997,7 +48564,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `waiter_assignment:manage`, or has no access to `establishmentId` */
+            /** @description The caller lacks `waiter_assignment:manage`, has no access to `establishmentId`, or the plan of the restaurant does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47206,7 +48773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `table:update`, or has no access to the table's establishment */
+            /** @description The caller lacks `table:update`, has no access to the table's establishment, or the plan of the restaurant does not include the TABLES module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `TABLES`; creation only, checked after the access check and before any write) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -47303,7 +48870,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
                 /** @description The `qrToken` of the table, as carried by its QR code */
                 qrToken: string;
@@ -47352,7 +48919,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Exact establishment name (case-sensitive), URL-encoded */
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
                 establishmentName: string;
                 /** @description The `qrToken` of the table, as carried by its QR code */
                 qrToken: string;
@@ -47870,7 +49437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `establishment:update`, or has no access to the establishment */
+            /** @description The caller lacks `establishment:update`, has no access to the establishment, or the plan of the restaurant does not include the SALON module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `SALON`; creation only, checked after the access check and before any write) (turning the Salón on only: an active Salón answers as before and deactivating is never refused) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48267,7 +49834,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the permission, or has no access to the establishment of the table (the check runs after the 404 and before anything about the row is revealed, a closed occupation included) */
+            /** @description The caller lacks the permission, or has no access to the establishment of the table (the check runs after the 404 and before anything about the row is revealed, a closed occupation included); or the plan of the restaurant does not include the SALON module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `SALON`; creation only, checked after the access check and before any write) (opening an occupation only: editing the guests and closing one are never refused) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -49202,7 +50769,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The user who gets the plan */
+                /** @description The user whose assigned plan is taken back */
                 userId: string;
             };
             cookie?: never;
@@ -49226,7 +50793,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `userId` is not a UUID; validation failed; unknown plan type (`No enum constant PlanType.<value>`); or the plan is inactive (`El plan <type> está inactivo`) */
+            /** @description `userId` is not a UUID; validation failed; unknown plan type (`No enum constant PlanType.<value>`); or the FREE plan is inactive (`El plan FREE está inactivo`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -49253,7 +50820,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description No plan exists for the requested type (`Plan no encontrado: <type>`), or the user does not exist (`User not found`) */
+            /** @description The FREE plan does not exist (`Plan no encontrado: FREE`), or the user does not exist (`User not found`) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -49262,7 +50829,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description `SUBSCRIPTION_BILLED_BY_PROVIDER`: Stripe or Mercado Pago may still charge the user (`context.paymentProvider` says which); the user has to cancel the subscription first */
+            /** @description `PLAN_ASSIGNMENT_IS_PER_RESTAURANT`: the plan asked for is a paid one, and a plan is given to a restaurant, not to its owner (`context.planType`); or `SUBSCRIPTION_BILLED_BY_PROVIDER`: Stripe or Mercado Pago may still charge the user (`context.paymentProvider` says which), so the user has to cancel the subscription first */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -50686,7 +52253,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `establishmentId` is not a positive integer; no file in `receipt`, an empty one, one whose content is not a PDF, JPEG, PNG or WebP, a second file or another part (`INVALID_FILE`); `data` is not JSON, has an unknown property, a `note` longer than 280 characters, a `requestedPlanType` that is not a paid plan type (FREE included) or a `requestedMonths` other than 1 or 12, or the part is over 4 KB (`INVALID_REQUEST_BODY`); `requestedMonths` without `requestedPlanType`, or a `requestedPlanType` whose plan does not exist or is not active (`details` names the field). Nothing was stored */
+            /** @description `establishmentId` is not a positive integer; no file in `receipt`, an empty one, one whose content is not a PDF, JPEG, PNG or WebP, a second file or another part (`INVALID_FILE`); `data` is not JSON, has an unknown property, a `note` longer than 280 characters, a `requestedPlanType` that is not a paid plan type (FREE included) or a `requestedMonths` other than 1, 3, 6 or 12, or the part is over 4 KB (`INVALID_REQUEST_BODY`); `requestedMonths` without `requestedPlanType`, or a `requestedPlanType` whose plan does not exist or is not active (`details` names the field). Nothing was stored */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -51406,6 +52973,809 @@ export interface operations {
                 };
             };
             /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DinerSharePaymentController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
+                establishmentName: string;
+                /** @description The `qrToken` of the table, as carried by its QR code */
+                qrToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartDinerSharePaymentDto"];
+            };
+        };
+        responses: {
+            /** @description Part reserved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DinerSharePaymentDto"];
+                    };
+                };
+            };
+            /** @description Validation failed — `details` lists every rejected field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Unknown establishment or table token, or `NO_BILL`: the table has no open bill */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SPLIT_NOT_ENABLED` (the owner did not turn it on, or the establishment charges before serving), `ONLINE_PAYMENTS_UNAVAILABLE` / `MODO_RECONNECT_REQUIRED` (no gateway to charge with), the bill moved (`BALANCE_CHANGED`) or the part does not fit it (`SHARE_EXCEEDS_BALANCE`, `LINE_ALREADY_PAID`, `NOTHING_TO_PAY`, `ORDER_NOT_FULLY_SERVED`), `ORDER_NOT_PAYABLE_ONLINE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 10 requests per minute to this endpoint for one table QR code from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-dinerSharePayment"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`): the reservation is released */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DinerSharePaymentController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
+                establishmentName: string;
+                /** @description The `qrToken` of the table, as carried by its QR code */
+                qrToken: string;
+                /** @description The key (a UUID) the browser made up when the part was started: the diner's handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DinerSharePaymentDto"];
+                    };
+                };
+            };
+            /** @description Unknown table token, or `SHARE_NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 60 requests per minute to this endpoint for one table QR code from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-dinerShareStatus"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DinerSharePaymentController_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
+                establishmentName: string;
+                /** @description The `qrToken` of the table, as carried by its QR code */
+                qrToken: string;
+                /** @description The key (a UUID) the browser made up when the part was started: the diner's handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ShareReceiptDto"];
+                    };
+                };
+            };
+            /** @description Unknown table token, or `SHARE_NOT_FOUND` (the key made no part at this table) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_PAID`: the part is waiting for the payment, or it was released or expired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 60 requests per minute to this endpoint for one table QR code from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-dinerShareStatus"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DinerSharePaymentController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
+                establishmentName: string;
+                /** @description The `qrToken` of the table, as carried by its QR code */
+                qrToken: string;
+                /** @description The key (a UUID) the browser made up when the part was started: the diner's handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DinerSharePaymentDto"];
+                    };
+                };
+            };
+            /** @description Unknown table token, or `SHARE_NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 60 requests per minute to this endpoint for one table QR code from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-dinerShareStatus"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DinerSharePaymentController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment name, URL-encoded. The exact name wins; failing that, the one establishment that matches ignoring case */
+                establishmentName: string;
+                /** @description The `qrToken` of the table, as carried by its QR code */
+                qrToken: string;
+                /** @description The key (a UUID) the browser made up when the part was started: the diner's handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DinerSharePaymentDto"];
+                    };
+                };
+            };
+            /** @description Unknown table token, or `SHARE_NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_PENDING` or `ORDER_NOT_PAYABLE_ONLINE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Rate limit exceeded: more than 10 requests per minute to this endpoint for one table QR code from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-dinerSharePayment"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    StaffOnlineChargeController_gateways: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The establishment of the table */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OnlineChargeGatewaysDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    StaffOnlineChargeController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The establishment of the table */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartStaffOnlineChargeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["StaffOnlineChargeDto"];
+                    };
+                };
+            };
+            /** @description Validation failed — `details` lists every rejected field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Neither `payment:update` nor `payment:charge_online`, or no access to the establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The table does not exist or is not of this establishment, or `NO_BILL`: it has no open bill, or a line is not in the bill (`LINE_NOT_FOUND`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `ONLINE_PAYMENTS_UNAVAILABLE` / `MODO_RECONNECT_REQUIRED` (no gateway to charge with), the bill moved (`BALANCE_CHANGED`) or the part does not fit it (`SHARE_EXCEEDS_BALANCE`, `LINE_ALREADY_PAID`, `NOTHING_TO_PAY`, `ORDER_NOT_FULLY_SERVED`), `ORDER_NOT_PAYABLE_ONLINE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`): the reservation is released */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    StaffOnlineChargeController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The establishment of the table */
+                establishmentId: number;
+                /** @description The key (a UUID) the till made up when it started the charge: its handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["StaffOnlineChargeDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    StaffOnlineChargeController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The establishment of the table */
+                establishmentId: number;
+                /** @description The key (a UUID) the till made up when it started the charge: its handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["StaffOnlineChargeDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The gateway could not be reached (`MERCADOPAGO_UNAVAILABLE`, `MODO_UNAVAILABLE`) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    StaffOnlineChargeController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The establishment of the table */
+                establishmentId: number;
+                /** @description The key (a UUID) the till made up when it started the charge: its handle on it */
+                clientRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["StaffOnlineChargeDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `SHARE_NOT_PENDING` or `ORDER_NOT_PAYABLE_ONLINE` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FixedQrController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FixedQrStatusDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an admin (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN`), or has no access to the establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FixedQrController_toggle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToggleFixedQrDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FixedQrStatusDto"];
+                    };
+                };
+            };
+            /** @description Validation failed — `details` lists every rejected field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an admin (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN`), or has no access to the establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `FIXED_QR_BUSY` or `FIXED_QR_NOT_CONFIGURED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FixedQrController_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupFixedQrDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["FixedQrStatusDto"];
+                    };
+                };
+            };
+            /** @description Mercado Pago refused the address or the coordinates */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not an admin (`ROLE_ADMIN` or `ROLE_MULTI_ADMIN`), or has no access to the establishment */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `ONLINE_PAYMENTS_UNAVAILABLE` (no Mercado Pago connected) or `MERCADOPAGO_RECONNECT_REQUIRED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `MERCADOPAGO_UNAVAILABLE` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -54121,6 +56491,164 @@ export interface operations {
             };
             /** @description Establishment not found, or its owner account cannot be read */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PlatformSettingsController_getContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Datos de contacto obtenidos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ContactInfoDto"];
+                    };
+                };
+            };
+        };
+    };
+    PlatformSettingsController_updateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContactInfoDto"];
+            };
+        };
+        responses: {
+            /** @description Datos de contacto actualizados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ContactInfoDto"];
+                    };
+                };
+            };
+            /** @description A field is not valid (an email that is not one, a WhatsApp number that is not digits...) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    PlatformSettingsController_getBillingTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periodos de pago obtenidos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingTermsDto"];
+                    };
+                };
+            };
+        };
+    };
+    PlatformSettingsController_updateBillingTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBillingTermsDto"];
+            };
+        };
+        responses: {
+            /** @description Periodos de pago actualizados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BillingTermsDto"];
+                    };
+                };
+            };
+            /** @description A period is not 3, 6 or 12, a discount is not a whole number from 0 to 90, or a period is sent twice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller lacks the required permission */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

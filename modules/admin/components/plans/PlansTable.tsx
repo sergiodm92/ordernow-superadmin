@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Crown, Eye, Pencil, SearchX, Trash2, Truck } from "lucide-react";
+import { Crown, Eye, Pencil, SearchX, Star, Trash2, Truck } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,8 @@ import {
   getPlanModuleLabels,
   normalizePlanModules,
 } from "../../utils/planModules";
+import { supportLabel } from "../../utils/planContent";
+import { PlanPricingDetails } from "./PlanPricingDetails";
 
 interface PlansTableProps {
   plans: Plan[];
@@ -56,6 +58,36 @@ function PlanStatusPill({ active }: { active: boolean | undefined }) {
   if (active === true) return <StatusPill tone="success">Activo</StatusPill>;
   if (active === false) return <StatusPill tone="neutral">Inactivo</StatusPill>;
   return <StatusPill tone="warning">Sin dato</StatusPill>;
+}
+
+/**
+ * El estado del plan y, aparte, cómo se ofrece: "Recomendado" lo marca la página de precios y "No se vende" lo
+ * saca de la oferta sin desactivarlo (un plan que no se vende sigue activo para quien ya lo tiene).
+ */
+function PlanStatusPills({ plan }: { plan: Plan }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <PlanStatusPill active={plan.active} />
+      {plan.recommended && (
+        <StatusPill tone="info" icon={Star}>
+          Recomendado
+        </StatusPill>
+      )}
+      {plan.sellable === false && <StatusPill tone="warning">No se vende</StatusPill>}
+    </div>
+  );
+}
+
+/** El soporte del plan, corto: el nivel y, si lo hay, el canal por WhatsApp. */
+function PlanSupport({ plan }: { plan: Plan }) {
+  return (
+    <div className="space-y-0.5 text-xs">
+      <div className={plan.supportOnboarding ? undefined : "text-zinc-500 dark:text-zinc-400"}>
+        {supportLabel(plan.supportOnboarding)}
+      </div>
+      {plan.supportWhatsapp && <div className="text-zinc-500 dark:text-zinc-400">+ WhatsApp</div>}
+    </div>
+  );
 }
 
 function DeliveryPill({
@@ -181,9 +213,19 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
     {
       key: "deliveryEnabled",
       label: "Delivery",
-      render: (plan) => <DeliveryPill enabled={plan.deliveryEnabled} enabledLabel="Sí" disabledLabel="No" />,
+      render: (plan) => (
+        <div className="space-y-1">
+          <DeliveryPill enabled={plan.deliveryEnabled} enabledLabel="Sí" disabledLabel="No" />
+          {plan.deliveryAddonPriceArs != null && (
+            <div className="whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400">
+              Extra: {formatArsPrice(plan.deliveryAddonPriceArs)}/mes
+            </div>
+          )}
+        </div>
+      ),
     },
-    { key: "active", label: "Estado", render: (plan) => <PlanStatusPill active={plan.active} /> },
+    { key: "support", label: "Soporte", render: (plan) => <PlanSupport plan={plan} /> },
+    { key: "active", label: "Estado", render: (plan) => <PlanStatusPills plan={plan} /> },
   ];
 
   const emptyState =
@@ -300,6 +342,7 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
                   <PlanStatusPill active={selectedPlan.active} />
                 </div>
               </div>
+              <PlanPricingDetails plan={selectedPlan} />
             </div>
           )}
         </DialogContent>

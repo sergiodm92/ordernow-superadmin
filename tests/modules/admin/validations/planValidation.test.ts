@@ -10,6 +10,7 @@ import {
   PLAN_DISPLAY_NAME_MAX_LENGTH,
   PLAN_TYPES,
   type PlanFormValues,
+  SUPPORT_MESSAGES,
   USD_PRICE_MESSAGES,
   buildCreatePlanPayload,
   buildUpdatePlanPayload,
@@ -364,6 +365,55 @@ describe("getPlanFormDefaults", () => {
     });
     expect(defaults.unlimitedMenuItems).toBe(false);
     expect(defaults.maxMenuItems).toBe(0);
+  });
+
+  it("en el alta la página de precios arranca a la venta, sin recomendar, con las nueve funciones, sin soporte y sin extra", () => {
+    expect(getPlanFormDefaults()).toMatchObject({
+      recommended: false,
+      sellable: true,
+      pricingFeatures: ["QR", "KITCHEN", "TABLES", "OPTIONS", "PROMOTIONS", "PAYMENTS", "BRAND", "ACCOUNTS", "SPLIT"],
+      supportOnboarding: "NONE",
+      supportWhatsapp: false,
+      deliveryAddonPriceArs: "",
+    });
+  });
+
+  it("en la edición la página de precios sale del plan", () => {
+    const defaults = getPlanFormDefaults(
+      makePlan({
+        recommended: true,
+        sellable: false,
+        pricingFeatures: ["QR", "SPLIT"],
+        supportOnboarding: "SESSION_FOLLOW_UP",
+        supportWhatsapp: true,
+        deliveryAddonPriceArs: 12000,
+      })
+    );
+
+    expect(defaults).toMatchObject({
+      recommended: true,
+      sellable: false,
+      pricingFeatures: ["QR", "SPLIT"],
+      supportOnboarding: "SESSION_FOLLOW_UP",
+      supportWhatsapp: true,
+      deliveryAddonPriceArs: "12000",
+    });
+  });
+
+  it("un plan sin soporte (null) se ve como 'Sin soporte' y sin extra queda el campo vacío", () => {
+    const defaults = getPlanFormDefaults(makePlan({ supportOnboarding: null, deliveryAddonPriceArs: null }));
+
+    expect(defaults.supportOnboarding).toBe("NONE");
+    expect(defaults.deliveryAddonPriceArs).toBe("");
+  });
+
+  it("la lista de funciones del formulario es una copia: tildar una no toca el plan", () => {
+    const plan = makePlan({ pricingFeatures: ["QR"] });
+    const defaults = getPlanFormDefaults(plan);
+
+    defaults.pricingFeatures.push("SPLIT");
+
+    expect(plan.pricingFeatures).toEqual(["QR"]);
   });
 
   it("en la edición toma todo del plan, incluidos los precios ARS", () => {
@@ -849,6 +899,142 @@ describe("módulos incluidos del plan", () => {
 
       expect(haveModulesChanged(values, future)).toBe(true);
       expect(buildUpdatePlanPayload(values, { modulesTouched: true }).includedModules).toEqual(["KITCHEN", "SALON"]);
+    });
+  });
+});
+
+describe("tipos de plan", () => {
+  it("incluye LIGHT, entre FREE y BASIC", () => {
+    expect(PLAN_TYPES).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  });
+});
+
+describe("página de precios en el esquema", () => {
+  it("acepta cualquier combinación de funciones, también ninguna", () => {
+    for (const pricingFeatures of [[], ["QR"], ["SPLIT", "QR"]] as const) {
+      expect(createPlanSchema.safeParse(makeValues({ pricingFeatures: [...pricingFeatures] })).success).toBe(true);
+    }
+  });
+
+  it("rechaza una función que no existe", () => {
+    const errors = errorsOf(createPlanSchema, { ...makeValues(), pricingFeatures: ["QR", "TELEPORT"] });
+    expect(Object.keys(errors).some((path) => path.startsWith("pricingFeatures"))).toBe(true);
+  });
+
+  it("rechaza un nivel de soporte que no existe", () => {
+    expect(errorsOf(createPlanSchema, { ...makeValues(), supportOnboarding: "VIP" })).toHaveProperty("supportOnboarding");
+    for (const supportOnboarding of ["NONE", "GUIDE", "SESSION", "SESSION_FOLLOW_UP"] as const) {
+      expect(createPlanSchema.safeParse(makeValues({ supportOnboarding })).success).toBe(true);
+    }
+  });
+
+  it("WhatsApp tildado sin soporte no es válido, ni al crear ni al editar", () => {
+    const values = makeValues({ supportOnboarding: "NONE", supportWhatsapp: true });
+
+    expect(errorsOf(createPlanSchema, values).supportWhatsapp).toBe(SUPPORT_MESSAGES.whatsappNeedsSupport);
+    expect(errorsOf(editPlanSchema, values).supportWhatsapp).toBe(SUPPORT_MESSAGES.whatsappNeedsSupport);
+  });
+
+  it("WhatsApp con soporte es válido, y sin soporte y destildado también", () => {
+    expect(createPlanSchema.safeParse(makeValues({ supportOnboarding: "GUIDE", supportWhatsapp: true })).success).toBe(true);
+    expect(createPlanSchema.safeParse(makeValues({ supportOnboarding: "NONE", supportWhatsapp: false })).success).toBe(true);
+  });
+
+  it("el precio del delivery como extra sigue las reglas de los precios ARS", () => {
+    expect(createPlanSchema.safeParse(makeValues({ deliveryAddonPriceArs: "" })).success).toBe(true);
+    expect(createPlanSchema.safeParse(makeValues({ deliveryAddonPriceArs: "12000" })).success).toBe(true);
+    expect(errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: "12.000" })).deliveryAddonPriceArs).toBe(
+      ARS_PRICE_MESSAGES.format
+    );
+    expect(errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: "0" })).deliveryAddonPriceArs).toBe(
+      ARS_PRICE_MESSAGES.min
+    );
+    expect(
+      errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: String(MAX_ARS_PRICE + 1) })).deliveryAddonPriceArs
+    ).toBe(ARS_PRICE_MESSAGES.max);
+  });
+});
+
+describe("página de precios en los cuerpos que se mandan", () => {
+  it("el alta manda recomendado, a la venta, funciones, soporte, WhatsApp y el extra", () => {
+    const payload = buildCreatePlanPayload(
+      makeValues({
+        recommended: true,
+        sellable: false,
+        pricingFeatures: ["QR", "PAYMENTS"],
+        supportOnboarding: "SESSION",
+        supportWhatsapp: true,
+        deliveryAddonPriceArs: "12000",
+      })
+    );
+
+    expect(payload).toMatchObject({
+      recommended: true,
+      sellable: false,
+      pricingFeatures: ["QR", "PAYMENTS"],
+      supportOnboarding: "SESSION",
+      supportWhatsapp: true,
+      deliveryAddonPriceArs: 12000,
+    });
+  });
+
+  it("la edición manda los mismos campos", () => {
+    const payload = buildUpdatePlanPayload(
+      makeValues({ recommended: true, supportOnboarding: "GUIDE", deliveryAddonPriceArs: "9000" })
+    );
+
+    expect(payload).toMatchObject({
+      recommended: true,
+      sellable: true,
+      supportOnboarding: "GUIDE",
+      deliveryAddonPriceArs: 9000,
+    });
+  });
+
+  it("'Sin soporte' viaja como null (en un PUT es la orden de borrarlo) y vacío en el extra también", () => {
+    for (const build of [buildCreatePlanPayload, buildUpdatePlanPayload]) {
+      const payload = build(makeValues({ supportOnboarding: "NONE", deliveryAddonPriceArs: "" }));
+
+      expect(payload).toHaveProperty("supportOnboarding", null);
+      expect(payload).toHaveProperty("deliveryAddonPriceArs", null);
+    }
+  });
+
+  it("nunca manda WhatsApp tildado sin soporte: viaja false", () => {
+    for (const build of [buildCreatePlanPayload, buildUpdatePlanPayload]) {
+      const payload = build(makeValues({ supportOnboarding: "NONE", supportWhatsapp: true }));
+
+      expect(payload).toHaveProperty("supportWhatsapp", false);
+    }
+  });
+
+  it("manda las funciones en el orden de la página, sea cual sea el orden en que se tildaron", () => {
+    const payload = buildUpdatePlanPayload(makeValues({ pricingFeatures: ["SPLIT", "QR", "OPTIONS"] }));
+
+    expect(payload.pricingFeatures).toEqual(["QR", "OPTIONS", "SPLIT"]);
+  });
+
+  it("una lista vacía viaja vacía: en un PUT reemplaza la lista y es válida", () => {
+    expect(buildUpdatePlanPayload(makeValues({ pricingFeatures: [] }))).toHaveProperty("pricingFeatures", []);
+  });
+
+  it("guardar un plan sin tocar nada devuelve lo mismo que trae el plan", () => {
+    const plan = makePlan({
+      recommended: true,
+      sellable: false,
+      pricingFeatures: ["KITCHEN", "BRAND"],
+      supportOnboarding: "SESSION_FOLLOW_UP",
+      supportWhatsapp: true,
+      deliveryAddonPriceArs: 12000,
+    });
+
+    expect(buildUpdatePlanPayload(getPlanFormDefaults(plan))).toMatchObject({
+      recommended: true,
+      sellable: false,
+      pricingFeatures: ["KITCHEN", "BRAND"],
+      supportOnboarding: "SESSION_FOLLOW_UP",
+      supportWhatsapp: true,
+      deliveryAddonPriceArs: 12000,
     });
   });
 });

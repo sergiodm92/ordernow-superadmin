@@ -1,5 +1,6 @@
 import {
   Bell,
+  Contact,
   CreditCard,
   Crown,
   FileCheck2,
@@ -40,6 +41,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Establecimientos", href: "/dashboard/establishments", icon: Store },
       { label: "Empleados", href: "/dashboard/employees", icon: UserPlus },
       { label: "Chat con restaurantes", href: "/dashboard/chat", icon: MessagesSquare, badge: "support-chat" },
+      { label: "Datos de contacto", href: "/dashboard/contact", icon: Contact },
     ],
   },
   {

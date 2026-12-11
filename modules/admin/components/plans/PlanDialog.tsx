@@ -28,7 +28,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { FormDialog } from "@/components/common/FormDialog";
-import { FORM_INPUT_CLASS } from "@/components/common/formStyles";
+import { FORM_INPUT_CLASS, SWITCH_ROW_CLASS } from "@/components/common/formStyles";
 import { InlineNotice } from "@/components/common/InlineNotice";
 import {
   PLAN_DESCRIPTION_MAX_LENGTH,
@@ -36,13 +36,10 @@ import {
   type PlanFormValues,
   buildCreatePlanPayload,
   buildUpdatePlanPayload,
-  getArsPriceError,
   getPlanFormDefaults,
   getPlanFormSchema,
   haveModulesChanged,
-  parseArsPriceInput,
 } from "../../validations/planValidation";
-import { formatArsPrice } from "../../utils/formatPrice";
 import { getApiFieldError } from "../../utils/apiError";
 import {
   PLAN_MODULES,
@@ -53,59 +50,11 @@ import {
   normalizePlanModules,
   setPlanModule,
 } from "../../utils/planModules";
-
-type ArsPriceFieldName = "monthlyPriceArs" | "yearlyPriceArs";
+import { ArsPriceField } from "./PlanArsPriceField";
+import { PlanPricingSection } from "./PlanPricingSection";
 
 /** How the backend's refusals of the module list start ("Included modules must include ORDERS when..."). */
 const MODULES_REFUSAL_MESSAGE_PREFIX = "Included modules";
-
-/**
- * Precio en pesos enteros; vacío = sin precio. Es un campo de texto y no de número a propósito: un
- * `type="number"` lee "50.000" como 50 (el punto como decimal) y se guardaría un precio mil veces
- * menor. Aquí solo se aceptan dígitos y, debajo, se lee en voz alta cómo se va a guardar.
- */
-function ArsPriceField({
-  control,
-  name,
-  label,
-}: {
-  control: Control<PlanFormValues>;
-  name: ArsPriceFieldName;
-  label: string;
-}) {
-  return (
-    <FormField
-      control={control}
-      name={name}
-      render={({ field }) => {
-        const price = parseArsPriceInput(field.value);
-        const savedAs = price !== null && !getArsPriceError(field.value) ? formatArsPrice(price) : null;
-        return (
-          <FormItem>
-            <FormLabel>{label}</FormLabel>
-            <FormControl>
-              <Input
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="Sin precio"
-                className={FORM_INPUT_CLASS}
-                {...field}
-              />
-            </FormControl>
-            <FormDescription>
-              Solo números, sin puntos ni comas (ej. 49900). Vacío = sin precio.
-              {savedAs && (
-                <span className="block font-medium text-zinc-900 dark:text-white">Se guardará como {savedAs}</span>
-              )}
-            </FormDescription>
-            <FormMessage />
-          </FormItem>
-        );
-      }}
-    />
-  );
-}
 
 /**
  * Props de un `<Input type="number">` ligado al formulario. Vacío = `null` (la validación lo rechaza
@@ -183,9 +132,6 @@ function LimitField({
     </div>
   );
 }
-
-const SWITCH_ROW_CLASS =
-  "flex flex-row items-center justify-between gap-4 space-y-0 rounded-lg border border-zinc-200/60 p-4 dark:border-white/10";
 
 /**
  * The modules the plan includes, one switch each. Any subset is valid, including none (a plan with no
@@ -362,8 +308,8 @@ export function PlanDialog(props: PlanDialogProps) {
       title={title}
       description={
         plan
-          ? `Cambia los precios, los límites, los módulos y el estado de ${plan.displayName}.`
-          : "Define un plan de suscripción: su precio, sus límites, sus módulos y si se puede contratar."
+          ? `Cambia los precios, los límites, los módulos, lo que dice la página de precios y el estado de ${plan.displayName}.`
+          : "Define un plan de suscripción: su precio, sus límites, sus módulos, lo que dice la página de precios y si se puede contratar."
       }
       // noValidate: la validación es la de zod, con mensajes en español en cada campo; la nativa
       // (min/step de los inputs numéricos) mostraría un globito del navegador en su lugar.
@@ -543,6 +489,8 @@ export function PlanDialog(props: PlanDialogProps) {
               </FormItem>
             )}
           />
+
+          <PlanPricingSection form={form} />
 
           <FormField
             control={form.control}

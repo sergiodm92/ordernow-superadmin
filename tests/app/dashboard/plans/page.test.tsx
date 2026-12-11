@@ -15,6 +15,13 @@ const service = vi.hoisted(() => ({
 }));
 vi.mock("@/modules/admin/services/planService", () => service);
 
+// La página también dibuja la tarjeta de descuentos por varios meses, que lee de los ajustes de plataforma.
+const platformSettings = vi.hoisted(() => ({
+  getBillingTermsService: vi.fn(),
+  updateBillingTermsService: vi.fn(),
+}));
+vi.mock("@/modules/admin/services/platformSettingsService", () => platformSettings);
+
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -54,6 +61,14 @@ beforeEach(() => {
   service.createPlanService.mockResolvedValue(pro);
   service.updatePlanService.mockResolvedValue(pro);
   service.deletePlanService.mockResolvedValue(undefined);
+  platformSettings.getBillingTermsService.mockResolvedValue({
+    terms: [
+      { months: 1, discountPercent: 0 },
+      { months: 3, discountPercent: 5 },
+      { months: 6, discountPercent: 10 },
+      { months: 12, discountPercent: 20 },
+    ],
+  });
 });
 
 describe("PlansPage: listado", () => {
@@ -71,7 +86,7 @@ describe("PlansPage: listado", () => {
     renderPage();
 
     expect(
-      screen.getByText("Los planes de suscripción: precios, límites, módulos incluidos y si se pueden contratar.")
+      screen.getByText("Los planes de suscripción: precios, límites, módulos incluidos, lo que dice la página de precios y si se pueden contratar.")
     ).toBeInTheDocument();
   });
 
@@ -181,6 +196,12 @@ describe("PlansPage: editar manda `active` al servicio", () => {
       yearlyPriceUsd: 99.9,
       monthlyPriceArs: 29900,
       yearlyPriceArs: 299000,
+      recommended: false,
+      sellable: true,
+      pricingFeatures: ["QR", "KITCHEN", "TABLES"],
+      supportOnboarding: "SESSION",
+      supportWhatsapp: false,
+      deliveryAddonPriceArs: null,
       active: true,
     });
     // Saving without touching the modules does not send them: the backend replaces the whole list.
@@ -235,7 +256,7 @@ describe("PlansPage: crear", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/Cada tipo de plan existe una sola vez/)).toBeInTheDocument();
 
-    await ui.click(dialog.getByRole("combobox"));
+    await ui.click(dialog.getByRole("combobox", { name: "Tipo de plan" }));
     await ui.click(await screen.findByRole("option", { name: "BASIC" }));
     await ui.type(dialog.getByLabelText("Nombre"), "Basico");
     await ui.type(dialog.getByLabelText("Descripción"), "Plan basico");

@@ -35,6 +35,12 @@ const createDto: CreatePlanDto = {
   monthlyPriceArs: 29900,
   yearlyPriceArs: null,
   active: true,
+  recommended: true,
+  sellable: true,
+  pricingFeatures: ["QR", "KITCHEN"],
+  supportOnboarding: "SESSION",
+  supportWhatsapp: false,
+  deliveryAddonPriceArs: 12000,
 };
 
 const savedPlan = { id: 3, ...createDto };
@@ -101,6 +107,21 @@ describe("updatePlanService", () => {
     expect(body).toEqual({ includedModules: [] });
   });
 
+  it("manda tal cual lo que dice la página de precios, también las órdenes de borrar (null)", async () => {
+    const body = {
+      recommended: false,
+      sellable: false,
+      pricingFeatures: [],
+      supportOnboarding: null,
+      supportWhatsapp: false,
+      deliveryAddonPriceArs: null,
+    } as const;
+
+    await updatePlanService({ id: 3, ...body });
+
+    expect(api.put.mock.calls[0][1]).toEqual(body);
+  });
+
   it("devuelve el plan del sobre { data } de la respuesta", async () => {
     await expect(updatePlanService(update)).resolves.toEqual(savedPlan);
   });
@@ -120,6 +141,19 @@ describe("createPlanService", () => {
     await createPlanService({ ...createDto, includedModules: [] });
 
     expect(api.post.mock.calls[0][1]).toHaveProperty("includedModules", []);
+  });
+
+  it("manda lo que dice la página de precios", async () => {
+    await createPlanService(createDto);
+
+    expect(api.post.mock.calls[0][1]).toMatchObject({
+      recommended: true,
+      sellable: true,
+      pricingFeatures: ["QR", "KITCHEN"],
+      supportOnboarding: "SESSION",
+      supportWhatsapp: false,
+      deliveryAddonPriceArs: 12000,
+    });
   });
 });
 

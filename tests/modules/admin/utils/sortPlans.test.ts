@@ -27,6 +27,16 @@ describe("sortPlans", () => {
     expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC"]);
   });
 
+  it("LIGHT va entre FREE y BASIC", () => {
+    const sorted = sortPlans([
+      makePlan({ id: 5, planType: "BASIC" }),
+      makePlan({ id: 9, planType: "LIGHT" }),
+      makePlan({ id: 1, planType: "FREE" }),
+    ]);
+
+    expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC"]);
+  });
+
   it("no depende del id: un plan recreado (id más alto) sigue en su lugar", () => {
     const sorted = sortPlans([
       makePlan({ id: 1, planType: "FREE" }),

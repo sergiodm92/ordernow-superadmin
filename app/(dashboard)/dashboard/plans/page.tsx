@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { GlassCard } from "@/components/common/GlassCard";
 import { InlineNotice } from "@/components/common/InlineNotice";
 import { PageHeader } from "@/components/common/PageHeader";
+import { BillingTermsCard } from "@/modules/admin/components/plans/BillingTermsCard";
 import { PlanDialog } from "@/modules/admin/components/plans/PlanDialog";
 import { PlansTable } from "@/modules/admin/components/plans/PlansTable";
 import { usePlans } from "@/modules/admin/hooks/usePlans";
@@ -48,7 +49,7 @@ export default function PlansPage() {
     <div className="space-y-6">
       <PageHeader
         title="Planes"
-        subtitle="Los planes de suscripción: precios, límites, módulos incluidos y si se pueden contratar."
+        subtitle="Los planes de suscripción: precios, límites, módulos incluidos, lo que dice la página de precios y si se pueden contratar."
         icon={Crown}
         actions={
           <PlanDialog
@@ -75,6 +76,8 @@ export default function PlansPage() {
           )}
         </CardContent>
       </GlassCard>
+
+      <BillingTermsCard />
 
       {editingPlan && (
         <PlanDialog

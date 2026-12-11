@@ -7,6 +7,13 @@ import {
   normalizePlanModules,
   toCanonicalPlanModules,
 } from "../utils/planModules";
+import {
+  NO_SUPPORT,
+  PRICING_FEATURES,
+  SUPPORT_CHOICE_VALUES,
+  fromSupportChoice,
+  toSupportChoice,
+} from "../utils/planContent";
 
 /** Every plan type the backend knows, lowest tier first: it is also the order of the plans list (see `sortPlans`). */
 export const PLAN_TYPES = ["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"] as const;
@@ -53,6 +60,11 @@ export const LIMIT_MESSAGES = {
 export const MODULES_MESSAGES = {
   ordersRequired:
     "Comandas y cocina, Salón y Mesas y mozos necesitan Pedidos y caja. Incluir Pedidos y caja o quitar esos módulos.",
+} as const;
+
+export const SUPPORT_MESSAGES = {
+  whatsappNeedsSupport:
+    "El canal de WhatsApp es parte del soporte: elegí un nivel de soporte o destildá el canal directo.",
 } as const;
 
 const ARS_DIGITS_ONLY = /^\d+$/;
@@ -150,6 +162,14 @@ const planFieldsShape = {
    * el guardado no lo manda, así que no cambia el estado del plan.
    */
   active: z.boolean().optional(),
+  // Página de precios: lo que se anuncia del plan (no activa ni bloquea nada).
+  recommended: z.boolean(),
+  sellable: z.boolean(),
+  pricingFeatures: z.array(z.enum(PRICING_FEATURES)),
+  supportOnboarding: z.enum(SUPPORT_CHOICE_VALUES),
+  supportWhatsapp: z.boolean(),
+  /** Vacío = el delivery no se vende como extra. */
+  deliveryAddonPriceArs: arsPriceSchema,
 };
 
 /** Cada límite y el tilde que lo deja sin tope. */
@@ -194,14 +214,38 @@ function refineModules(values: { includedModules: readonly string[] }, ctx: z.Re
   }
 }
 
+/** El canal de WhatsApp es parte del soporte: sin soporte no puede estar tildado (el backend responde 400). */
+function refineSupport(
+  values: { supportOnboarding: string; supportWhatsapp: boolean },
+  ctx: z.RefinementCtx
+) {
+  if (values.supportOnboarding === NO_SUPPORT && values.supportWhatsapp) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["supportWhatsapp"],
+      message: SUPPORT_MESSAGES.whatsappNeedsSupport,
+    });
+  }
+}
+
+function refinePlan(
+  values: Parameters<typeof refineLimits>[0] &
+    Parameters<typeof refineModules>[0] &
+    Parameters<typeof refineSupport>[0],
+  ctx: z.RefinementCtx
+) {
+  refineLimits(values, ctx);
+  refineModules(values, ctx);
+  refineSupport(values, ctx);
+}
+
 /** Alta: el tipo de plan es obligatorio. */
 export const createPlanSchema = z
   .object({
     planType: z.string().min(1, "El tipo de plan es requerido"),
     ...planFieldsShape,
   })
-  .superRefine(refineLimits)
-  .superRefine(refineModules);
+  .superRefine(refinePlan);
 
 /**
  * Edición: el tipo de plan solo se muestra (no se puede cambiar), así que no se exige ni se manda.
@@ -212,8 +256,7 @@ export const editPlanSchema = z
     planType: z.string(),
     ...planFieldsShape,
   })
-  .superRefine(refineLimits)
-  .superRefine(refineModules);
+  .superRefine(refinePlan);
 
 export type PlanFormValues = z.infer<typeof createPlanSchema>;
 export type PlanFormMode = "create" | "edit";
@@ -230,10 +273,10 @@ const toArsPriceInput = (price: number | null | undefined): string =>
   price === null || price === undefined ? "" : String(price);
 
 /**
- * Valores iniciales del formulario. Sin plan (alta): vacío, activo y con todos los módulos, como crea
- * el backend. Con plan (edición): lo que trae el plan, incluido `active`, que solo cambia con el
- * interruptor. Los módulos son los que el formulario sabe mostrar, en orden; un plan que no trae la
- * lista (un backend anterior, sin módulos) se muestra con todos incluidos.
+ * Valores iniciales del formulario. Sin plan (alta): vacío, activo, con todos los módulos (como crea el backend), a la venta,
+ * sin recomendar, con las nueve funciones de la página de precios, sin soporte y sin delivery como extra.
+ * Con plan (edición): lo que trae el plan, incluido `active`, que solo cambia con el interruptor. Los módulos son los que
+ * el formulario sabe mostrar, en orden; un plan que no trae la lista (un backend anterior, sin módulos) se muestra con todos incluidos.
  */
 export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
   return {
@@ -261,6 +304,12 @@ export function getPlanFormDefaults(plan?: Plan): PlanFormValues {
     monthlyPriceArs: toArsPriceInput(plan?.monthlyPriceArs),
     yearlyPriceArs: toArsPriceInput(plan?.yearlyPriceArs),
     active: plan ? plan.active : true,
+    recommended: plan?.recommended ?? false,
+    sellable: plan?.sellable ?? true,
+    pricingFeatures: plan ? [...(plan.pricingFeatures ?? [])] : [...PRICING_FEATURES],
+    supportOnboarding: toSupportChoice(plan?.supportOnboarding),
+    supportWhatsapp: plan?.supportWhatsapp ?? false,
+    deliveryAddonPriceArs: toArsPriceInput(plan?.deliveryAddonPriceArs),
   };
 }
 
@@ -288,6 +337,23 @@ function buildPlanFields(values: PlanFormValues) {
     yearlyPriceUsd: values.yearlyPriceUsd,
     monthlyPriceArs: parseArsPriceInput(values.monthlyPriceArs),
     yearlyPriceArs: parseArsPriceInput(values.yearlyPriceArs),
+    ...buildPricingPageFields(values),
+  };
+}
+
+/**
+ * Lo que dice la página de precios. `supportOnboarding: null` (sin soporte) y `deliveryAddonPriceArs: null`
+ * (sin extra) viajan siempre: en un PUT son la orden de borrar. WhatsApp nunca viaja tildado sin soporte.
+ */
+function buildPricingPageFields(values: PlanFormValues) {
+  const supportOnboarding = fromSupportChoice(values.supportOnboarding);
+  return {
+    recommended: values.recommended,
+    sellable: values.sellable,
+    pricingFeatures: PRICING_FEATURES.filter((feature) => values.pricingFeatures.includes(feature)),
+    supportOnboarding,
+    supportWhatsapp: supportOnboarding === null ? false : values.supportWhatsapp,
+    deliveryAddonPriceArs: parseArsPriceInput(values.deliveryAddonPriceArs),
   };
 }
 

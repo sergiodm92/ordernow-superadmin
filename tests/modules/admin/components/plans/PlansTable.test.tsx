@@ -111,6 +111,80 @@ describe("PlansTable: estado", () => {
   });
 });
 
+describe("PlansTable: cómo se ofrece el plan", () => {
+  it("un plan recomendado muestra la insignia Recomendado, junto a su estado", () => {
+    render(<PlansTable plans={[makePlan({ recommended: true })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Pro");
+    expect(within(row).getByText("Recomendado")).toBeInTheDocument();
+    expect(within(row).getByText("Activo")).toBeInTheDocument();
+  });
+
+  it("un plan que no se vende muestra 'No se vende' y sigue Activo: no es lo mismo que Inactivo", () => {
+    render(<PlansTable plans={[makePlan({ sellable: false })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Pro");
+    expect(within(row).getByText("No se vende")).toBeInTheDocument();
+    expect(within(row).getByText("Activo")).toBeInTheDocument();
+    expect(within(row).queryByText("Inactivo")).not.toBeInTheDocument();
+  });
+
+  it("un plan común (a la venta, sin recomendar) no lleva ninguna de las dos insignias", () => {
+    render(<PlansTable plans={[makePlan({ recommended: false, sellable: true })]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Pro");
+    expect(within(row).queryByText("Recomendado")).not.toBeInTheDocument();
+    expect(within(row).queryByText("No se vende")).not.toBeInTheDocument();
+  });
+
+  it("muestra el soporte del plan y, si lo tiene, el canal de WhatsApp", () => {
+    render(
+      <PlansTable
+        plans={[
+          makePlan({ id: 1, displayName: "Con todo", supportOnboarding: "SESSION_FOLLOW_UP", supportWhatsapp: true }),
+          makePlan({ id: 2, displayName: "Sin nada", supportOnboarding: null, supportWhatsapp: false }),
+        ]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("columnheader", { name: "Soporte" })).toBeInTheDocument();
+    expect(within(rowOf("Con todo")).getByText("Sesión y seguimiento")).toBeInTheDocument();
+    expect(within(rowOf("Con todo")).getByText("+ WhatsApp")).toBeInTheDocument();
+    expect(within(rowOf("Sin nada")).getByText("Sin soporte")).toBeInTheDocument();
+    expect(within(rowOf("Sin nada")).queryByText("+ WhatsApp")).not.toBeInTheDocument();
+  });
+
+  it("muestra el precio del delivery como extra debajo de la columna Delivery, solo si lo tiene", () => {
+    render(
+      <PlansTable
+        plans={[
+          makePlan({ id: 1, displayName: "Con extra", deliveryEnabled: false, deliveryAddonPriceArs: 12000 }),
+          makePlan({ id: 2, displayName: "Sin extra", deliveryAddonPriceArs: null }),
+        ]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    expect(within(rowOf("Con extra")).getByText("Extra: $ 12.000/mes")).toBeInTheDocument();
+    expect(within(rowOf("Sin extra")).queryByText(/Extra:/)).not.toBeInTheDocument();
+  });
+
+  it("un plan de una respuesta sin los campos nuevos no rompe la tabla", () => {
+    const legacy = makePlan();
+    for (const key of ["recommended", "sellable", "pricingFeatures", "supportOnboarding", "supportWhatsapp", "deliveryAddonPriceArs"] as const) {
+      delete (legacy as Partial<Plan>)[key];
+    }
+    render(<PlansTable plans={[legacy]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Pro");
+    expect(within(row).getByText("Sin soporte")).toBeInTheDocument();
+    expect(row.textContent).not.toMatch(/NaN|undefined|null/);
+  });
+});
+
 describe("PlansTable: detalle del plan", () => {
   const openDetail = async (plan: Plan) => {
     const user = userEvent.setup();
@@ -138,6 +212,37 @@ describe("PlansTable: detalle del plan", () => {
     expect(dialog.getByText("Sin precio")).toBeInTheDocument();
     expect(dialog.getByText("$ 299.000")).toBeInTheDocument();
     expect(dialog.getByText("Inactivo")).toBeInTheDocument();
+  });
+
+  it("muestra lo que dice la página de precios: recomendado, a la venta, funciones, soporte y extra", async () => {
+    const dialog = await openDetail(
+      makePlan({
+        recommended: true,
+        sellable: false,
+        pricingFeatures: ["QR", "SPLIT"],
+        supportOnboarding: "SESSION",
+        supportWhatsapp: true,
+        deliveryAddonPriceArs: 12000,
+      })
+    );
+
+    expect(dialog.getByText("Página de precios")).toBeInTheDocument();
+    expect(dialog.getByText("Carta online con QR")).toBeInTheDocument();
+    expect(dialog.getByText("Cada comensal paga su parte desde la mesa")).toBeInTheDocument();
+    expect(dialog.queryByText("Promociones y descuentos")).not.toBeInTheDocument();
+    expect(dialog.getByText("Sesión para cargar la carta + canal directo por WhatsApp")).toBeInTheDocument();
+    expect(dialog.getByText("$ 12.000 por mes")).toBeInTheDocument();
+    expect(dialog.getByText("No se vende")).toBeInTheDocument();
+  });
+
+  it("un plan sin funciones, sin soporte y sin extra lo dice con palabras", async () => {
+    const dialog = await openDetail(
+      makePlan({ pricingFeatures: [], supportOnboarding: null, supportWhatsapp: false, deliveryAddonPriceArs: null })
+    );
+
+    expect(dialog.getByText("La página de precios no lista ninguna función.")).toBeInTheDocument();
+    expect(dialog.getByText("Sin soporte")).toBeInTheDocument();
+    expect(dialog.getByText("No se vende como extra")).toBeInTheDocument();
   });
 
   it('muestra "Sin dato" si el plan no trae `active`', async () => {
