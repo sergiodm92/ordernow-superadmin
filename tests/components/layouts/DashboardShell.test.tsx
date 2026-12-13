@@ -33,6 +33,12 @@ vi.mock("@/modules/billing/hooks/useBilling", () => ({
   usePendingPaymentClaimsCount: () => ({ data: claims.pending }),
 }));
 
+// Same for the contact messages counter (covered in tests/modules/contact-messages).
+const contactMessages = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/modules/contact-messages/hooks/useContactMessages", () => ({
+  useNewContactMessagesCount: () => ({ data: contactMessages.count }),
+}));
+
 // Like the real Link, it forwards its ref (Radix tooltips need it when the sidebar is folded).
 vi.mock("next/link", () => ({
   default: forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>(
@@ -79,6 +85,7 @@ beforeEach(() => {
   nav.pathname = "/dashboard/users/user-1";
   chat.unread = 0;
   claims.pending = 0;
+  contactMessages.count = 0;
   useAuthStore.getState().login("access-1", "refresh-1", 3600, makeUser());
 });
 
@@ -130,6 +137,29 @@ describe("Sidebar", () => {
     claims.pending = 0;
     renderShell();
     expect(desktopSidebar().getByRole("link", { name: "Comprobantes" })).not.toHaveTextContent(/\d/);
+  });
+
+  it("Mensajes de contacto muestra cuántos mensajes nuevos hay, con 99+ arriba de 99, y sin ninguno no dibuja el contador", () => {
+    contactMessages.count = 3;
+    const { unmount } = renderShell();
+    const link = desktopSidebar().getByRole("link", { name: /Mensajes de contacto/ });
+    expect(link).toHaveAttribute("href", "/dashboard/contact-messages");
+    expect(link).toHaveTextContent("3 mensajes nuevos");
+    unmount();
+
+    contactMessages.count = 1;
+    const single = renderShell();
+    expect(desktopSidebar().getByRole("link", { name: /Mensajes de contacto/ })).toHaveTextContent("1 mensaje nuevo");
+    single.unmount();
+
+    contactMessages.count = 150;
+    const many = renderShell();
+    expect(desktopSidebar().getByRole("link", { name: /Mensajes de contacto/ })).toHaveTextContent("99+");
+    many.unmount();
+
+    contactMessages.count = 0;
+    renderShell();
+    expect(desktopSidebar().getByRole("link", { name: "Mensajes de contacto" })).not.toHaveTextContent(/\d/);
   });
 
   it("plegado, el nombre accesible de Comprobantes suma cuántos esperan revisión", async () => {

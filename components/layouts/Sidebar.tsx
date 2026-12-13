@@ -9,6 +9,7 @@ import { useSidebar } from "@/contexts/SidebarContext";
 import { useAuthStore } from "@/modules/auth/store/auth";
 import { useLogout } from "@/modules/auth/hooks/useLogout";
 import { PaymentClaimsNavButton } from "@/modules/billing/components/PaymentClaimsNavButton";
+import { ContactMessagesNavButton } from "@/modules/contact-messages/components/ContactMessagesNavButton";
 import { NotificationBell } from "@/modules/notifications/components/NotificationBell";
 import { SupportChatNavButton } from "@/modules/support-chat/components/SupportChatNavButton";
 import { SidebarHeader } from "./SidebarHeader";
@@ -30,6 +31,7 @@ interface SidebarProps {
 const BADGE_NAV_BUTTONS: Record<NonNullable<NavItem["badge"]>, ComponentType<Omit<SidebarNavButtonProps, "badge" | "badgeLabel">>> = {
   "support-chat": SupportChatNavButton,
   "payment-claims": PaymentClaimsNavButton,
+  "contact-messages": ContactMessagesNavButton,
 };
 
 const ICON_BUTTON_CLASS =

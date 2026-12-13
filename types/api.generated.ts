@@ -480,6 +480,8 @@ export interface paths {
          *     **Required permission** (any of): `user:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["UsersController_getByEstablishment"];
         put?: never;
@@ -956,6 +958,8 @@ export interface paths {
          * @description Creates an active employee at `establishmentId`, not linked to any user account. The employee counts against the plan of the establishment's owner (summed over all of the owner's establishments), not the caller's. The caller must have access to `establishmentId`; that is checked before anything else, so an establishment the caller cannot access is a 403 whether it exists or not.
          *
          *     **Required permission** (any of): `employee:create`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["EmployeesController_createEmployee"];
         delete?: never;
@@ -976,6 +980,8 @@ export interface paths {
          * @description Paginated employees of one establishment. An establishment that does not exist yields 403, or an empty page for callers whose role grants access to every establishment.
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["EmployeesController_getEmployeesByEstablishment"];
         put?: never;
@@ -998,6 +1004,8 @@ export interface paths {
          * @description The caller must have access to the employee's establishment.
          *
          *     **Required permission** (any of): `employee:read:all`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["EmployeesController_getEmployeeById"];
         /**
@@ -1005,6 +1013,8 @@ export interface paths {
          * @description Partial update: omitted or null fields keep their value. `department` is applied like the rest (2 to 100 characters). It does not touch the production areas stored for a ticket handler (`ticketTypeIds` of the employee): those change through `PUT /users/{id}/staff`, and `GET /tickets/my-sector` still matches the department by name. `isActive` and the establishment cannot be changed: sending `isActive` or `establishmentId` is rejected with 400. The caller must have access to the employee's establishment.
          *
          *     **Required permission** (any of): `employee:update`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         put: operations["EmployeesController_updateEmployee"];
         post?: never;
@@ -1013,6 +1023,8 @@ export interface paths {
          * @description Hard delete. Refused while tickets or deliveries reference the employee. The caller must have access to the employee's establishment.
          *
          *     **Required permission** (any of): `employee:delete`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         delete: operations["EmployeesController_deleteEmployee"];
         options?: never;
@@ -1480,6 +1492,38 @@ export interface paths {
         put: operations["EstablishmentSettingsController_updateSettings"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/establishments/{establishmentId}/settings/bill-ticket-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the photo the ticket of a table's bill prints
+         * @description Stores the uploaded `image` (required) as `billTicket.customImageUrl`, the photo the owner can print at the top of the ticket of a table's bill instead of the photo of the establishment (`billTicket.imageSource: CUSTOM`). A photo that was already there is replaced, and its file is deleted from object storage only after the new one is saved: a rejected file leaves the current photo untouched. Nothing else of `billTicket` changes: whether it is printed, which image and how wide are chosen with `PUT .../settings`, which never changes the photo.
+         *
+         *     **Required permission** (any of): `establishment:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        put: operations["EstablishmentSettingsController_uploadBillTicketImage"];
+        post?: never;
+        /**
+         * Remove the photo the ticket of a table's bill prints
+         * @description Deletes the photo from object storage and clears `billTicket.customImageUrl`. A ticket set to print it (`imageSource: CUSTOM`) then prints no image until the owner picks another source. Succeeds without changes when there is none.
+         *
+         *     **Required permission** (any of): `establishment:update`
+         *
+         *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         */
+        delete: operations["EstablishmentSettingsController_removeBillTicketImage"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2415,6 +2459,8 @@ export interface paths {
          * @description Creates an ingredient in `establishmentId`; the caller must own, work at, or administer it. `minStock` defaults to 0 and `allergens` to an empty list. `components` makes it a preparation made of other ingredients of the establishment (checked before anything is saved). The response returns `stock` and `costPerUnit` exactly as sent; the stored values are rounded to 3 and 2 decimals, and later reads return those. `minStock` comes back as stored, already rounded to 3 decimals.
          *
          *     **Required permission** (any of): `ingredient:create`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["IngredientsController_create"];
         delete?: never;
@@ -2437,6 +2483,8 @@ export interface paths {
          *     **Required permission** (any of): `ingredient:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["IngredientsController_findAllByEstablishment"];
         put?: never;
@@ -2461,6 +2509,8 @@ export interface paths {
          *     **Required permission** (any of): `ingredient:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["IngredientsController_getLowStock"];
         put?: never;
@@ -2483,6 +2533,8 @@ export interface paths {
          * @description The caller must own, work at, or administer the ingredient's establishment.
          *
          *     **Required permission** (any of): `ingredient:read`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["IngredientsController_findById"];
         /**
@@ -2490,6 +2542,8 @@ export interface paths {
          * @description Partial update of an ingredient of an establishment the caller owns, works at, or administers: only the fields sent with a non-null value change, and the response returns them exactly as sent (stored values are rounded: `stock` and `minStock` to 3 decimals, `costPerUnit` to 2). `allergens`, when sent, replaces the whole list, but an allergen the ingredient already has cannot be kept (see 409). `components`, when sent, replaces the whole composition ([] makes it a plain ingredient), in the same transaction as the other fields. `updatedAt` moves only when a field other than `allergens` or `components` actually changes.
          *
          *     **Required permission** (any of): `ingredient:update`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         put: operations["IngredientsController_update"];
         post?: never;
@@ -2498,6 +2552,8 @@ export interface paths {
          * @description Deletes the ingredient together with its allergen list and, for a preparation, its composition. The caller must own, work at, or administer the ingredient's establishment. Refused while a dish recipe, a preparation or an option choice uses it.
          *
          *     **Required permission** (any of): `ingredient:delete`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         delete: operations["IngredientsController_delete"];
         options?: never;
@@ -2724,6 +2780,8 @@ export interface paths {
          *     **Required permission** (any of): `ingredient:availability`, `ingredient:update`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["IngredientAvailabilityController_list"];
         put?: never;
@@ -2746,6 +2804,8 @@ export interface paths {
          * @description Changes nothing. Lists the dishes that would stop being sold (or come back) and the options that would show "Agotado" (or be orderable again), so the screen can ask for confirmation. Only dishes that are on sale count: one the owner switched off by hand is not listed.
          *
          *     **Required permission** (any of): `ingredient:availability`, `ingredient:update`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["IngredientAvailabilityController_impact"];
         put?: never;
@@ -2774,6 +2834,8 @@ export interface paths {
          * @description Marking it out takes effect on the next read of the menu card, the prices and the staff item list: the dishes that carry the ingredient stop being sold (ordering one answers 400 `ITEM_UNAVAILABLE`) and the extras named after it show "Agotado" (`OPTION_UNAVAILABLE`). Nothing is written on the dishes: bringing the ingredient back restores exactly what it hid, and never a dish or option the owner switched off by hand. The answer carries the impact it had (null if it could not be worked out: the change is saved anyway).
          *
          *     **Required permission** (any of): `ingredient:availability`, `ingredient:update`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         patch: operations["IngredientAvailabilityController_set"];
         trace?: never;
@@ -3052,6 +3114,8 @@ export interface paths {
          *     **Required permission** (any of): `promotion:read`, `menu:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["PromotionsController_getByEstablishment"];
         put?: never;
@@ -3062,6 +3126,8 @@ export interface paths {
          *     **Required permission** (any of): `promotion:create`, `menu:create`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["PromotionsController_createPromotion"];
         delete?: never;
@@ -3080,6 +3146,8 @@ export interface paths {
         /**
          * Get promotion
          * @description **Required permission** (any of): `promotion:read`, `menu:read`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["PromotionsController_getPromotionById"];
         /**
@@ -3087,6 +3155,8 @@ export interface paths {
          * @description Partial update: only the fields sent change; null clears `startsOn`, `endsOn`, `schedule` or `channels`. `targets`, when sent, replaces the whole set. Every create rule is checked again against the resulting promotion. Not subject to the plan limit.
          *
          *     **Required permission** (any of): `promotion:update`, `menu:update`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         put: operations["PromotionsController_updatePromotion"];
         post?: never;
@@ -3095,6 +3165,8 @@ export interface paths {
          * @description Deletes the promotion with its targets. Orders already placed keep the discount they were given.
          *
          *     **Required permission** (any of): `promotion:delete`, `menu:delete`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         delete: operations["PromotionsController_deletePromotion"];
         options?: never;
@@ -3364,6 +3436,8 @@ export interface paths {
          * @description Records a manual movement for an item and applies it to the item's stock: PURCHASE, RETURN and ADJUSTMENT add `quantity`, SALE and LOSS subtract it. The change is made by one relative update in the same transaction that writes the movement, so it adds up with concurrent orders and other movements instead of overwriting them, and `previousStock` / `newStock` are what the stock held when it was applied. The caller must own, work at, or administer the item's establishment. `createdBy` is set to the caller's email.
          *
          *     **Required permission** (any of): `stock:create`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["StockController_createMovement"];
         delete?: never;
@@ -3384,6 +3458,8 @@ export interface paths {
          * @description Returns the movements of the item as a 0-based page, newest first (ties broken by id, newest first). The caller must own, work at, or administer the item's establishment. An unknown item yields an empty page.
          *
          *     **Required permission** (any of): `stock:read`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["StockController_getMovementsByItem"];
         put?: never;
@@ -3408,6 +3484,8 @@ export interface paths {
          *     **Required permission** (any of): `stock:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["StockController_getMovementsByEstablishment"];
         put?: never;
@@ -3432,6 +3510,8 @@ export interface paths {
          *     **Required permission** (any of): `stock:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["StockController_getLowStockAlerts"];
         put?: never;
@@ -3456,6 +3536,8 @@ export interface paths {
          *     **Required permission** (any of): `stock:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["StockController_getStockSummary"];
         put?: never;
@@ -3480,6 +3562,8 @@ export interface paths {
          * @description Creates a supplier in `establishmentId`; the caller must own, work at, or administer it. Only `name` and `establishmentId` are required; the text fields are trimmed and an empty string is stored as `null`. `ingredientIds` links the ingredients the supplier sells and `itemIds` the products (items) it sells (each must be of the same establishment). A supplier is written together with its links in one transaction. `active` defaults to `true`.
          *
          *     **Required permission** (any of): `supplier:create`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["SuppliersController_create"];
         delete?: never;
@@ -3502,6 +3586,8 @@ export interface paths {
          *     **Required permission** (any of): `supplier:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["SuppliersController_findAllByEstablishment"];
         put?: never;
@@ -3524,6 +3610,8 @@ export interface paths {
          * @description The caller must own, work at, or administer the supplier's establishment.
          *
          *     **Required permission** (any of): `supplier:read`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["SuppliersController_findById"];
         /**
@@ -3531,6 +3619,8 @@ export interface paths {
          * @description Partial update: only the fields sent change. The optional text fields (`taxId`, `contactName`, `phone`, `email`, `address`, `notes`) accept `null` or an empty string to clear them. `ingredientIds` and `itemIds`, when sent, each REPLACE the whole set of ingredients / products the supplier sells (`[]` clears it); the supplier and its links change in one transaction. `establishmentId` cannot be sent: a supplier never moves. Archive or reactivate a supplier with `{ "active": false }` / `{ "active": true }`. An archived supplier cannot be named in new stock purchases or cash movements, but the ones that already name it keep it.
          *
          *     **Required permission** (any of): `supplier:update`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         put: operations["SuppliersController_update"];
         post?: never;
@@ -3539,6 +3629,8 @@ export interface paths {
          * @description Deletes the supplier together with its ingredient and product links. The caller must own, work at, or administer the supplier's establishment. Refused while any stock or cash movement names it: those are never deleted, so archive the supplier instead (`PUT` with `active: false`).
          *
          *     **Required permission** (any of): `supplier:delete`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         delete: operations["SuppliersController_delete"];
         options?: never;
@@ -5638,6 +5730,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["EstablishmentCustomersController_list"];
         put?: never;
@@ -5664,6 +5758,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:message`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["EstablishmentCustomersController_sendTestCampaign"];
         delete?: never;
@@ -5688,6 +5784,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:message`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         post: operations["EstablishmentCustomersController_startCampaign"];
         delete?: never;
@@ -5710,6 +5808,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:message`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["EstablishmentCustomersController_findCampaign"];
         put?: never;
@@ -5734,6 +5834,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["EstablishmentCustomersController_findOne"];
         put?: never;
@@ -5758,6 +5860,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:read`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         get: operations["EstablishmentCustomersController_findOrders"];
         put?: never;
@@ -5783,6 +5887,8 @@ export interface paths {
          *     **Required permission** (any of): `customer:update`
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
+         *
+         *     **Plan module**: the plan of the restaurant must include `ORDERS`, for reading as much as for writing; otherwise it answers 403 `PLAN_MODULE_NOT_INCLUDED` (`context.module` `ORDERS`)
          */
         put: operations["EstablishmentCustomersController_updateNotes"];
         post?: never;
@@ -6939,7 +7045,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the help assistant how to use OrderNow
-         * @description Answers with the user guide of the app as its only source, for the role of the caller and the plan and settings of the establishment (prepaid or postpaid, delivery on or off). The assistant keeps no memory: send the conversation so far, oldest first, ending with the person's question (up to 20 messages of 1000 characters). Each person may ask 5 questions a minute and a number a day (`ASSISTANT_QUESTIONS_PER_DAY`, 40 by default). 503 `ASSISTANT_UNAVAILABLE` when the platform has no Gemini key and model set, 503 `ASSISTANT_BUSY` when Google could not answer (try again in a few minutes), 429 `ASSISTANT_QUOTA_EXCEEDED` (with `context.window` and `context.retryAfterSeconds`) when the person asked too much, 400 `ASSISTANT_NO_QUESTION` when the last message is not the person's.
+         * @description Answers with the user guide of the app as its only source, for the role of the caller and the plan and settings of the establishment (prepaid or postpaid, delivery on or off). The assistant keeps no memory: send the conversation so far, oldest first, ending with the person's question (up to 20 messages of 1000 characters). Each person may ask 5 questions a minute, and each restaurant a number a day (`ASSISTANT_QUESTIONS_PER_DAY`, 40 by default) and a month (`ASSISTANT_QUESTIONS_PER_MONTH`, 300 by default), on its own calendar. 503 `ASSISTANT_UNAVAILABLE` when the platform has no key and model set for its AI provider (Gemini or OpenAI), 503 `ASSISTANT_BUSY` when the provider could not answer (try again in a few minutes), 429 `ASSISTANT_QUOTA_EXCEEDED` (with `context.window` and `context.retryAfterSeconds`) when the person asked too much in a minute or the restaurant used up its day or its month, 400 `ASSISTANT_NO_QUESTION` when the last message is not the person's.
          *
          *     **Establishment access**: the caller must own, work at, or administer `establishmentId`
          */
@@ -7748,7 +7854,7 @@ export interface paths {
         get: operations["PlanController_getPlanById"];
         /**
          * Update plan
-         * @description Partial update: only the fields sent change, and `null` counts as not sent, except for `monthlyPriceArs` and `yearlyPriceArs`, where `null` clears the price (whole pesos, 1 or more, otherwise). A price change reaches new checkouts only: a Mercado Pago subscription that already exists keeps the amount it was authorized with. The plan's `planType` can't be changed; sending it is rejected with 400. `includedModules` replaces the list of modules (`ORDERS`, `KITCHEN`, `SALON`, `TABLES`) the plan includes when it is sent: an empty list is a plan with none (the online menu only), and an unknown or repeated value, or `KITCHEN`, `SALON` or `TABLES` without `ORDERS`, is a 400. `maxMenus` caps the menus (cartas) of each restaurant on the plan (-1 is unlimited): a restaurant that already has more keeps them and is only refused a new one (403 `PLAN_LIMIT_EXCEEDED`). Every restaurant on the plan reads the change at once: it is refused the CREATION of what a missing module holds (403 `PLAN_MODULE_NOT_INCLUDED`), and what already exists keeps working. The `includedModules` and `maxMenus` of the FREE plan also govern a restaurant that is `LOCKED`, since a locked restaurant falls back to the FREE plan: it is the online menu only (no module, one menu) unless the super admin gives that row more.
+         * @description Partial update: only the fields sent change, and `null` counts as not sent, except for `monthlyPriceArs` and `yearlyPriceArs`, where `null` clears the price (whole pesos, 1 or more, otherwise). A price change reaches new checkouts only: a Mercado Pago subscription that already exists keeps the amount it was authorized with. The plan's `planType` can't be changed; sending it is rejected with 400. `includedModules` replaces the list of modules (`ORDERS`, `KITCHEN`, `SALON`, `TABLES`) the plan includes when it is sent: an empty list is a plan with none (the online menu only), and an unknown or repeated value, or `KITCHEN`, `SALON` or `TABLES` without `ORDERS`, is a 400. `maxMenus` caps the menus (cartas) of each restaurant on the plan (-1 is unlimited): a restaurant that already has more keeps them and is only refused a new one (403 `PLAN_LIMIT_EXCEEDED`). Every restaurant on the plan reads the change at once: it is refused the CREATION of what a missing module holds (403 `PLAN_MODULE_NOT_INCLUDED`), and what already exists is still finished. Taking `ORDERS` out goes further: the six management areas that need it (promotions, ingredients, stock, suppliers, staff users and customers with their campaigns) answer 403 `PLAN_MODULE_NOT_INCLUDED` on every call, READING included, until the plan includes `ORDERS` again; what a restaurant created there is kept, and the public menu card still applies it. The `includedModules` and `maxMenus` of the FREE plan also govern a restaurant that is `LOCKED`, since a locked restaurant falls back to the FREE plan: it is the online menu only (no module, one menu) unless the super admin gives that row more, so taking `ORDERS` out of the FREE row also locks those six areas for every locked restaurant.
          *
          *     **Required permission** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -9050,6 +9156,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contact-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the messages of the contact form (super admin)
+         * @description A 0-based page of what the visitors wrote, newest first. `status` filters by status: NEW by default (the inbox to read), READ, ARCHIVED or ALL. `search` keeps the messages whose name, email or subject contain the text.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["ContactMessagesAdminController_findPage"];
+        put?: never;
+        /**
+         * Send a message from the contact form of the public site
+         * @description Public. Keeps the message so the super admin reads it in the panel (answers 204 with no body). The same person, counted by `email` (`+tag` and the dots of a Gmail address do not make another one), can send 2 messages in any 2 hours: one more answers 429 `CONTACT_MESSAGE_RATE_LIMITED` with `context.retryAfterSeconds` (also the `Retry-After` header), `max` and `windowSeconds`, and saves nothing. The address the request came from is kept with the message.
+         */
+        post: operations["ContactMessagesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contact-messages/new-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many messages wait to be read (super admin)
+         * @description The number of `NEW` messages, for the badge of the panel. One `COUNT` over an index: cheap enough to poll.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["ContactMessagesAdminController_countNew"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contact-messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a message for good (super admin)
+         * @description For spam or a test. It cannot be undone; archive a message that only needs to leave the inbox.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        delete: operations["ContactMessagesAdminController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Mark a message as read, archived or new (super admin)
+         * @description Moves the message to `status` (any to any). `statusChangedAt` says when; it goes back to null when the message is `NEW` again.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        patch: operations["ContactMessagesAdminController_updateStatus"];
+        trace?: never;
+    };
     "/api/v1/support-chat/establishments/{establishmentId}/messages": {
         parameters: {
             query?: never;
@@ -9059,13 +9241,13 @@ export interface paths {
         };
         /**
          * Read the chat of a restaurant with OrderNow (owner)
-         * @description A window of the conversation between the restaurant and the platform, `limit` messages (40 by default, at most 100) taken from the newest back, or from just before `before`, and returned OLDEST first. `hasMore` says there are older messages: ask again with `before` set to the `id` of the first one. A conversation nobody has written in yet answers an empty window (it is created by the first message, of either side). Every message of the platform has `author: null`: the restaurant talks to "OrderNow", not to a person. `otherReadUpTo` is the highest id the platform has seen: a message of yours is "seen" when its id is not above it. Nothing here marks anything as read (`POST .../read`).
+         * @description A window of the conversation between the restaurant and the platform, `limit` messages (40 by default, at most 100) taken from the newest back, or from just before `before`, and returned OLDEST first. `hasMore` says there are older messages: ask again with `before` set to the `id` of the first one. A conversation nobody has written in yet answers an empty window (it is created by the first message, of either side). Every message of the platform has `author: null`: the restaurant talks to "OrderNow", not to a person. `otherReadUpTo` is the highest id the platform has seen: a message of yours is "seen" when its id is not above it. Nothing here marks anything as read (`POST .../read`). `sendLimits` says where the restaurant stands against the flood limits of its sends (see `POST`): messages left in the window, messages nobody answered and, when a send would be refused, why (`blockedReason`) and for how long (`retryAfterSeconds`), so the client can warn or disable the send box before the 429. It is a snapshot, and it is never refused: a blocked restaurant can still read.
          */
         get: operations["SupportChatController_list"];
         put?: never;
         /**
          * Write to OrderNow, with or without files (owner)
-         * @description Two ways, one route. **JSON** `{ body }`: sends a text message of 1 to 4000 characters (counted as a person counts them, so an emoji is one; trimmed, line breaks as `\n`, control characters dropped; plain text, never HTML) and answers it. **`multipart/form-data`** with the text field `body` and up to 6 files in the field `files`: every file becomes its OWN message, in order, and the text is the caption of the FIRST one only (a send of only files needs no text); answers `{ messages }`. A file is a photo (JPEG, PNG, WebP, GIF), a video (MP4, MOV, WebM) or an audio (MP3, M4A, AAC, Ogg, WebM, WAV, which includes the voice notes of a browser), decided from its CONTENT, never from its name or the type the client declares: PDFs, documents, SVG, HTML and anything else are refused (400, `«x» no se puede enviar: solo fotos (JPG, PNG, WebP, GIF), videos (MP4, MOV, WebM) y audios.`). They are stored as they are received, not re-encoded. ONE size limit for all of them, `maxUploadMb` of the thread (`SUPPORT_CHAT_MAX_UPLOAD_MB`, 5 MB by default): no file may weigh more, and the files of a send may not weigh more together (413). A send is all or nothing: if any file is refused or anything fails, nothing is saved and nothing is left in the bucket. It counts once against the 20 sends and edits per minute of the user. Without a private bucket (`attachmentsEnabled: false`), files are a 503 and text keeps working. The first message of either side creates the conversation. Sending does NOT mark anything as read: the client calls `POST .../read` for that. The platform is told with one `SUPPORT_MESSAGE` event per message on `/topic/support/{establishmentId}` and `/topic/support-admin`, which carries no text. To show a file, use the signed `attachment.url` of the message.
+         * @description Two ways, one route. **JSON** `{ body }`: sends a text message of 1 to 4000 characters (counted as a person counts them, so an emoji is one; trimmed, line breaks as `\n`, control characters dropped; plain text, never HTML) and answers it. **`multipart/form-data`** with the text field `body` and up to 6 files in the field `files`: every file becomes its OWN message, in order, and the text is the caption of the FIRST one only (a send of only files needs no text); answers `{ messages }`. A file is a photo (JPEG, PNG, WebP, GIF), a video (MP4, MOV, WebM) or an audio (MP3, M4A, AAC, Ogg, WebM, WAV, which includes the voice notes of a browser), decided from its CONTENT, never from its name or the type the client declares: PDFs, documents, SVG, HTML and anything else are refused (400, `«x» no se puede enviar: solo fotos (JPG, PNG, WebP, GIF), videos (MP4, MOV, WebM) y audios.`). They are stored as they are received, not re-encoded. ONE size limit for all of them, `maxUploadMb` of the thread (`SUPPORT_CHAT_MAX_UPLOAD_MB`, 5 MB by default): no file may weigh more, and the files of a send may not weigh more together (413). A send is all or nothing: if any file is refused or anything fails, nothing is saved and nothing is left in the bucket. It counts once against the 20 sends and edits per minute of the user. **Flood limits** of the restaurant side, counted from the database for the whole restaurant (every account and every instance share them) and never applied to the replies of OrderNow: at most `SUPPORT_CHAT_RATE_LIMIT_MAX` messages (5, a file counts as one message each) in any rolling `SUPPORT_CHAT_RATE_LIMIT_WINDOW_SECONDS` (600, ten minutes), after which the send is a **429** `SUPPORT_MESSAGE_RATE_LIMITED` with `context { retryAfterSeconds, max, windowSeconds }` (`retryAfterSeconds` is whole seconds, at least 1, until the oldest of them leaves the window, and is also the `Retry-After` header), and at most `SUPPORT_CHAT_MAX_UNANSWERED` (10) messages in a row with no reply of OrderNow, after which the send is a **429** `SUPPORT_UNANSWERED_LIMIT` with `context { max }` and no wait: a reply of OrderNow lifts it. A send is judged on what was used BEFORE it (one with several files is accepted whole while under the limit, refused whole otherwise). Both are checked before anything is stored, announced or sent to the support team, so a refused send has no effect, and neither depends on the plan: a FREE or locked restaurant keeps its chat. Without a private bucket (`attachmentsEnabled: false`), files are a 503 and text keeps working. The first message of either side creates the conversation. Sending does NOT mark anything as read: the client calls `POST .../read` for that. The platform is told with one `SUPPORT_MESSAGE` event per message on `/topic/support/{establishmentId}` and `/topic/support-admin`, which carries no text. To show a file, use the signed `attachment.url` of the message.
          */
         post: operations["SupportChatController_send"];
         delete?: never;
@@ -10703,7 +10885,7 @@ export interface components {
              */
             salary?: number | null;
             /**
-             * @description Establishment the employee works at. Validation only checks for a positive number; a fractional value fails with 409
+             * @description Establishment the employee works at. A positive integer: a fraction, an infinite value or one past the safe integers is a 400
              * @example 1
              */
             establishmentId: number;
@@ -11733,6 +11915,50 @@ export interface components {
          * @enum {string}
          */
         IngredientMode: "NONE" | "BASIC" | "FULL";
+        BillTicketDto: {
+            /**
+             * @description Print an image at the top of the ticket (the web turns it to black and white): the photo of the establishment or the one uploaded for the ticket, see `imageSource`
+             * @example false
+             */
+            showLogo: boolean;
+            /**
+             * @description Which image is printed: the photo of the establishment (`LOGO`) or the one uploaded with `PUT .../settings/bill-ticket-image` (`CUSTOM`). With `CUSTOM` and no uploaded photo the ticket prints no image
+             * @default LOGO
+             * @example LOGO
+             * @enum {string}
+             */
+            imageSource: "LOGO" | "CUSTOM";
+            /**
+             * @description The photo uploaded for the ticket; null while there is none. Read only: whatever a `PUT .../settings` sends here is ignored, the photo changes with `PUT` and `DELETE .../settings/bill-ticket-image`
+             * @example null
+             */
+            readonly customImageUrl: string | null;
+            /**
+             * @description Print the address and the phone of the establishment
+             * @example true
+             */
+            showContact: boolean;
+            /**
+             * @description Print the waiter of the table, when the screen that prints the ticket knows who it is
+             * @example false
+             */
+            showWaiter: boolean;
+            /**
+             * @description Print the bank data of the transfer (holder, alias and CBU, as loaded in the payments settings)
+             * @example false
+             */
+            showTransfer: boolean;
+            /**
+             * @description A suggested tip as a whole percentage of the total ("Propina sugerida 10%"); null prints no tip line
+             * @example 10
+             */
+            tipPercent: number | null;
+            /**
+             * @description A closing message at the bottom of the ticket; null or empty prints none
+             * @example ¡Gracias por venir!
+             */
+            footer: string | null;
+        };
         /**
          * @description A product module a plan can include: ORDERS (taking, paying and following orders, and the cash register), KITCHEN (comandas, KDS, production areas), SALON (seatings and table attention) or TABLES (tables, sectors, groups, waiters and the table QR flows)
          * @enum {string}
@@ -11916,6 +12142,8 @@ export interface components {
              * @example false
              */
             dinerSplitEnabled: boolean;
+            /** @description What the ticket of a table's bill prints besides the dishes and the total. Always present: an establishment that never chose reads as the plain ticket (everything off, no tip, no message) */
+            billTicket: components["schemas"]["BillTicketDto"];
             /**
              * @description Whether the establishment takes the diners' orders for delivery. The plan must also include delivery: the public menu card says whether it is accepting. The staff can still load a delivery order by hand whatever this says
              * @example false
@@ -12166,6 +12394,8 @@ export interface components {
              * @example false
              */
             dinerSplitEnabled?: boolean;
+            /** @description What the ticket of a table's bill prints besides the dishes and the total: the logo, the contact data, the waiter, the bank data of the transfer, a suggested tip and a closing message. It REPLACES the saved choice as a whole (a key that is missing takes its plain value: off, no tip, no message). A flag that is not a boolean, a tip that is not a whole number from 1 to 30, a message of more than 120 characters or an unknown key is a 400 that names it */
+            billTicket?: components["schemas"]["BillTicketDto"];
             /**
              * @description Whether the establishment takes the diners' orders for delivery. Turning it on needs a plan that includes delivery (403 `PLAN_LIMIT_EXCEEDED`); turning it off needs nothing. The staff can still load a delivery order by hand whatever this says
              * @example false
@@ -13958,7 +14188,7 @@ export interface components {
              */
             components?: components["schemas"]["IngredientAmountInputDto"][] | null;
             /**
-             * @description Establishment the ingredient belongs to
+             * @description Establishment the ingredient belongs to. A positive integer: a fraction, an infinite value or one past the safe integers is a 400
              * @example 1
              */
             establishmentId: number;
@@ -16219,7 +16449,7 @@ export interface components {
         MovementType: "PURCHASE" | "SALE" | "ADJUSTMENT" | "LOSS" | "RETURN";
         CreateStockMovementDto: {
             /**
-             * @description Item whose stock moves. The item must track stock
+             * @description Item whose stock moves. The item must track stock. A JSON number only: text such as `"007"` is refused, because the id would otherwise reach the database as the text it came in
              * @example 42
              */
             itemId: number;
@@ -26463,6 +26693,77 @@ export interface components {
              */
             warnings: string[];
         };
+        CreateContactMessageDto: {
+            /**
+             * @description Who writes (trimmed, control characters dropped)
+             * @example Ana Gómez
+             */
+            name: string;
+            /**
+             * Format: email
+             * @description Where OrderNow answers (any case and spaces around it). It is also who is counted by: the same person, ignoring `+tag` and the dots of a Gmail address, can send 2 messages in 2 hours
+             * @example ana@example.com
+             */
+            email: string;
+            /**
+             * @description What it is about (trimmed, control characters dropped)
+             * @example Quiero saber cómo funciona el plan Pro
+             */
+            subject: string;
+            /**
+             * @description The message: plain text, at most 5000 characters (an emoji counts as one) once trimmed and stripped of control characters; line breaks stay
+             * @example Hola, tengo dos locales y quisiera ver una demo.
+             */
+            message: string;
+        };
+        ContactMessageDto: {
+            /** @example 41 */
+            id: number;
+            /** @example Ana Gómez */
+            name: string;
+            /**
+             * @description What the visitor typed (lowercase); the answer goes here
+             * @example ana@example.com
+             */
+            email: string;
+            /** @example Quiero saber cómo funciona el plan Pro */
+            subject: string;
+            /** @example Hola, tengo dos locales y quisiera ver una demo. */
+            message: string;
+            /**
+             * @description `NEW` until the super admin reads it, `READ`, or `ARCHIVED` when it needs nothing else
+             * @example NEW
+             * @enum {string}
+             */
+            status: "NEW" | "READ" | "ARCHIVED";
+            /**
+             * @description Where it was sent from (the address the API saw, behind the proxy); null when it was not known
+             * @example 190.123.45.67
+             */
+            ipAddress: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When its status last changed; null while it is `NEW`
+             */
+            statusChangedAt: string | null;
+        };
+        ContactMessagesNewCountDto: {
+            /**
+             * @description The `NEW` messages
+             * @example 3
+             */
+            newMessages: number;
+        };
+        UpdateContactMessageStatusDto: {
+            /**
+             * @description The status the message moves to
+             * @example READ
+             * @enum {string}
+             */
+            status: "NEW" | "READ" | "ARCHIVED";
+        };
         /**
          * @description Which side wrote it: the restaurant, or the platform
          * @enum {string}
@@ -26576,6 +26877,48 @@ export interface components {
              */
             updatedAt: string;
         };
+        /**
+         * @description Why a send would be refused right now, as the 429 would say it: `RATE_LIMITED` (`SUPPORT_MESSAGE_RATE_LIMITED`, waiting is enough) or `UNANSWERED_LIMIT` (`SUPPORT_UNANSWERED_LIMIT`, OrderNow must answer; wins when both apply). `null`: it can send
+         * @enum {string}
+         */
+        SupportSendBlockReason: "RATE_LIMITED" | "UNANSWERED_LIMIT";
+        SupportSendLimitsDto: {
+            /**
+             * @description Most messages the restaurant may send in any rolling window of `windowSeconds` (`SUPPORT_CHAT_RATE_LIMIT_MAX`, 5 by default), counted for the whole restaurant. `0`: no rate limit
+             * @example 5
+             */
+            maxInWindow: number;
+            /**
+             * @description Width of that window, in seconds (`SUPPORT_CHAT_RATE_LIMIT_WINDOW_SECONDS`, 600 by default)
+             * @example 600
+             */
+            windowSeconds: number;
+            /**
+             * @description Messages it may still send inside the window, never below 0; `null` when there is no rate limit. Each file of a send counts as a message, but a send is judged on what was used BEFORE it. Use it to warn ("you can send 1 more message") before the 429
+             * @example 3
+             */
+            remainingInWindow: number | null;
+            /**
+             * @description Most messages in a row with no reply of OrderNow (`SUPPORT_CHAT_MAX_UNANSWERED`, 10 by default). `0`: no cap
+             * @example 10
+             */
+            maxUnanswered: number;
+            /**
+             * @description Messages the restaurant wrote since OrderNow last answered (all of them when it never did). A reply of OrderNow sets it back to 0. Always 0 while both limits are turned off: nothing is counted then
+             * @example 2
+             */
+            unanswered: number;
+            /**
+             * @description Why a send would be refused right now, as the 429 would say it: `RATE_LIMITED` (`SUPPORT_MESSAGE_RATE_LIMITED`, waiting is enough) or `UNANSWERED_LIMIT` (`SUPPORT_UNANSWERED_LIMIT`, OrderNow must answer; wins when both apply). `null`: it can send
+             * @example null
+             */
+            blockedReason: (string & components["schemas"]["SupportSendBlockReason"]) | null;
+            /**
+             * @description Only with `blockedReason: RATE_LIMITED`: seconds, from the moment the thread was read, until a send is accepted again (count down from there). `null` otherwise, in particular for `UNANSWERED_LIMIT`, which has no wait
+             * @example null
+             */
+            retryAfterSeconds: number | null;
+        };
         SupportThreadDto: {
             /** @description The window, OLDEST first. Deleted messages are in it as placeholders */
             messages: components["schemas"]["SupportMessageDto"][];
@@ -26606,6 +26949,8 @@ export interface components {
             maxUploadMb: number;
             /** @description The card to pin at the top of the chat, edited by the super admin (`PUT /support-chat/admin/notice`). `null` when the notice is turned off or has no text: show no card. Read again with the thread, so a change shows on the next read; there is no event for it */
             notice: components["schemas"]["SupportNoticeCardDto"] | null;
+            /** @description The flood limits of the restaurant side and where it stands against them, so the client can warn or disable the send box before the 429 (`SUPPORT_MESSAGE_RATE_LIMITED`, `SUPPORT_UNANSWERED_LIMIT`). Present for a thread nobody has written in too */
+            sendLimits: components["schemas"]["SupportSendLimitsDto"];
         };
         SendSupportMessageDto: {
             /**
@@ -28691,7 +29036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30441,7 +30786,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, has no access to `establishmentId` (`No tiene acceso a este establecimiento`), or the owner's plan allows no more employees (`PLAN_LIMIT_EXCEEDED`) */
+            /** @description The caller lacks the required permission, has no access to `establishmentId` (`No tiene acceso a este establecimiento`), or the owner's plan allows no more employees (`PLAN_LIMIT_EXCEEDED`); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30534,7 +30879,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller has no access to this establishment */
+            /** @description The caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30588,7 +30933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the employee's establishment (`No tiene acceso a este establecimiento`). The access check runs after the lookup, so an employee that does not exist is a 404 */
+            /** @description The caller lacks the required permission, or has no access to the employee's establishment (`No tiene acceso a este establecimiento`). The access check runs after the lookup, so an employee that does not exist is a 404; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30655,7 +31000,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the employee's establishment (`No tiene acceso a este establecimiento`). The access check runs after the lookup, so an employee that does not exist is a 404 */
+            /** @description The caller lacks the required permission, or has no access to the employee's establishment (`No tiene acceso a este establecimiento`). The access check runs after the lookup, so an employee that does not exist is a 404; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30731,7 +31076,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the employee's establishment (`No tiene acceso a este establecimiento`). The access check runs after the lookup, so an employee that does not exist is a 404 */
+            /** @description The caller lacks the required permission, or has no access to the employee's establishment (`No tiene acceso a este establecimiento`). The access check runs after the lookup, so an employee that does not exist is a 404; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32629,6 +32974,134 @@ export interface operations {
             };
             /** @description A file passed validation but object storage rejected the upload (`FILE_UPLOAD_ERROR`) */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    EstablishmentSettingsController_uploadBillTicketImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Ticket photo (JPEG, PNG, GIF or WebP, up to 5 MB); the web turns it to black and white and prints it centered, as a small logo or across the width of the ticket
+                     */
+                    image: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The updated establishment settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstablishmentSettingsResponseDto"];
+                };
+            };
+            /** @description No `image` was sent (`INVALID_FILE`), the file is empty, over 5 MB, or not a JPEG/PNG/GIF/WebP image, or `establishmentId` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller has no `establishment:update` permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No settings exist for this establishment (`Settings not found for establishment ID: …`). They are created in the background right after the establishment, so a call made immediately after `POST /establishments` can get it. Callers who bypass the access check (super admins) also get it for an establishment that doesn't exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description A file passed validation but object storage rejected the upload (`FILE_UPLOAD_ERROR`) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    EstablishmentSettingsController_removeBillTicketImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Establishment id */
+                establishmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated establishment settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstablishmentSettingsResponseDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller has no `establishment:update` permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No settings exist for this establishment (`Settings not found for establishment ID: …`). They are created in the background right after the establishment, so a call made immediately after `POST /establishments` can get it. Callers who bypass the access check (super admins) also get it for an establishment that doesn't exist */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35995,7 +36468,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId`; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36067,7 +36540,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36130,7 +36603,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36193,7 +36666,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment */
+            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36260,7 +36733,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment */
+            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36336,7 +36809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment */
+            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37017,7 +37490,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37074,7 +37547,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment */
+            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37139,7 +37612,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment */
+            /** @description The caller lacks the required permission, or has no access to the ingredient's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38240,7 +38713,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38298,7 +38771,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission or has no access to this establishment, or the promotion limit of the owner's plan is reached (`PLAN_LIMIT_EXCEEDED`) */
+            /** @description The caller lacks the required permission or has no access to this establishment, or the promotion limit of the owner's plan is reached (`PLAN_LIMIT_EXCEEDED`); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38361,7 +38834,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the promotion's establishment */
+            /** @description The caller lacks the required permission, or has no access to the promotion's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38428,7 +38901,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the promotion's establishment */
+            /** @description The caller lacks the required permission, or has no access to the promotion's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38485,7 +38958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the promotion's establishment */
+            /** @description The caller lacks the required permission, or has no access to the promotion's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39380,7 +39853,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the item's establishment */
+            /** @description The caller lacks the required permission, or has no access to the item's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39467,7 +39940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the item's establishment */
+            /** @description The caller lacks the required permission, or has no access to the item's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39536,7 +40009,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39590,7 +40063,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39644,7 +40117,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission; the caller has no access to this establishment */
+            /** @description The caller lacks the required permission; the caller has no access to this establishment; the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39699,7 +40172,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `supplier:create`, or has no access to `establishmentId` (checked before the establishment lookup, so an unknown id also answers 403 to a non-admin) */
+            /** @description The caller lacks `supplier:create`, or has no access to `establishmentId` (checked before the establishment lookup, so an unknown id also answers 403 to a non-admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39774,7 +40247,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks `supplier:read`, or has no access to `establishmentId` */
+            /** @description The caller lacks `supplier:read`, or has no access to `establishmentId`; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39828,7 +40301,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the supplier's establishment */
+            /** @description The caller lacks the required permission, or has no access to the supplier's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39895,7 +40368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the supplier's establishment */
+            /** @description The caller lacks the required permission, or has no access to the supplier's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39971,7 +40444,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to the supplier's establishment */
+            /** @description The caller lacks the required permission, or has no access to the supplier's establishment; or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46249,7 +46722,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46306,7 +46779,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46383,7 +46856,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46471,7 +46944,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46536,7 +47009,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46616,7 +47089,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46685,7 +47158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin) */
+            /** @description The caller lacks the required permission, or has no access to `establishmentId` (also for one that does not exist, unless the caller is a super admin); or the plan of the restaurant does not include the ORDERS module (`PLAN_MODULE_NOT_INCLUDED`, `context.module` `ORDERS`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57171,6 +57644,288 @@ export interface operations {
             };
         };
     };
+    ContactMessagesAdminController_findPage: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                /** @description Only the messages in this status. Default NEW: the inbox to read. ALL: every status. Newest first in every case */
+                status?: "NEW" | "READ" | "ARCHIVED" | "ALL";
+                /** @description Only the messages whose name, email or subject contain this text (any case; at most 100 characters) */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contact messages retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["ContactMessageDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `page` or `size` is out of range, `status` is not NEW, READ, ARCHIVED or ALL, `search` is over 100 characters, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    ContactMessagesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateContactMessageDto"];
+            };
+        };
+        responses: {
+            /** @description The message was saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A field is empty or too long (`name` and `email` and `subject` and `message` are all required), the email is not an email, or an unknown property was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description `CONTACT_MESSAGE_RATE_LIMITED`: this person sent 2 messages in the last 2 hours; or the per-address ceiling (10 an hour) of the throttler
+             *
+             *     Rate limit exceeded: more than 10 requests per hour to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-contactMessage"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    ContactMessagesAdminController_countNew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New contact messages counted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ContactMessagesNewCountDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    ContactMessagesAdminController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The message of the contact form */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `id` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such message */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    ContactMessagesAdminController_updateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The message of the contact form */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContactMessageStatusDto"];
+            };
+        };
+        responses: {
+            /** @description Contact message updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ContactMessageDto"];
+                    };
+                };
+            };
+            /** @description `id` is not an integer or `status` is not NEW, READ or ARCHIVED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such message */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     SupportChatController_list: {
         parameters: {
             query?: {
@@ -57307,9 +58062,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
             };
-            /** @description Rate limit exceeded: more than 20 requests per minute to this endpoint by one signed-in user, in one count shared by every endpoint that names this limit. `code` is "429" */
+            /**
+             * @description Rate limit exceeded: more than 20 requests per minute to this endpoint by one signed-in user, in one count shared by every endpoint that names this limit. `code` is "429"
+             *
+             *     A flood limit of the restaurant side, counted for the whole restaurant, with nothing saved, announced or uploaded. `SUPPORT_MESSAGE_RATE_LIMITED`: it sent as many messages as the rolling window allows (`SUPPORT_CHAT_RATE_LIMIT_MAX`, 5, in `SUPPORT_CHAT_RATE_LIMIT_WINDOW_SECONDS`, 600); `context` is `{ retryAfterSeconds, max, windowSeconds }` and the `Retry-After` header carries the same whole seconds (at least 1). `SUPPORT_UNANSWERED_LIMIT`: it sent `SUPPORT_CHAT_MAX_UNANSWERED` (10) messages in a row with no reply of OrderNow; `context` is `{ max }`, there is no `Retry-After` and no wait to give, because a reply of OrderNow lifts it
+             */
             429: {
                 headers: {
+                    /** @description Only on `SUPPORT_MESSAGE_RATE_LIMITED`: the same whole seconds as `context.retryAfterSeconds`, until the send is accepted again. Never on `SUPPORT_UNANSWERED_LIMIT` */
+                    "Retry-After"?: number;
                     /** @description Seconds until the client may call this endpoint again */
                     "Retry-After-supportChat"?: number;
                     [name: string]: unknown;

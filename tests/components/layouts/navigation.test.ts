@@ -32,6 +32,7 @@ describe("NAV_SECTIONS", () => {
       "/dashboard/establishments",
       "/dashboard/employees",
       "/dashboard/chat",
+      "/dashboard/contact-messages",
       "/dashboard/contact",
       "/dashboard/roles",
       "/dashboard/permissions",
@@ -76,11 +77,22 @@ describe("NAV_SECTIONS", () => {
     expect(contact?.badge).toBeUndefined();
   });
 
-  it("el chat va en 'Plataforma'; él y los comprobantes son los únicos items con contador en vivo", () => {
+  it("los mensajes de contacto van en 'Plataforma' y no se confunden con los datos de contacto", () => {
+    const platform = NAV_SECTIONS.find((section) => section.label === "Plataforma");
+    const messages = platform?.items.find((item) => item.href === "/dashboard/contact-messages");
+    expect(messages?.label).toBe("Mensajes de contacto");
+    expect(messages?.badge).toBe("contact-messages");
+    expect(isNavItemActive("/dashboard/contact-messages", "/dashboard/contact")).toBe(false);
+    expect(isNavItemActive("/dashboard/contact", "/dashboard/contact-messages")).toBe(false);
+    expect(isNavItemActive("/dashboard/contact-messages", "/dashboard/contact-messages")).toBe(true);
+  });
+
+  it("el chat, los mensajes de contacto y los comprobantes son los únicos items con contador en vivo", () => {
     const platform = NAV_SECTIONS.find((section) => section.label === "Plataforma");
     expect(platform?.items.map((item) => item.href)).toContain("/dashboard/chat");
     expect(items.filter((item) => item.badge).map((item) => [item.href, item.badge])).toEqual([
       ["/dashboard/chat", "support-chat"],
+      ["/dashboard/contact-messages", "contact-messages"],
       ["/dashboard/payment-claims", "payment-claims"],
     ]);
   });
@@ -92,6 +104,7 @@ describe("NAV_SECTIONS", () => {
       "Establecimientos",
       "Empleados",
       "Chat con restaurantes",
+      "Mensajes de contacto",
       "Datos de contacto",
       "Roles",
       "Permisos",
