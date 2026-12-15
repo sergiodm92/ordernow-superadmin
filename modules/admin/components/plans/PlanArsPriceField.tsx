@@ -11,7 +11,11 @@ import {
   parseArsPriceInput,
 } from "../../validations/planValidation";
 
-export type ArsPriceFieldName = "monthlyPriceArs" | "yearlyPriceArs" | "deliveryAddonPriceArs";
+export type ArsPriceFieldName =
+  | "monthlyPriceArs"
+  | "yearlyPriceArs"
+  | "deliveryAddonPriceArs"
+  | "invoicingAddonPriceArs";
 
 interface ArsPriceFieldProps {
   control: Control<PlanFormValues>;

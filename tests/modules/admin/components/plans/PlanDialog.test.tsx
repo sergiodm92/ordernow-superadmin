@@ -129,6 +129,7 @@ describe("PlanDialog en modo edición", () => {
       supportOnboarding: "SESSION",
       supportWhatsapp: false,
       deliveryAddonPriceArs: null,
+      invoicingAddonPriceArs: null,
       active: true,
     });
   });
@@ -800,7 +801,7 @@ describe("PlanDialog en modo alta", () => {
     expect(options).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
   });
 
-  it("nace a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin delivery como extra", async () => {
+  it("nace a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin extras", async () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
@@ -820,6 +821,7 @@ describe("PlanDialog en modo alta", () => {
       supportOnboarding: null,
       supportWhatsapp: false,
       deliveryAddonPriceArs: null,
+      invoicingAddonPriceArs: null,
     });
   });
 
@@ -1669,59 +1671,83 @@ describe("PlanDialog: página de precios", () => {
     expect(await whatsappBox()).toBeEnabled();
   });
 
-  it("el precio del delivery como extra es un campo de pesos enteros: vacío = no se vende como extra", async () => {
-    renderEdit();
+  // The two extras the pricing page sells on top of a plan share the field, the validation and the payload rules.
+  describe.each([
+    {
+      field: "deliveryAddonPriceArs",
+      label: "Precio de la app de repartidores como extra (ARS por mes)",
+      emptyHelp: /Vacío = la app de repartidores no se vende como extra/,
+    },
+    {
+      field: "invoicingAddonPriceArs",
+      label: "Precio de la facturación electrónica como extra (ARS por mes)",
+      emptyHelp: /Vacío = la facturación electrónica no se vende como extra/,
+    },
+  ] as const)("el precio del extra $field", ({ field, label, emptyHelp }) => {
+    it("es un campo de pesos enteros: vacío = no se vende como extra", async () => {
+      renderEdit();
 
-    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
-    expect(addon).toHaveValue("");
-    expect(addon).toHaveAttribute("type", "text");
-    expect(addon).toHaveAttribute("inputmode", "numeric");
-    expect(screen.getByText(/Vacío = el delivery no se vende como extra/)).toBeInTheDocument();
+      const addon = await screen.findByLabelText(label);
+      expect(addon).toHaveValue("");
+      expect(addon).toHaveAttribute("type", "text");
+      expect(addon).toHaveAttribute("inputmode", "numeric");
+      expect(screen.getByText(emptyHelp)).toBeInTheDocument();
+    });
+
+    it("se guarda como entero y dice cómo lo va a guardar", async () => {
+      const { onSubmit, user } = renderEdit();
+      const addon = await screen.findByLabelText(label);
+
+      await user.type(addon, "12000");
+      expect(await screen.findByText("Se guardará como $ 12.000")).toBeInTheDocument();
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty(field, 12000);
+    });
+
+    it("vaciarlo manda null para borrarlo", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ [field]: 12000 }));
+      const addon = await screen.findByLabelText(label);
+      expect(addon).toHaveValue("12000");
+
+      await user.clear(addon);
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty(field, null);
+    });
+
+    it("rechaza un precio con puntos, con 0 o que pasa el tope, y no guarda", async () => {
+      const { onSubmit, user } = renderEdit();
+      const addon = await screen.findByLabelText(label);
+
+      await user.type(addon, "12.000");
+      await submitEdit(user);
+      expect(await screen.findByText(ARS_PRICE_MESSAGES.format)).toBeInTheDocument();
+
+      await user.clear(addon);
+      await user.type(addon, "0");
+      await submitEdit(user);
+      expect(await screen.findByText(ARS_PRICE_MESSAGES.min)).toBeInTheDocument();
+
+      await user.clear(addon);
+      await user.type(addon, "100000000");
+      await submitEdit(user);
+      expect(await screen.findByText(ARS_PRICE_MESSAGES.max)).toBeInTheDocument();
+
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
   });
 
-  it("guarda el precio del delivery como extra como entero y dice cómo lo va a guardar", async () => {
-    const { onSubmit, user } = renderEdit();
-    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
+  it("cada extra se guarda por separado: tocar uno no cambia el otro", async () => {
+    const { onSubmit, user } = renderEdit(makePlan({ deliveryAddonPriceArs: 12000, invoicingAddonPriceArs: null }));
 
-    await user.type(addon, "12000");
-    expect(await screen.findByText("Se guardará como $ 12.000")).toBeInTheDocument();
+    await user.type(await screen.findByLabelText("Precio de la facturación electrónica como extra (ARS por mes)"), "15000");
     await submitEdit(user);
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(lastPayload(onSubmit)).toHaveProperty("deliveryAddonPriceArs", 12000);
-  });
-
-  it("vaciar el precio del extra manda null para borrarlo", async () => {
-    const { onSubmit, user } = renderEdit(makePlan({ deliveryAddonPriceArs: 12000 }));
-    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
-    expect(addon).toHaveValue("12000");
-
-    await user.clear(addon);
-    await submitEdit(user);
-
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(lastPayload(onSubmit)).toHaveProperty("deliveryAddonPriceArs", null);
-  });
-
-  it("rechaza un precio de extra con puntos, con 0 o que pasa el tope, y no guarda", async () => {
-    const { onSubmit, user } = renderEdit();
-    const addon = await screen.findByLabelText("Precio del delivery como extra (ARS por mes)");
-
-    await user.type(addon, "12.000");
-    await submitEdit(user);
-    expect(await screen.findByText(ARS_PRICE_MESSAGES.format)).toBeInTheDocument();
-
-    await user.clear(addon);
-    await user.type(addon, "0");
-    await submitEdit(user);
-    expect(await screen.findByText(ARS_PRICE_MESSAGES.min)).toBeInTheDocument();
-
-    await user.clear(addon);
-    await user.type(addon, "100000000");
-    await submitEdit(user);
-    expect(await screen.findByText(ARS_PRICE_MESSAGES.max)).toBeInTheDocument();
-
-    expect(onSubmit).not.toHaveBeenCalled();
+    expect(lastPayload(onSubmit)).toMatchObject({ deliveryAddonPriceArs: 12000, invoicingAddonPriceArs: 15000 });
   });
 });
 

@@ -41,6 +41,7 @@ const createDto: CreatePlanDto = {
   supportOnboarding: "SESSION",
   supportWhatsapp: false,
   deliveryAddonPriceArs: 12000,
+  invoicingAddonPriceArs: 15000,
 };
 
 const savedPlan = { id: 3, ...createDto };
@@ -115,6 +116,7 @@ describe("updatePlanService", () => {
       supportOnboarding: null,
       supportWhatsapp: false,
       deliveryAddonPriceArs: null,
+      invoicingAddonPriceArs: null,
     } as const;
 
     await updatePlanService({ id: 3, ...body });
@@ -153,6 +155,7 @@ describe("createPlanService", () => {
       supportOnboarding: "SESSION",
       supportWhatsapp: false,
       deliveryAddonPriceArs: 12000,
+      invoicingAddonPriceArs: 15000,
     });
   });
 });

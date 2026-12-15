@@ -170,8 +170,10 @@ const planFieldsShape = {
   }),
   supportOnboarding: z.enum(SUPPORT_CHOICE_VALUES),
   supportWhatsapp: z.boolean(),
-  /** Vacío = el delivery no se vende como extra. */
+  /** Vacío = la app de repartidores no se vende como extra. */
   deliveryAddonPriceArs: arsPriceSchema,
+  /** Vacío = la facturación electrónica no se vende como extra. */
+  invoicingAddonPriceArs: arsPriceSchema,
 };
 
 /** Cada límite y el tilde que lo deja sin tope. */
@@ -276,7 +278,7 @@ const toArsPriceInput = (price: number | null | undefined): string =>
 
 /**
  * Valores iniciales del formulario. Sin plan (alta): vacío, activo, con todos los módulos (como crea el backend), a la venta,
- * sin recomendar, con todas las funciones del catálogo de la página de precios, sin soporte y sin delivery como extra.
+ * sin recomendar, con todas las funciones del catálogo de la página de precios, sin soporte y sin extras (ni la app de repartidores ni la facturación).
  * Con plan (edición): lo que trae el plan, incluido `active`, que solo cambia con el interruptor. Los módulos son los que
  * el formulario sabe mostrar, en orden; un plan que no trae la lista (un backend anterior, sin módulos) se muestra con todos incluidos.
  *
@@ -317,6 +319,7 @@ export function getPlanFormDefaults(plan?: Plan, catalogCodes?: readonly string[
     supportOnboarding: toSupportChoice(plan?.supportOnboarding),
     supportWhatsapp: plan?.supportWhatsapp ?? false,
     deliveryAddonPriceArs: toArsPriceInput(plan?.deliveryAddonPriceArs),
+    invoicingAddonPriceArs: toArsPriceInput(plan?.invoicingAddonPriceArs),
   };
 }
 
@@ -371,8 +374,9 @@ function buildPlanFields(values: PlanFormValues, { catalogCodes, coveredCodes }:
 }
 
 /**
- * Lo que dice la página de precios. `supportOnboarding: null` (sin soporte) y `deliveryAddonPriceArs: null`
- * (sin extra) viajan siempre: en un PUT son la orden de borrar. WhatsApp nunca viaja tildado sin soporte.
+ * Lo que dice la página de precios. `supportOnboarding: null` (sin soporte), `deliveryAddonPriceArs: null` y
+ * `invoicingAddonPriceArs: null` (sin extra) viajan siempre: en un PUT son la orden de borrar. WhatsApp nunca viaja
+ * tildado sin soporte.
  */
 function buildPricingPageFields(
   values: PlanFormValues,
@@ -390,6 +394,7 @@ function buildPricingPageFields(
     supportOnboarding,
     supportWhatsapp: supportOnboarding === null ? false : values.supportWhatsapp,
     deliveryAddonPriceArs: parseArsPriceInput(values.deliveryAddonPriceArs),
+    invoicingAddonPriceArs: parseArsPriceInput(values.invoicingAddonPriceArs),
   };
 }
 

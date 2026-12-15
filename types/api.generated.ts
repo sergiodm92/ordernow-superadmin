@@ -22896,10 +22896,15 @@ export interface components {
              */
             supportWhatsapp: boolean;
             /**
-             * @description Pesos per month the delivery costs as an add-on. When set, the pricing page sells delivery as an add-on of that price instead of saying the plan includes it (or not). null = it is not sold as an add-on. Nothing charges it yet: the module is still the plan's `deliveryEnabled`
+             * @description Pesos per month the courier app (the app for the delivery drivers) costs as an extra. When set, the pricing page sells the courier app as an extra of that price. null = it is not sold as an extra. Nothing charges it yet: the module is still the plan's `deliveryEnabled`
              * @example 12000
              */
             deliveryAddonPriceArs: number | null;
+            /**
+             * @description Pesos per month the electronic invoicing costs as an extra. When set, the pricing page sells the electronic invoicing as an extra of that price. null = it is not sold as an extra. Nothing charges it yet: the fiscal add-on is switched on per establishment by the super admin
+             * @example 12000
+             */
+            invoicingAddonPriceArs: number | null;
             /**
              * @description Monthly price in USD
              * @example 49.99
@@ -24556,10 +24561,15 @@ export interface components {
              */
             supportWhatsapp: boolean;
             /**
-             * @description Pesos per month the delivery costs as an add-on, in whole pesos (1 or more): when set, the pricing page sells delivery as an add-on of that price. Absent or null = it is not sold as one
+             * @description Pesos per month the courier app (the app for the delivery drivers) costs as an extra, in whole pesos (1 or more): when set, the pricing page sells the courier app as an extra of that price. Absent or null = it is not sold as one
              * @example 12000
              */
             deliveryAddonPriceArs?: number | null;
+            /**
+             * @description Pesos per month the electronic invoicing costs as an extra, in whole pesos (1 or more): when set, the pricing page sells the electronic invoicing as an extra of that price. Absent or null = it is not sold as one
+             * @example 12000
+             */
+            invoicingAddonPriceArs?: number | null;
             /**
              * @description Monthly price in USD, stored with 2 decimals
              * @example 49.99
@@ -24676,10 +24686,15 @@ export interface components {
              */
             supportWhatsapp?: boolean;
             /**
-             * @description Pesos per month the delivery costs as an add-on, in whole pesos (1 or more): when set, the pricing page sells delivery as an add-on of that price. null clears it (it is not sold as an add-on); absent leaves it as it is
+             * @description Pesos per month the courier app (the app for the delivery drivers) costs as an extra, in whole pesos (1 or more): when set, the pricing page sells the courier app as an extra of that price. null clears it (it is not sold as an extra); absent leaves it as it is
              * @example 12000
              */
             deliveryAddonPriceArs?: number | null;
+            /**
+             * @description Pesos per month the electronic invoicing costs as an extra, in whole pesos (1 or more): when set, the pricing page sells the electronic invoicing as an extra of that price. null clears it (it is not sold as an extra); absent leaves it as it is
+             * @example 12000
+             */
+            invoicingAddonPriceArs?: number | null;
             /**
              * @description Monthly price in USD, stored with 2 decimals
              * @example 49.99

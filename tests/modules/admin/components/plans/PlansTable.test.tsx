@@ -173,25 +173,39 @@ describe("PlansTable: cómo se ofrece el plan", () => {
     expect(within(rowOf("Sin nada")).queryByText("+ WhatsApp")).not.toBeInTheDocument();
   });
 
-  it("muestra el precio del delivery como extra debajo de la columna Delivery, solo si lo tiene", () => {
+  it("muestra en la columna Extras el precio de la app de repartidores y el de la facturación, solo los que tiene", () => {
     render(
       <PlansTable
         plans={[
-          makePlan({ id: 1, displayName: "Con extra", deliveryEnabled: false, deliveryAddonPriceArs: 12000 }),
-          makePlan({ id: 2, displayName: "Sin extra", deliveryAddonPriceArs: null }),
+          makePlan({ id: 1, displayName: "Con ambos", deliveryEnabled: false, deliveryAddonPriceArs: 12000, invoicingAddonPriceArs: 15000 }),
+          makePlan({ id: 2, displayName: "Solo facturación", deliveryAddonPriceArs: null, invoicingAddonPriceArs: 15000 }),
+          makePlan({ id: 3, displayName: "Plan pelado", deliveryAddonPriceArs: null, invoicingAddonPriceArs: null }),
         ]}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
     );
 
-    expect(within(rowOf("Con extra")).getByText("Extra: $ 12.000/mes")).toBeInTheDocument();
-    expect(within(rowOf("Sin extra")).queryByText(/Extra:/)).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Extras" })).toBeInTheDocument();
+    expect(within(rowOf("Con ambos")).getByText("App de repartidores: $ 12.000/mes")).toBeInTheDocument();
+    expect(within(rowOf("Con ambos")).getByText("Facturación: $ 15.000/mes")).toBeInTheDocument();
+    expect(within(rowOf("Solo facturación")).getByText("Facturación: $ 15.000/mes")).toBeInTheDocument();
+    expect(within(rowOf("Solo facturación")).queryByText(/App de repartidores:/)).not.toBeInTheDocument();
+    expect(within(rowOf("Plan pelado")).getByText("Sin extras")).toBeInTheDocument();
+    expect(within(rowOf("Plan pelado")).queryByText(/\/mes/)).not.toBeInTheDocument();
   });
 
   it("un plan de una respuesta sin los campos nuevos no rompe la tabla", () => {
     const legacy = makePlan();
-    for (const key of ["recommended", "sellable", "pricingFeatures", "supportOnboarding", "supportWhatsapp", "deliveryAddonPriceArs"] as const) {
+    for (const key of [
+      "recommended",
+      "sellable",
+      "pricingFeatures",
+      "supportOnboarding",
+      "supportWhatsapp",
+      "deliveryAddonPriceArs",
+      "invoicingAddonPriceArs",
+    ] as const) {
       delete (legacy as Partial<Plan>)[key];
     }
     render(<PlansTable plans={[legacy]} onEdit={vi.fn()} onDelete={vi.fn()} />);
@@ -231,7 +245,7 @@ describe("PlansTable: detalle del plan", () => {
     expect(dialog.getByText("Inactivo")).toBeInTheDocument();
   });
 
-  it("muestra lo que dice la página de precios: recomendado, a la venta, funciones, soporte y extra", async () => {
+  it("muestra lo que dice la página de precios: recomendado, a la venta, funciones, soporte y extras", async () => {
     const dialog = await openDetail(
       makePlan({
         recommended: true,
@@ -240,6 +254,7 @@ describe("PlansTable: detalle del plan", () => {
         supportOnboarding: "SESSION",
         supportWhatsapp: true,
         deliveryAddonPriceArs: 12000,
+        invoicingAddonPriceArs: 15000,
       })
     );
 
@@ -248,7 +263,10 @@ describe("PlansTable: detalle del plan", () => {
     expect(dialog.getByText("Cada comensal paga su parte desde la mesa")).toBeInTheDocument();
     expect(dialog.queryByText("Promociones y descuentos")).not.toBeInTheDocument();
     expect(dialog.getByText("Sesión para cargar la carta + canal directo por WhatsApp")).toBeInTheDocument();
+    expect(dialog.getByText("App de repartidores como extra")).toBeInTheDocument();
     expect(dialog.getByText("$ 12.000 por mes")).toBeInTheDocument();
+    expect(dialog.getByText("Facturación electrónica como extra")).toBeInTheDocument();
+    expect(dialog.getByText("$ 15.000 por mes")).toBeInTheDocument();
     expect(dialog.getByText("No se vende")).toBeInTheDocument();
   });
 
@@ -287,14 +305,28 @@ describe("PlansTable: detalle del plan", () => {
     expect(dialog.getByText("KITCHEN")).toBeInTheDocument();
   });
 
-  it("un plan sin funciones, sin soporte y sin extra lo dice con palabras", async () => {
+  it("un plan sin funciones, sin soporte y sin extras lo dice con palabras", async () => {
     const dialog = await openDetail(
-      makePlan({ pricingFeatures: [], supportOnboarding: null, supportWhatsapp: false, deliveryAddonPriceArs: null })
+      makePlan({
+        pricingFeatures: [],
+        supportOnboarding: null,
+        supportWhatsapp: false,
+        deliveryAddonPriceArs: null,
+        invoicingAddonPriceArs: null,
+      })
     );
 
     expect(dialog.getByText("La página de precios no lista ninguna función.")).toBeInTheDocument();
     expect(dialog.getByText("Sin soporte")).toBeInTheDocument();
-    expect(dialog.getByText("No se vende como extra")).toBeInTheDocument();
+    // One line per extra: the courier app and the electronic invoicing.
+    expect(dialog.getAllByText("No se vende como extra")).toHaveLength(2);
+  });
+
+  it("un extra a la vez: el que no tiene precio dice que no se vende como extra", async () => {
+    const dialog = await openDetail(makePlan({ deliveryAddonPriceArs: null, invoicingAddonPriceArs: 15000 }));
+
+    expect(dialog.getByText("$ 15.000 por mes")).toBeInTheDocument();
+    expect(dialog.getAllByText("No se vende como extra")).toHaveLength(1);
   });
 
   it('muestra "Sin dato" si el plan no trae `active`', async () => {

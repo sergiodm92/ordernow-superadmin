@@ -370,7 +370,7 @@ describe("getPlanFormDefaults", () => {
     expect(defaults.maxMenuItems).toBe(0);
   });
 
-  it("en el alta la página de precios arranca a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin extra", () => {
+  it("en el alta la página de precios arranca a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin extras", () => {
     expect(getPlanFormDefaults(undefined, ["QR", "KITCHEN", "REPORTES_DE_VENTAS"])).toMatchObject({
       recommended: false,
       sellable: true,
@@ -378,6 +378,7 @@ describe("getPlanFormDefaults", () => {
       supportOnboarding: "NONE",
       supportWhatsapp: false,
       deliveryAddonPriceArs: "",
+      invoicingAddonPriceArs: "",
     });
   });
 
@@ -421,6 +422,7 @@ describe("getPlanFormDefaults", () => {
         supportOnboarding: "SESSION_FOLLOW_UP",
         supportWhatsapp: true,
         deliveryAddonPriceArs: 12000,
+        invoicingAddonPriceArs: 15000,
       })
     );
 
@@ -431,14 +433,28 @@ describe("getPlanFormDefaults", () => {
       supportOnboarding: "SESSION_FOLLOW_UP",
       supportWhatsapp: true,
       deliveryAddonPriceArs: "12000",
+      invoicingAddonPriceArs: "15000",
     });
   });
 
-  it("un plan sin soporte (null) se ve como 'Sin soporte' y sin extra queda el campo vacío", () => {
-    const defaults = getPlanFormDefaults(makePlan({ supportOnboarding: null, deliveryAddonPriceArs: null }));
+  it("un plan sin soporte (null) se ve como 'Sin soporte' y sin extras quedan los campos vacíos", () => {
+    const defaults = getPlanFormDefaults(
+      makePlan({ supportOnboarding: null, deliveryAddonPriceArs: null, invoicingAddonPriceArs: null })
+    );
 
     expect(defaults.supportOnboarding).toBe("NONE");
     expect(defaults.deliveryAddonPriceArs).toBe("");
+    expect(defaults.invoicingAddonPriceArs).toBe("");
+  });
+
+  it("un plan de un backend que todavía no trae el precio de la facturación se abre con ese campo vacío", () => {
+    const plan = makePlan({ deliveryAddonPriceArs: 12000 });
+    delete (plan as Partial<typeof plan>).invoicingAddonPriceArs;
+
+    const defaults = getPlanFormDefaults(plan);
+
+    expect(defaults.deliveryAddonPriceArs).toBe("12000");
+    expect(defaults.invoicingAddonPriceArs).toBe("");
   });
 
   it("la lista de funciones del formulario es una copia: tildar una no toca el plan", () => {
@@ -980,23 +996,29 @@ describe("página de precios en el esquema", () => {
     expect(createPlanSchema.safeParse(makeValues({ supportOnboarding: "NONE", supportWhatsapp: false })).success).toBe(true);
   });
 
-  it("el precio del delivery como extra sigue las reglas de los precios ARS", () => {
-    expect(createPlanSchema.safeParse(makeValues({ deliveryAddonPriceArs: "" })).success).toBe(true);
-    expect(createPlanSchema.safeParse(makeValues({ deliveryAddonPriceArs: "12000" })).success).toBe(true);
-    expect(errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: "12.000" })).deliveryAddonPriceArs).toBe(
-      ARS_PRICE_MESSAGES.format
-    );
-    expect(errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: "0" })).deliveryAddonPriceArs).toBe(
-      ARS_PRICE_MESSAGES.min
-    );
-    expect(
-      errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: String(MAX_ARS_PRICE + 1) })).deliveryAddonPriceArs
-    ).toBe(ARS_PRICE_MESSAGES.max);
+  it.each(["deliveryAddonPriceArs", "invoicingAddonPriceArs"] as const)(
+    "el precio del extra %s sigue las reglas de los precios ARS",
+    (field) => {
+      expect(createPlanSchema.safeParse(makeValues({ [field]: "" })).success).toBe(true);
+      expect(createPlanSchema.safeParse(makeValues({ [field]: "12000" })).success).toBe(true);
+      expect(errorsOf(createPlanSchema, makeValues({ [field]: "12.000" }))[field]).toBe(ARS_PRICE_MESSAGES.format);
+      expect(errorsOf(createPlanSchema, makeValues({ [field]: "0" }))[field]).toBe(ARS_PRICE_MESSAGES.min);
+      expect(errorsOf(createPlanSchema, makeValues({ [field]: String(MAX_ARS_PRICE + 1) }))[field]).toBe(
+        ARS_PRICE_MESSAGES.max
+      );
+    }
+  );
+
+  it("el error de un extra no se contagia al otro", () => {
+    const errors = errorsOf(createPlanSchema, makeValues({ deliveryAddonPriceArs: "12.000", invoicingAddonPriceArs: "15000" }));
+
+    expect(errors).toHaveProperty("deliveryAddonPriceArs");
+    expect(errors).not.toHaveProperty("invoicingAddonPriceArs");
   });
 });
 
 describe("página de precios en los cuerpos que se mandan", () => {
-  it("el alta manda recomendado, a la venta, funciones, soporte, WhatsApp y el extra", () => {
+  it("el alta manda recomendado, a la venta, funciones, soporte, WhatsApp y los dos extras", () => {
     const payload = buildCreatePlanPayload(
       makeValues({
         recommended: true,
@@ -1005,6 +1027,7 @@ describe("página de precios en los cuerpos que se mandan", () => {
         supportOnboarding: "SESSION",
         supportWhatsapp: true,
         deliveryAddonPriceArs: "12000",
+        invoicingAddonPriceArs: "15000",
       }),
       { catalogCodes: CATALOG }
     );
@@ -1016,12 +1039,18 @@ describe("página de precios en los cuerpos que se mandan", () => {
       supportOnboarding: "SESSION",
       supportWhatsapp: true,
       deliveryAddonPriceArs: 12000,
+      invoicingAddonPriceArs: 15000,
     });
   });
 
   it("la edición manda los mismos campos", () => {
     const payload = buildUpdatePlanPayload(
-      makeValues({ recommended: true, supportOnboarding: "GUIDE", deliveryAddonPriceArs: "9000" })
+      makeValues({
+        recommended: true,
+        supportOnboarding: "GUIDE",
+        deliveryAddonPriceArs: "9000",
+        invoicingAddonPriceArs: "11000",
+      })
     );
 
     expect(payload).toMatchObject({
@@ -1029,15 +1058,19 @@ describe("página de precios en los cuerpos que se mandan", () => {
       sellable: true,
       supportOnboarding: "GUIDE",
       deliveryAddonPriceArs: 9000,
+      invoicingAddonPriceArs: 11000,
     });
   });
 
-  it("'Sin soporte' viaja como null (en un PUT es la orden de borrarlo) y vacío en el extra también", () => {
+  it("'Sin soporte' viaja como null (en un PUT es la orden de borrarlo) y vacío en los extras también", () => {
     for (const build of [buildCreatePlanPayload, buildUpdatePlanPayload]) {
-      const payload = build(makeValues({ supportOnboarding: "NONE", deliveryAddonPriceArs: "" }));
+      const payload = build(
+        makeValues({ supportOnboarding: "NONE", deliveryAddonPriceArs: "", invoicingAddonPriceArs: "" })
+      );
 
       expect(payload).toHaveProperty("supportOnboarding", null);
       expect(payload).toHaveProperty("deliveryAddonPriceArs", null);
+      expect(payload).toHaveProperty("invoicingAddonPriceArs", null);
     }
   });
 
@@ -1110,6 +1143,7 @@ describe("página de precios en los cuerpos que se mandan", () => {
       supportOnboarding: "SESSION_FOLLOW_UP",
       supportWhatsapp: true,
       deliveryAddonPriceArs: 12000,
+      invoicingAddonPriceArs: 15000,
     });
 
     expect(buildUpdatePlanPayload(getPlanFormDefaults(plan, CATALOG), { catalogCodes: CATALOG })).toMatchObject({
@@ -1119,6 +1153,7 @@ describe("página de precios en los cuerpos que se mandan", () => {
       supportOnboarding: "SESSION_FOLLOW_UP",
       supportWhatsapp: true,
       deliveryAddonPriceArs: 12000,
+      invoicingAddonPriceArs: 15000,
     });
   });
 });

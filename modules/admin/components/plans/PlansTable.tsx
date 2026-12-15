@@ -90,6 +90,24 @@ function PlanSupport({ plan }: { plan: Plan }) {
   );
 }
 
+/** Los extras que la página de precios vende sobre el plan, con su precio por mes: la app de repartidores y la facturación electrónica. */
+function PlanExtras({ plan }: { plan: Plan }) {
+  const extras = [
+    { label: "App de repartidores", price: plan.deliveryAddonPriceArs },
+    { label: "Facturación", price: plan.invoicingAddonPriceArs },
+  ].filter(({ price }) => price != null);
+  if (extras.length === 0) return <div className="text-xs text-zinc-500 dark:text-zinc-400">Sin extras</div>;
+  return (
+    <div className="space-y-0.5 whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400">
+      {extras.map(({ label, price }) => (
+        <div key={label}>
+          {label}: {formatArsPrice(price)}/mes
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function DeliveryPill({
   enabled,
   enabledLabel,
@@ -213,17 +231,9 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
     {
       key: "deliveryEnabled",
       label: "Delivery",
-      render: (plan) => (
-        <div className="space-y-1">
-          <DeliveryPill enabled={plan.deliveryEnabled} enabledLabel="Sí" disabledLabel="No" />
-          {plan.deliveryAddonPriceArs != null && (
-            <div className="whitespace-nowrap text-xs text-zinc-500 dark:text-zinc-400">
-              Extra: {formatArsPrice(plan.deliveryAddonPriceArs)}/mes
-            </div>
-          )}
-        </div>
-      ),
+      render: (plan) => <DeliveryPill enabled={plan.deliveryEnabled} enabledLabel="Sí" disabledLabel="No" />,
     },
+    { key: "extras", label: "Extras", render: (plan) => <PlanExtras plan={plan} /> },
     { key: "support", label: "Soporte", render: (plan) => <PlanSupport plan={plan} /> },
     { key: "active", label: "Estado", render: (plan) => <PlanStatusPills plan={plan} /> },
   ];

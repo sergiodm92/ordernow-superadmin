@@ -10,12 +10,15 @@ import { pricingFeatureLabel } from "../../utils/pricingFeatures";
 const LABEL_CLASS = "mb-1 text-sm font-medium text-zinc-900 dark:text-white";
 const TEXT_CLASS = "text-sm text-zinc-500 dark:text-zinc-400";
 
+/** El precio de un extra por mes; sin precio (o un backend que no trae el dato) = no se vende como extra. */
+const extraPriceLabel = (price: number | null | undefined): string =>
+  price === null || price === undefined ? "No se vende como extra" : `${formatArsPrice(price)} por mes`;
+
 /** Lo que dice de este plan la página pública de precios, tal como lo guarda el backend. */
 export function PlanPricingDetails({ plan }: { plan: Plan }) {
   const features = plan.pricingFeatures ?? [];
   // A code the catalog does not have (or a catalog that could not be read) shows as the code: never a blank chip.
   const { data: catalog, isLoading: isCatalogLoading } = usePricingFeatures();
-  const hasAddon = plan.deliveryAddonPriceArs !== null && plan.deliveryAddonPriceArs !== undefined;
   return (
     <div className="space-y-4">
       <h4 className="text-sm font-medium text-zinc-900 dark:text-white">Página de precios</h4>
@@ -54,10 +57,12 @@ export function PlanPricingDetails({ plan }: { plan: Plan }) {
           </p>
         </div>
         <div>
-          <h5 className={LABEL_CLASS}>Delivery como extra</h5>
-          <p className={TEXT_CLASS}>
-            {hasAddon ? `${formatArsPrice(plan.deliveryAddonPriceArs)} por mes` : "No se vende como extra"}
-          </p>
+          <h5 className={LABEL_CLASS}>App de repartidores como extra</h5>
+          <p className={TEXT_CLASS}>{extraPriceLabel(plan.deliveryAddonPriceArs)}</p>
+        </div>
+        <div>
+          <h5 className={LABEL_CLASS}>Facturación electrónica como extra</h5>
+          <p className={TEXT_CLASS}>{extraPriceLabel(plan.invoicingAddonPriceArs)}</p>
         </div>
       </div>
     </div>

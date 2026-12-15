@@ -277,14 +277,24 @@ export function PlanPricingSection({
       <PricingFeaturesField form={form} isEditing={isEditing} coveredCodes={coveredCodes} lowerPlans={lowerPlans} />
       <SupportFields form={form} />
 
-      <ArsPriceField
-        control={form.control}
-        name="deliveryAddonPriceArs"
-        label="Precio del delivery como extra (ARS por mes)"
-        emptyMeans="el delivery no se vende como extra"
-        placeholder="No se vende como extra"
-        help="Si lo cargás, la página de precios ofrece el delivery como un extra a este precio en vez de decir si el plan lo incluye. Todavía no se cobra aparte: el módulo sigue dependiendo del interruptor Delivery del plan."
-      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ArsPriceField
+          control={form.control}
+          name="deliveryAddonPriceArs"
+          label="Precio de la app de repartidores como extra (ARS por mes)"
+          emptyMeans="la app de repartidores no se vende como extra"
+          placeholder="No se vende como extra"
+          help="Si lo cargás, la página de precios ofrece la app de repartidores como un extra a este precio. Todavía no se cobra aparte: el módulo sigue dependiendo del interruptor Delivery del plan."
+        />
+        <ArsPriceField
+          control={form.control}
+          name="invoicingAddonPriceArs"
+          label="Precio de la facturación electrónica como extra (ARS por mes)"
+          emptyMeans="la facturación electrónica no se vende como extra"
+          placeholder="No se vende como extra"
+          help="Si lo cargás, la página de precios ofrece la facturación electrónica como un extra a este precio. Todavía no se cobra aparte: un superadmin la activa restaurante por restaurante."
+        />
+      </div>
     </div>
   );
 }

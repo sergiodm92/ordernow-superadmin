@@ -212,6 +212,7 @@ describe("PlansPage: editar manda `active` al servicio", () => {
       supportOnboarding: "SESSION",
       supportWhatsapp: false,
       deliveryAddonPriceArs: null,
+      invoicingAddonPriceArs: null,
       active: true,
     });
     // Saving without touching the modules does not send them: the backend replaces the whole list.

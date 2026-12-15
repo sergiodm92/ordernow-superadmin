@@ -22,6 +22,7 @@ export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
   supportOnboarding: "SESSION",
   supportWhatsapp: false,
   deliveryAddonPriceArs: null,
+  invoicingAddonPriceArs: null,
   monthlyPriceUsd: 9.99,
   yearlyPriceUsd: 99.9,
   monthlyPriceArs: 29900,
