@@ -9232,6 +9232,130 @@ export interface paths {
         patch: operations["ContactMessagesAdminController_updateStatus"];
         trace?: never;
     };
+    "/api/v1/demo-bookings/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The free hours to book a demo
+         * @description Public. The hours of the next 30 days that the team gave (see `GET /demo-bookings/availability`), at least 12 hours from now, that nobody booked yet: one demo blocks its hour (60 minutes). Only the days that still have a free hour are listed, in `timeZone` (Argentina). An empty `days` means nothing can be booked right now.
+         */
+        get: operations["DemoBookingsController_listSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo-bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the demos booked (super admin)
+         * @description A 0-based page. `status` filters by status: SCHEDULED by default (the demos to give, the next one first), COMPLETED, CANCELED or ALL (these come newest first). `search` keeps the demos whose name, email or company contain the text.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["DemoBookingsAdminController_findPage"];
+        put?: never;
+        /**
+         * Book a demo with the OrderNow team
+         * @description Public. Blocks the hour `startsAt` (one of the `startsAt` of `GET /demo-bookings/slots`) for this person. **One demo per person while it is not canceled**: the same email (ignoring `+tag` and the dots of a Gmail address), the same device (`deviceId`) or the same IP cannot book a second one (409 `DEMO_ALREADY_REQUESTED`, `context.by` is `EMAIL`, `DEVICE` or `NETWORK`). An hour that is not free any more, or was never offered, is 409 `DEMO_SLOT_UNAVAILABLE`. Nothing is saved in either case. The address the request came from is kept with the demo.
+         */
+        post: operations["DemoBookingsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo-bookings/upcoming-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many demos are still to give (super admin)
+         * @description The `SCHEDULED` demos that have not started yet, for the badge of the panel. One `COUNT` over an index: cheap enough to poll.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["DemoBookingsAdminController_countUpcoming"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo-bookings/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The weekly hours the team gives demos in (super admin)
+         * @description The windows (weekday 1 Monday to 7 Sunday, from `startHour` to `endHour`, in the hours of Argentina). Every hour inside a window is a slot a visitor can book; no window means nothing can be booked.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        get: operations["DemoBookingsAdminController_getAvailability"];
+        /**
+         * Set the weekly hours the team gives demos in (super admin)
+         * @description Replaces ALL the windows with the ones sent (an empty list closes the calendar). The public calendar uses the new hours at once; the demos already booked are not touched, even when their hour is left out.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        put: operations["DemoBookingsAdminController_setAvailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo-bookings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a demo for good (super admin)
+         * @description For spam or a test: it frees the hour and the person. It cannot be undone; cancel a demo that only did not happen.
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        delete: operations["DemoBookingsAdminController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Mark a demo as done, canceled or scheduled again (super admin)
+         * @description Moves the demo to `status` (any to any). **Canceling frees its hour and lets the person book again.** Bringing a canceled demo back to SCHEDULED is 409 when its hour or its person was taken meanwhile (`DEMO_SLOT_UNAVAILABLE`, `DEMO_ALREADY_REQUESTED`).
+         *
+         *     **Required role** (any of): `ROLE_SUPER_ADMIN`
+         */
+        patch: operations["DemoBookingsAdminController_updateStatus"];
+        trace?: never;
+    };
     "/api/v1/support-chat/establishments/{establishmentId}/messages": {
         parameters: {
             query?: never;
@@ -26778,6 +26902,168 @@ export interface components {
              * @enum {string}
              */
             status: "NEW" | "READ" | "ARCHIVED";
+        };
+        DemoSlotDto: {
+            /**
+             * Format: date-time
+             * @description The instant it starts: what `POST /demo-bookings` takes as `startsAt`
+             * @example 2026-12-18T14:00:00.000Z
+             */
+            startsAt: string;
+            /**
+             * @description The same hour on the clock of `timeZone`
+             * @example 11:00
+             */
+            time: string;
+        };
+        DemoSlotsDayDto: {
+            /**
+             * @description The day, in `timeZone`
+             * @example 2026-12-18
+             */
+            date: string;
+            slots: components["schemas"]["DemoSlotDto"][];
+        };
+        DemoSlotsDto: {
+            /**
+             * @description The zone `date` and `time` are written in (Argentina)
+             * @example America/Argentina/Buenos_Aires
+             */
+            timeZone: string;
+            /**
+             * @description How long a demo lasts: the time a booking blocks
+             * @example 60
+             */
+            durationMinutes: number;
+            days: components["schemas"]["DemoSlotsDayDto"][];
+        };
+        CreateDemoBookingDto: {
+            /**
+             * @description Who books (trimmed, control characters dropped)
+             * @example Ana Gómez
+             */
+            name: string;
+            /**
+             * Format: email
+             * @description Where OrderNow writes to confirm (any case and spaces around it). It is also what the one-demo-per-person rule counts by: the same person, ignoring `+tag` and the dots of a Gmail address, cannot book twice
+             * @example ana@example.com
+             */
+            email: string;
+            /**
+             * @description A phone the team can call or write to: starts with a digit or `+`, then digits, spaces, `-`, `.`, `(` or `)`, at most 20 characters and at least 6 digits
+             * @example +54 11 5555-1234
+             */
+            phone?: string;
+            /**
+             * @description The restaurant or business they run (trimmed)
+             * @example La Bambina
+             */
+            company?: string;
+            /**
+             * @description What they want to see in the demo: plain text, at most 1000 characters (an emoji counts as one); line breaks stay
+             * @example Tengo dos locales y quiero ver el delivery.
+             */
+            notes?: string;
+            /**
+             * @description The start of the hour they picked, as one of the `startsAt` of `GET /demo-bookings/slots` (an ISO 8601 instant). Anything that is not a free slot of that list at this moment is 409 `DEMO_SLOT_UNAVAILABLE`
+             * @example 2026-12-18T14:00:00.000Z
+             */
+            startsAt: string;
+            /**
+             * @description The id this browser keeps for itself (the web makes a UUID once and stores it): with the email and the IP, what keeps one device to one demo. 16 to 64 letters, digits or `-`
+             * @example 7b0c6d0a-6c1c-4a53-9d3d-2d6e2c2f8f10
+             */
+            deviceId: string;
+        };
+        DemoBookingConfirmationDto: {
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** @example America/Argentina/Buenos_Aires */
+            timeZone: string;
+        };
+        DemoBookingDto: {
+            /** @example 17 */
+            id: number;
+            /** @example Ana Gómez */
+            name: string;
+            /**
+             * @description What the visitor typed (lowercase)
+             * @example ana@example.com
+             */
+            email: string;
+            /** @example +54 11 5555-1234 */
+            phone: string | null;
+            /** @example La Bambina */
+            company: string | null;
+            /** @example Quiero ver el delivery. */
+            notes: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /**
+             * @description `SCHEDULED` until the team marks it `COMPLETED` (it happened) or `CANCELED` (it frees the hour and lets the person book again)
+             * @example SCHEDULED
+             * @enum {string}
+             */
+            status: "SCHEDULED" | "COMPLETED" | "CANCELED";
+            /**
+             * @description Where it was booked from (the address the API saw, behind the proxy)
+             * @example 190.123.45.67
+             */
+            ipAddress: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When its status last changed; null while it is `SCHEDULED` and nobody touched it
+             */
+            statusChangedAt: string | null;
+        };
+        DemoBookingsUpcomingCountDto: {
+            /**
+             * @description The `SCHEDULED` demos that have not started yet
+             * @example 3
+             */
+            upcoming: number;
+        };
+        DemoAvailabilityWindowDto: {
+            /**
+             * @description 1 Monday to 7 Sunday
+             * @example 2
+             */
+            weekday: number;
+            /**
+             * @description The first hour that can be booked, in the hours of Argentina
+             * @example 10
+             */
+            startHour: number;
+            /**
+             * @description The hour the window ends at: the last demo of the window ends then. After `startHour`
+             * @example 18
+             */
+            endHour: number;
+        };
+        DemoAvailabilityDto: {
+            /** @example America/Argentina/Buenos_Aires */
+            timeZone: string;
+            /** @example 60 */
+            durationMinutes: number;
+            windows: components["schemas"]["DemoAvailabilityWindowDto"][];
+        };
+        UpdateDemoAvailabilityDto: {
+            /** @description The WHOLE set of weekly windows (what is not here is removed; an empty list closes the calendar), at most 28. In one weekday the windows cannot share an hour, and each one ends after it starts */
+            windows: components["schemas"]["DemoAvailabilityWindowDto"][];
+        };
+        UpdateDemoBookingStatusDto: {
+            /**
+             * @description The status the demo moves to
+             * @example COMPLETED
+             * @enum {string}
+             */
+            status: "SCHEDULED" | "COMPLETED" | "CANCELED";
         };
         /**
          * @description Which side wrote it: the restaurant, or the platform
@@ -57932,6 +58218,444 @@ export interface operations {
             };
             /** @description No such message */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsController_listSlots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Demo slots retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DemoSlotsDto"];
+                    };
+                };
+            };
+            /** @description Rate limit exceeded: more than 60 requests per minute to this endpoint from one client IP address. `code` is "429" */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-demoSlots"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsAdminController_findPage: {
+        parameters: {
+            query?: {
+                /** @description 0-based page index */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+                /** @description Only the demos in this status. Default SCHEDULED: the ones to give, the next one first. The others and ALL come newest first */
+                status?: "SCHEDULED" | "COMPLETED" | "CANCELED" | "ALL";
+                /** @description Only the demos whose name, email or company contain this text (any case; at most 100 characters) */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Demo bookings retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: {
+                            content: components["schemas"]["DemoBookingDto"][];
+                            /** @description Rows matching the query across all pages */
+                            totalElements: number;
+                            /** @description Pages available */
+                            totalPages: number;
+                            /** @description Requested page size */
+                            size: number;
+                            /** @description 0-based page index */
+                            number: number;
+                        };
+                    };
+                };
+            };
+            /** @description `page` or `size` is out of range, `status` is not SCHEDULED, COMPLETED, CANCELED or ALL, `search` is over 100 characters, or an unknown query parameter was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDemoBookingDto"];
+            };
+        };
+        responses: {
+            /** @description Demo booked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DemoBookingConfirmationDto"];
+                    };
+                };
+            };
+            /** @description A field is empty, too long or not valid (`name`, `email`, `startsAt` and `deviceId` are required), or an unknown property was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `DEMO_SLOT_UNAVAILABLE`: the hour is not free (or not offered); `DEMO_ALREADY_REQUESTED`: this email, device or IP already has a demo */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /**
+             * @description More than 10 attempts in an hour from this address
+             *
+             *     Rate limit exceeded: more than 10 requests per hour to this endpoint from one client IP address. `code` is "429"
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may call this endpoint again */
+                    "Retry-After-demoBooking"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsAdminController_countUpcoming: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upcoming demos counted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DemoBookingsUpcomingCountDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsAdminController_getAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Demo availability retrieved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DemoAvailabilityDto"];
+                    };
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsAdminController_setAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDemoAvailabilityDto"];
+            };
+        };
+        responses: {
+            /** @description Demo availability updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DemoAvailabilityDto"];
+                    };
+                };
+            };
+            /** @description A window is out of range, ends at or before its start (`DEMO_AVAILABILITY_HOURS`), two windows of one weekday share an hour (`DEMO_AVAILABILITY_OVERLAP`), there are more than 28 (`DEMO_AVAILABILITY_TOO_MANY`), or an unknown property was sent */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsAdminController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The demo booking */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The demo was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `id` is not an integer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    DemoBookingsAdminController_updateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The demo booking */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDemoBookingStatusDto"];
+            };
+        };
+        responses: {
+            /** @description Demo booking updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DemoBookingDto"];
+                    };
+                };
+            };
+            /** @description `id` is not an integer or `status` is not SCHEDULED, COMPLETED or CANCELED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Bearer token missing, invalid, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description The caller is not `ROLE_SUPER_ADMIN` (an owner, `ROLE_MULTI_ADMIN` and staff are all refused) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description No such demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `DEMO_SLOT_UNAVAILABLE` or `DEMO_ALREADY_REQUESTED`: bringing a canceled demo back collides with another one */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

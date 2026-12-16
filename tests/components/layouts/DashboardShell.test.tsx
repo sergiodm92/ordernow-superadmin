@@ -39,6 +39,12 @@ vi.mock("@/modules/contact-messages/hooks/useContactMessages", () => ({
   useNewContactMessagesCount: () => ({ data: contactMessages.count }),
 }));
 
+// And the counter of the demos still to give (covered in tests/modules/demo-bookings).
+const demos = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/modules/demo-bookings/hooks/useDemoBookings", () => ({
+  useUpcomingDemoBookingsCount: () => ({ data: demos.count }),
+}));
+
 // Like the real Link, it forwards its ref (Radix tooltips need it when the sidebar is folded).
 vi.mock("next/link", () => ({
   default: forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>(
@@ -86,6 +92,7 @@ beforeEach(() => {
   chat.unread = 0;
   claims.pending = 0;
   contactMessages.count = 0;
+  demos.count = 0;
   useAuthStore.getState().login("access-1", "refresh-1", 3600, makeUser());
 });
 
@@ -160,6 +167,29 @@ describe("Sidebar", () => {
     contactMessages.count = 0;
     renderShell();
     expect(desktopSidebar().getByRole("link", { name: "Mensajes de contacto" })).not.toHaveTextContent(/\d/);
+  });
+
+  it("Demos muestra cuántas quedan por dar, con 99+ arriba de 99, y sin ninguna no dibuja el contador", () => {
+    demos.count = 3;
+    const { unmount } = renderShell();
+    const link = desktopSidebar().getByRole("link", { name: /Demos/ });
+    expect(link).toHaveAttribute("href", "/dashboard/demos");
+    expect(link).toHaveTextContent("3 demos por dar");
+    unmount();
+
+    demos.count = 1;
+    const single = renderShell();
+    expect(desktopSidebar().getByRole("link", { name: /Demos/ })).toHaveTextContent("1 demo por dar");
+    single.unmount();
+
+    demos.count = 150;
+    const many = renderShell();
+    expect(desktopSidebar().getByRole("link", { name: /Demos/ })).toHaveTextContent("99+");
+    many.unmount();
+
+    demos.count = 0;
+    renderShell();
+    expect(desktopSidebar().getByRole("link", { name: "Demos" })).not.toHaveTextContent(/\d/);
   });
 
   it("plegado, el nombre accesible de Comprobantes suma cuántos esperan revisión", async () => {

@@ -1,5 +1,6 @@
 import {
   Bell,
+  CalendarCheck,
   Contact,
   CreditCard,
   Crown,
@@ -24,7 +25,7 @@ export interface NavItem {
   href: string;
   icon: LucideIcon;
   /** The item carries a live counter (its component asks the backend); the sidebar draws it. */
-  badge?: "support-chat" | "payment-claims" | "contact-messages";
+  badge?: "support-chat" | "payment-claims" | "contact-messages" | "demo-bookings";
 }
 
 export interface NavSection {
@@ -43,6 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Empleados", href: "/dashboard/employees", icon: UserPlus },
       { label: "Chat con restaurantes", href: "/dashboard/chat", icon: MessagesSquare, badge: "support-chat" },
       { label: "Mensajes de contacto", href: "/dashboard/contact-messages", icon: MailOpen, badge: "contact-messages" },
+      { label: "Demos", href: "/dashboard/demos", icon: CalendarCheck, badge: "demo-bookings" },
       { label: "Datos de contacto", href: "/dashboard/contact", icon: Contact },
     ],
   },

@@ -10,6 +10,7 @@ import { useAuthStore } from "@/modules/auth/store/auth";
 import { useLogout } from "@/modules/auth/hooks/useLogout";
 import { PaymentClaimsNavButton } from "@/modules/billing/components/PaymentClaimsNavButton";
 import { ContactMessagesNavButton } from "@/modules/contact-messages/components/ContactMessagesNavButton";
+import { DemosNavButton } from "@/modules/demo-bookings/components/DemosNavButton";
 import { NotificationBell } from "@/modules/notifications/components/NotificationBell";
 import { SupportChatNavButton } from "@/modules/support-chat/components/SupportChatNavButton";
 import { SidebarHeader } from "./SidebarHeader";
@@ -32,6 +33,7 @@ const BADGE_NAV_BUTTONS: Record<NonNullable<NavItem["badge"]>, ComponentType<Omi
   "support-chat": SupportChatNavButton,
   "payment-claims": PaymentClaimsNavButton,
   "contact-messages": ContactMessagesNavButton,
+  "demo-bookings": DemosNavButton,
 };
 
 const ICON_BUTTON_CLASS =
