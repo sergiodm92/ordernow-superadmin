@@ -1,22 +1,25 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { DemoAvailability } from "../types/demoBooking";
-import { availabilityTotals, commonWindows, groupByDate, monthKeyOf, monthsBetween } from "../utils/availabilityCalendar";
+import { availabilityTotals, commonWindows, groupByDate } from "../utils/availabilityCalendar";
 import { sortedWindows, type EditableWindow } from "../utils/availabilityEditor";
+import { groupBookingsByDate } from "../utils/demoCalendar";
+import { useCalendarMonth } from "./useCalendarMonth";
 import { useSetDemoAvailability } from "./useDemoBookings";
 
 /**
  * The state of the calendar of the availability: the month on screen, the days the team marked and the hours it is writing for them.
  * Nothing is saved until "Aplicar": what the calendar shows is always what the backend has. Marking a day loads the hours those days
- * share into the editor (or nothing when they differ), so what is written afterwards replaces the hours of every marked day.
+ * share into the editor (or nothing when they differ), so what is written afterwards replaces the hours of every marked day. The demos
+ * already booked come along (`bookingsByDate`, and `bookingsOfMarked` for the marked days): the calendar and the editor mark their hours.
  */
 export function useAvailabilityPlanner(availability: DemoAvailability) {
   const save = useSetDemoAvailability();
   const byDate = useMemo(() => groupByDate(availability.windows), [availability.windows]);
   const totals = useMemo(() => availabilityTotals(byDate), [byDate]);
-  const months = useMemo(() => monthsBetween(availability.today, availability.maxDate), [availability.today, availability.maxDate]);
+  const bookingsByDate = useMemo(() => groupBookingsByDate(availability.bookings), [availability.bookings]);
+  const { month, canGoBack, canGoForward, goToMonth } = useCalendarMonth(availability.today, availability.maxDate);
 
-  const [month, setMonth] = useState(() => monthKeyOf(availability.today));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [draft, setDraft] = useState<EditableWindow[]>([]);
 
@@ -48,11 +51,7 @@ export function useAvailabilityPlanner(availability: DemoAvailability) {
 
   const clearSelection = () => choose(new Set());
 
-  const monthIndex = months.indexOf(month);
-  const goToMonth = (delta: number) => {
-    const next = months[monthIndex + delta];
-    if (next) setMonth(next);
-  };
+  const bookingsOfMarked = useMemo(() => dates.flatMap((date) => bookingsByDate[date] ?? []), [dates, bookingsByDate]);
 
   /** Gives the marked days these windows (none closes them). The marked days stay marked on a failure, to fix and send again. */
   const apply = (windows: readonly EditableWindow[]) => {
@@ -71,10 +70,12 @@ export function useAvailabilityPlanner(availability: DemoAvailability) {
 
   return {
     byDate,
+    bookingsByDate,
+    bookingsOfMarked,
     totals,
     month,
-    canGoBack: monthIndex > 0,
-    canGoForward: monthIndex >= 0 && monthIndex < months.length - 1,
+    canGoBack,
+    canGoForward,
     goToMonth,
     selected,
     dates,

@@ -13,12 +13,16 @@ import {
   selectableDatesInMonth,
 } from "../utils/availabilityCalendar";
 import type { EditableWindow } from "../utils/availabilityEditor";
+import { reservedWords } from "../utils/demoCalendar";
+import type { DemoCalendarBooking } from "../types/demoBooking";
 
 interface AvailabilityCalendarProps {
   month: string;
   today: string;
   maxDate: string;
   byDate: Record<string, EditableWindow[]>;
+  /** The demos already booked, by day: a day with some says how many. */
+  bookingsByDate: Record<string, DemoCalendarBooking[]>;
   selected: ReadonlySet<string>;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -33,7 +37,7 @@ const HEAD_CLASS =
 
 /**
  * One month of the calendar, Monday first. A day that can be opened is a button that marks it (several can be marked at once);
- * the days that are open show their hours. The head of each weekday marks that weekday for the whole month, and "Todo el mes" marks the
+ * the days that are open show their hours, and the ones with demos already booked say how many (a blue mark). The head of each weekday marks that weekday for the whole month, and "Todo el mes" marks the
  * month: opening hours for half a year day by day would be tedious. Days before today and after the last one the backend takes are off.
  */
 export function AvailabilityCalendar({
@@ -41,6 +45,7 @@ export function AvailabilityCalendar({
   today,
   maxDate,
   byDate,
+  bookingsByDate,
   selected,
   canGoBack,
   canGoForward,
@@ -89,6 +94,7 @@ export function AvailabilityCalendar({
           const { date, day } = cell;
           const windows = byDate[date] ?? [];
           const open = windows.length > 0;
+          const reserved = bookingsByDate[date]?.length ?? 0;
           const isSelected = selected.has(date);
           const selectable = isSelectable(date, today, maxDate);
           const summary = hoursSummary(windows);
@@ -98,17 +104,26 @@ export function AvailabilityCalendar({
               type="button"
               disabled={!selectable}
               aria-pressed={isSelected}
-              aria-label={`${longDayLabel(date)}${open ? `: ${summary}` : ": sin demos"}`}
+              aria-label={`${longDayLabel(date)}${open ? `: ${summary}` : ": sin demos"}${reserved > 0 ? `, ${reservedWords(reserved)}` : ""}`}
               onClick={() => onToggleDay(date)}
               className={cn(
-                "flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-sm transition-[background-color,border-color,box-shadow] duration-150 ease-out-custom focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:h-16",
+                "relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-sm transition-[background-color,border-color,box-shadow] duration-150 ease-out-custom focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:h-16",
                 !selectable && "cursor-not-allowed border-transparent text-zinc-400 opacity-40 dark:text-zinc-600",
                 selectable && !open && "border-zinc-200 text-zinc-800 hover:border-brand/50 dark:border-white/10 dark:text-zinc-200",
                 selectable && open && "border-brand/40 bg-brand/10 text-zinc-900 hover:border-brand dark:text-white",
                 isSelected && "border-brand bg-brand/25 ring-2 ring-brand dark:bg-brand/30"
               )}
             >
-              <span className={cn("font-medium leading-none", date === today && "underline decoration-brand decoration-2 underline-offset-4")}>{day}</span>
+              {reserved > 0 && (
+                <span
+                  aria-hidden="true"
+                  title={reservedWords(reserved)}
+                  className="absolute right-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-500 px-1 text-[9px] font-semibold leading-none text-white sm:right-1 sm:top-1 sm:h-4 sm:min-w-4 sm:text-[10px]"
+                >
+                  {reserved}
+                </span>
+              )}
+              <span className={cn("font-medium leading-none", date === today && "underline decoration-brand decoration-2 underline-offset-2")}>{day}</span>
               {open && (
                 <>
                   <span className="hidden text-[11px] font-medium leading-none text-brand-dark dark:text-brand-lighter sm:block">{summary}</span>

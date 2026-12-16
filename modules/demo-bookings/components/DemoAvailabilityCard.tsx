@@ -10,6 +10,7 @@ import { useAvailabilityPlanner } from "../hooks/useAvailabilityPlanner";
 import { useDemoAvailability } from "../hooks/useDemoBookings";
 import type { DemoAvailability } from "../types/demoBooking";
 import { shortDayLabel } from "../utils/availabilityCalendar";
+import { reservedWords } from "../utils/demoCalendar";
 import { AvailabilityCalendar } from "./AvailabilityCalendar";
 import { AvailabilityDayEditor } from "./AvailabilityDayEditor";
 
@@ -29,6 +30,7 @@ function DemoAvailabilityPlanner({ availability }: { availability: DemoAvailabil
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-500 dark:text-zinc-400">
         <span>
           {totals.days === 1 ? "1 día abierto" : `${totals.days} días abiertos`} · {totals.demos === 1 ? "1 demo posible" : `${totals.demos} demos posibles`}
+          {availability.bookings.length > 0 && ` · ${reservedWords(availability.bookings.length)}`}
         </span>
         <span>Puedes abrir días hasta el {shortDayLabel(availability.maxDate)} (6 meses).</span>
       </div>
@@ -39,6 +41,7 @@ function DemoAvailabilityPlanner({ availability }: { availability: DemoAvailabil
           today={availability.today}
           maxDate={availability.maxDate}
           byDate={planner.byDate}
+          bookingsByDate={planner.bookingsByDate}
           selected={planner.selected}
           canGoBack={planner.canGoBack}
           canGoForward={planner.canGoForward}
@@ -52,6 +55,7 @@ function DemoAvailabilityPlanner({ availability }: { availability: DemoAvailabil
             dates={planner.dates}
             differing={planner.differing}
             draft={planner.draft}
+            bookings={planner.bookingsOfMarked}
             maxWindows={availability.maxWindowsPerDay}
             isSaving={planner.isSaving}
             onDraftChange={planner.setDraft}
@@ -71,7 +75,7 @@ function DemoAvailabilityPlanner({ availability }: { availability: DemoAvailabil
 /**
  * "Disponibilidad": the days the team gives demos on, marked on a calendar up to six months ahead, with the hours of each (in the hours of
  * Argentina). Every hour inside a window is a slot the visitor can pick; a demo blocks its hour. Applying hours changes only the marked
- * days, and the demos already booked are not touched.
+ * days, and the demos already booked are not touched: they are marked on the calendar and in the editor, so it is plain which hours are taken.
  */
 export function DemoAvailabilityCard() {
   const { data, isLoading, isError, refetch } = useDemoAvailability();
@@ -84,7 +88,7 @@ export function DemoAvailabilityCard() {
           Disponibilidad para demos
         </CardTitle>
         <CardDescription className="text-zinc-500 dark:text-zinc-400">
-          Marca en el calendario los días en que atiendes demos y las horas de cada uno, en hora de Argentina. Cada hora dentro de una franja es un turno de 1 hora que la persona puede elegir en la página de demos; cuando alguien lo agenda, esa hora se bloquea. Cambiar esto no toca las demos ya agendadas.
+          Marca en el calendario los días en que atiendes demos y las horas de cada uno, en hora de Argentina. Cada hora dentro de una franja es un turno de 1 hora que la persona puede elegir en la página de demos; cuando alguien lo agenda, esa hora se bloquea y aquí se marca como reservada. Cambiar esto no toca las demos ya agendadas.
         </CardDescription>
       </CardHeader>
       <CardContent>

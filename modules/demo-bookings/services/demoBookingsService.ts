@@ -1,6 +1,14 @@
 import api from "@/config/api.axios";
 import type { ApiData } from "@/types/api";
-import type { DemoAvailability, DemoAvailabilityUpdate, DemoBooking, DemoBookingsPage, DemoBookingsQuery, DemoBookingStatus } from "../types/demoBooking";
+import type {
+  DemoAvailability,
+  DemoAvailabilityUpdate,
+  DemoBooking,
+  DemoBookingsPage,
+  DemoBookingsQuery,
+  DemoBookingStatus,
+  DemoCalendarBooking,
+} from "../types/demoBooking";
 
 export const DEMO_BOOKINGS_PAGE_SIZE = 20;
 
@@ -41,15 +49,26 @@ export const deleteDemoBookingService = async (id: number): Promise<void> => {
   await api.delete(`${BASE}/${id}`);
 };
 
+const toCalendarBooking = (raw: DemoCalendarBooking): DemoCalendarBooking => ({
+  ...toBooking(raw),
+  date: String(raw.date).slice(0, 10),
+  startHour: Number(raw.startHour),
+});
+
 const toAvailability = (raw: DemoAvailability): DemoAvailability => ({
   ...raw,
   maxWindowsPerDay: Number(raw.maxWindowsPerDay) || 4,
   windows: Array.isArray(raw.windows)
     ? raw.windows.map((window) => ({ date: String(window.date).slice(0, 10), startHour: Number(window.startHour), endHour: Number(window.endHour) }))
     : [],
+  // A backend before the calendar does not send them: the demos are then just not drawn
+  bookings: Array.isArray(raw.bookings) ? raw.bookings.map(toCalendarBooking) : [],
 });
 
-/** The days the team opened (none at first: nothing can be booked until they are marked) and the range a day can be opened in. */
+/**
+ * The days the team opened (none at first: nothing can be booked until they are marked), the range a day can be opened in and the demos
+ * that hold an hour from today on (the calendar draws them and the editor of the hours marks them).
+ */
 export const getDemoAvailabilityService = async (): Promise<DemoAvailability> => {
   const response = await api.get<{ data: DemoAvailability }>(`${BASE}/availability`);
   return toAvailability(response.data.data);

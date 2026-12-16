@@ -12,7 +12,7 @@ import {
   setDemoAvailabilityService,
   updateDemoBookingStatusService,
 } from "@/modules/demo-bookings/services/demoBookingsService";
-import { makeDemoAvailability, makeDemoBooking, makeDemoBookingsPage } from "../../helpers/demoBookings";
+import { makeCalendarBooking, makeDemoAvailability, makeDemoBooking, makeDemoBookingsPage } from "../../helpers/demoBookings";
 
 const envelope = (data: unknown) => ({ data: { success: true, message: "ok", data } });
 
@@ -110,6 +110,31 @@ describe("the availability", () => {
 
     expect(availability.windows).toEqual([]);
     expect(availability.maxWindowsPerDay).toBe(4);
+  });
+
+  it("lee las demos que ocupan una hora, con el día y la hora como texto y números", async () => {
+    api.get.mockResolvedValue(
+      envelope(
+        makeDemoAvailability([], {
+          bookings: [makeCalendarBooking({ id: "21" as unknown as number, date: "2026-12-24T00:00:00.000Z", startHour: "11" as unknown as number })],
+        })
+      )
+    );
+
+    const availability = await getDemoAvailabilityService();
+
+    expect(availability.bookings).toHaveLength(1);
+    expect(availability.bookings[0]).toMatchObject({ id: 21, date: "2026-12-24", startHour: 11, name: "Ana Gómez" });
+  });
+
+  it("un backend que todavía no manda las demos no rompe: el calendario queda sin demos", async () => {
+    const { bookings: _omitted, ...withoutBookings } = makeDemoAvailability([{ date: "2026-12-15", startHour: 10, endHour: 18 }]);
+    api.get.mockResolvedValue(envelope(withoutBookings));
+
+    const availability = await getDemoAvailabilityService();
+
+    expect(availability.bookings).toEqual([]);
+    expect(availability.windows).toHaveLength(1);
   });
 
   it("guarda las franjas de los días marcados con PUT (solo esos días)", async () => {

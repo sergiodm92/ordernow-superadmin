@@ -9309,7 +9309,7 @@ export interface paths {
         };
         /**
          * The days and hours the team gives demos in (super admin)
-         * @description The windows of the days from `today` on (`date`, from `startHour` to `endHour`, in the hours of Argentina), and the range a day can be opened in (`today` to `maxDate`, six months ahead). Every hour inside a window is a slot a visitor can book; a day with no window is closed and no window at all means nothing can be booked.
+         * @description The windows of the days from `today` on (`date`, from `startHour` to `endHour`, in the hours of Argentina), and the range a day can be opened in (`today` to `maxDate`, six months ahead). Every hour inside a window is a slot a visitor can book; a day with no window is closed and no window at all means nothing can be booked. `bookings` are the demos that hold an hour from `today` on (`SCHEDULED` and `COMPLETED`; a `CANCELED` one frees its hour), each with the `date` and `startHour` it takes in the hours of Argentina, so the panel can draw them on its calendar and mark them in the editor of the hours.
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -27046,6 +27046,55 @@ export interface components {
              */
             date: string;
         };
+        DemoCalendarBookingDto: {
+            /** @example 17 */
+            id: number;
+            /** @example Ana Gómez */
+            name: string;
+            /**
+             * @description What the visitor typed (lowercase)
+             * @example ana@example.com
+             */
+            email: string;
+            /** @example +54 11 5555-1234 */
+            phone: string | null;
+            /** @example La Bambina */
+            company: string | null;
+            /** @example Quiero ver el delivery. */
+            notes: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /**
+             * @description `SCHEDULED` until the team marks it `COMPLETED` (it happened) or `CANCELED` (it frees the hour and lets the person book again)
+             * @example SCHEDULED
+             * @enum {string}
+             */
+            status: "SCHEDULED" | "COMPLETED" | "CANCELED";
+            /**
+             * @description Where it was booked from (the address the API saw, behind the proxy)
+             * @example 190.123.45.67
+             */
+            ipAddress: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When its status last changed; null while it is `SCHEDULED` and nobody touched it
+             */
+            statusChangedAt: string | null;
+            /**
+             * @description The day it takes, `YYYY-MM-DD` in the hours of Argentina
+             * @example 2026-12-24
+             */
+            date: string;
+            /**
+             * @description The hour it starts at, in the hours of Argentina
+             * @example 11
+             */
+            startHour: number;
+        };
         DemoAvailabilityDto: {
             /** @example America/Argentina/Buenos_Aires */
             timeZone: string;
@@ -27068,6 +27117,8 @@ export interface components {
             maxWindowsPerDay: number;
             /** @description The windows of the days from `today` on, by date and hour. A day with no window is closed */
             windows: components["schemas"]["DemoAvailabilityWindowDto"][];
+            /** @description The demos that hold an hour from `today` on (`SCHEDULED` and `COMPLETED`, a `CANCELED` one frees its hour), earliest first, with the day and hour each takes. The calendar of the panel draws them and the editor of the hours marks them; they are not touched by `PUT` */
+            bookings: components["schemas"]["DemoCalendarBookingDto"][];
         };
         DemoHoursDto: {
             /**

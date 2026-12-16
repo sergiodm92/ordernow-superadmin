@@ -62,11 +62,20 @@ export const useDeleteDemoBooking = () => {
   return useMutation({ mutationFn: (id: number) => deleteDemoBookingService(id), onSettled: refresh });
 };
 
-/** The days and hours the team gives demos in, and the range a day can be opened in. */
+/** How often the calendar asks again: a visitor can book while the team has it open. Never in a hidden tab. */
+export const AVAILABILITY_POLL_MS = 60_000;
+
+/**
+ * The days and hours the team gives demos in, the range a day can be opened in and the demos that hold an hour (the calendar and the
+ * editor of the hours both read them). It asks again every minute and when the window gets the focus back, so a demo that was just
+ * booked shows up; it stops for good on a failure asking again will not fix.
+ */
 export const useDemoAvailability = () =>
   useQuery({
     queryKey: [DEMO_BOOKINGS_QUERY_KEY, "availability"],
     queryFn: getDemoAvailabilityService,
+    refetchInterval: (query) => (isLastingFailure(query.state.error) ? false : AVAILABILITY_POLL_MS),
+    refetchIntervalInBackground: false,
   });
 
 export const useSetDemoAvailability = () => {

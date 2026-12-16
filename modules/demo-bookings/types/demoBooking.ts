@@ -14,7 +14,10 @@ export type DemoHours = Schemas["DemoHoursDto"];
 /** A stretch of a day the team gives demos in: `date` is `YYYY-MM-DD` in Argentina. */
 export type DemoWindow = Schemas["DemoAvailabilityWindowDto"];
 
-/** The days the team opened for demos, with the range a day can still be opened in (`today` to `maxDate`, six months ahead). */
+/** A demo that holds an hour on the calendar: the demo itself plus the `date` and `startHour` it takes in Argentina. */
+export type DemoCalendarBooking = Schemas["DemoCalendarBookingDto"];
+
+/** The days the team opened for demos, with the range a day can still be opened in (`today` to `maxDate`, six months ahead) and the demos that hold an hour from today on. */
 export type DemoAvailability = Schemas["DemoAvailabilityDto"];
 
 /** What `PUT /demo-bookings/availability` takes: the hours those days get (only those days change). */

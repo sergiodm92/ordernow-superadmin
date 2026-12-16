@@ -17,6 +17,7 @@ import { useDemoAvailability, useDemoBookingsPage, useUpcomingDemoBookingsCount 
 import { DEMO_BOOKINGS_PAGE_SIZE } from "../services/demoBookingsService";
 import type { DemoBookingsStatusFilter } from "../types/demoBooking";
 import { DemoAvailabilityCard } from "./DemoAvailabilityCard";
+import { DemoCalendarCard } from "./DemoCalendarCard";
 import { DemoBookingsTable } from "./DemoBookingsTable";
 import { DemoStatusFilter } from "./DemoStatusFilter";
 import { useDemoBookingActions } from "./useDemoBookingActions";
@@ -28,7 +29,7 @@ const SEARCH_MAX_LENGTH = 100;
 const TABS_LIST_CLASS =
   "h-auto max-w-full justify-start gap-0.5 overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 text-zinc-600 dark:border-zinc-700/50 dark:bg-zinc-900 dark:text-zinc-400";
 const TAB_TRIGGER_CLASS =
-  "rounded-md px-3 py-1.5 text-zinc-600 ring-offset-0 hover:text-zinc-900 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-background data-[state=active]:bg-white data-[state=active]:text-brand-dark data-[state=active]:shadow-sm dark:text-zinc-400 dark:hover:text-white dark:data-[state=active]:bg-zinc-700 dark:data-[state=active]:text-brand-lighter";
+  "rounded-md px-2.5 py-1.5 text-[13px] text-zinc-600 sm:px-3 sm:text-sm ring-offset-0 hover:text-zinc-900 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-background data-[state=active]:bg-white data-[state=active]:text-brand-dark data-[state=active]:shadow-sm dark:text-zinc-400 dark:hover:text-white dark:data-[state=active]:bg-zinc-700 dark:data-[state=active]:text-brand-lighter";
 
 /** What the list says when it is empty, for the tab and the search it has. */
 const emptyCopy = (status: DemoBookingsStatusFilter, search: string): { title: string; message: string } => {
@@ -135,8 +136,8 @@ function DemoBookingsList() {
 }
 
 /**
- * "Demos": what the visitors booked from the demo page of the public site, and the weekly hours the team gives them in. A demo
- * blocks its hour; each person has one (by email, device and IP) while it is not canceled.
+ * "Demos": what the visitors booked from the demo page of the public site (as a list and on a calendar), and the days and hours the team
+ * gives them in. A demo blocks its hour; each person has one (by email, device and IP) while it is not canceled.
  */
 export function DemoBookingsScreen() {
   return (
@@ -152,12 +153,18 @@ export function DemoBookingsScreen() {
           <TabsTrigger value="demos" className={TAB_TRIGGER_CLASS}>
             Demos agendadas
           </TabsTrigger>
+          <TabsTrigger value="calendar" className={TAB_TRIGGER_CLASS}>
+            Calendario
+          </TabsTrigger>
           <TabsTrigger value="availability" className={TAB_TRIGGER_CLASS}>
             Disponibilidad
           </TabsTrigger>
         </TabsList>
         <TabsContent value="demos" className="mt-4">
           <DemoBookingsList />
+        </TabsContent>
+        <TabsContent value="calendar" className="mt-4">
+          <DemoCalendarCard />
         </TabsContent>
         <TabsContent value="availability" className="mt-4">
           <DemoAvailabilityCard />

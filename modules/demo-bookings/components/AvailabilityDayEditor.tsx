@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { longDayLabel } from "../utils/availabilityCalendar";
 import { dayProblem, nextWindow, slotsOf, slotsOfDay, type EditableWindow } from "../utils/availabilityEditor";
 import { hourLabel } from "../utils/demoBookingLabels";
+import type { DemoCalendarBooking } from "../types/demoBooking";
+import { BookedHours } from "./BookedHours";
 
 const SELECT_CLASS = cn("h-9 rounded-md border px-2 text-sm text-zinc-900 outline-none focus-visible:ring-2 dark:text-zinc-100", FORM_INPUT_CLASS);
 
@@ -31,6 +33,8 @@ interface AvailabilityDayEditorProps {
   /** True when the marked days do not all have the same hours today. */
   differing: boolean;
   draft: EditableWindow[];
+  /** The demos already booked on the marked days: their hours are told apart from the free ones. */
+  bookings: readonly DemoCalendarBooking[];
   maxWindows: number;
   isSaving: boolean;
   onDraftChange: (windows: EditableWindow[]) => void;
@@ -39,8 +43,11 @@ interface AvailabilityDayEditorProps {
   onClear: () => void;
 }
 
-/** The hours of the marked days: the windows to write, applied to every marked day at once. Shown only while there are marked days. */
-export function AvailabilityDayEditor({ dates, differing, draft, maxWindows, isSaving, onDraftChange, onApply, onClear }: AvailabilityDayEditorProps) {
+/**
+ * The hours of the marked days: the windows to write, applied to every marked day at once, and the demos already booked on those days
+ * (so the hours that are taken are told apart). Shown only while there are marked days.
+ */
+export function AvailabilityDayEditor({ dates, differing, draft, bookings, maxWindows, isSaving, onDraftChange, onApply, onClear }: AvailabilityDayEditorProps) {
   const problem = dayProblem(draft);
   const count = dates.length;
   const label = count === 1 ? longDayLabel(dates[0]) : `${count} días elegidos`;
@@ -95,6 +102,8 @@ export function AvailabilityDayEditor({ dates, differing, draft, maxWindows, isS
         </Button>
         {next === null && draft.length >= maxWindows && <p className="text-xs text-zinc-500 dark:text-zinc-400">Como mucho {maxWindows} franjas por día.</p>}
       </div>
+
+      <BookedHours days={count} draft={draft} bookings={bookings} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="brand" disabled={problem !== null || draft.length === 0 || isSaving} onClick={() => onApply(draft)}>
