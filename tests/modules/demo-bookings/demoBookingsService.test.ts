@@ -91,33 +91,36 @@ describe("updateDemoBookingStatusService / deleteDemoBookingService", () => {
 });
 
 describe("the availability", () => {
-  it("lee las franjas con los números como números", async () => {
+  it("lee los días con los números como números", async () => {
     api.get.mockResolvedValue(
-      envelope(makeDemoAvailability([{ weekday: "2" as unknown as number, startHour: "10" as unknown as number, endHour: 18 }]))
+      envelope(makeDemoAvailability([{ date: "2026-12-15", startHour: "10" as unknown as number, endHour: 18 }]))
     );
 
     const availability = await getDemoAvailabilityService();
 
     expect(api.get).toHaveBeenCalledWith("/demo-bookings/availability");
-    expect(availability.windows).toEqual([{ weekday: 2, startHour: 10, endHour: 18 }]);
+    expect(availability.windows).toEqual([{ date: "2026-12-15", startHour: 10, endHour: 18 }]);
+    expect(availability).toMatchObject({ today: "2026-12-15", maxDate: "2027-06-15", maxWindowsPerDay: 4 });
   });
 
   it("una respuesta sin franjas no rompe: no hay ninguna", async () => {
-    api.get.mockResolvedValue(envelope({ timeZone: "America/Argentina/Buenos_Aires", durationMinutes: 60 }));
+    api.get.mockResolvedValue(envelope({ timeZone: "America/Argentina/Buenos_Aires", durationMinutes: 60, today: "2026-12-15", maxDate: "2027-06-15" }));
 
-    expect((await getDemoAvailabilityService()).windows).toEqual([]);
+    const availability = await getDemoAvailabilityService();
+
+    expect(availability.windows).toEqual([]);
+    expect(availability.maxWindowsPerDay).toBe(4);
   });
 
-  it("guarda TODAS las franjas con PUT", async () => {
-    const windows = [
-      { weekday: 1, startHour: 9, endHour: 12 },
-      { weekday: 1, startHour: 14, endHour: 18 },
-    ];
-    api.put.mockResolvedValue(envelope(makeDemoAvailability(windows)));
+  it("guarda las franjas de los días marcados con PUT (solo esos días)", async () => {
+    const update = { dates: ["2026-12-17", "2026-12-18"], windows: [{ startHour: 9, endHour: 12 }] };
+    api.put.mockResolvedValue(
+      envelope(makeDemoAvailability(update.dates.map((date) => ({ date, startHour: 9, endHour: 12 }))))
+    );
 
-    const saved = await setDemoAvailabilityService(windows);
+    const saved = await setDemoAvailabilityService(update);
 
-    expect(api.put).toHaveBeenCalledWith("/demo-bookings/availability", { windows });
-    expect(saved.windows).toEqual(windows);
+    expect(api.put).toHaveBeenCalledWith("/demo-bookings/availability", update);
+    expect(saved.windows).toHaveLength(2);
   });
 });

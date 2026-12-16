@@ -26,8 +26,13 @@ export const makeDemoBookingsPage = (content: DemoBooking[], overrides: Partial<
   ...overrides,
 });
 
-export const makeDemoAvailability = (windows: DemoAvailability["windows"] = []): DemoAvailability => ({
+/** GET /demo-bookings/availability on Tuesday 15/12/2026: days can be opened from today up to six months ahead. */
+export const makeDemoAvailability = (windows: DemoAvailability["windows"] = [], overrides: Partial<DemoAvailability> = {}): DemoAvailability => ({
   timeZone: "America/Argentina/Buenos_Aires",
   durationMinutes: 60,
+  today: "2026-12-15",
+  maxDate: "2027-06-15",
+  maxWindowsPerDay: 4,
   windows,
+  ...overrides,
 });

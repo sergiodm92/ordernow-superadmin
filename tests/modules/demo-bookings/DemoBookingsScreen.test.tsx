@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   service.getDemoBookingsPageService.mockResolvedValue(makeDemoBookingsPage([ana, luis]));
   service.getUpcomingDemoBookingsCountService.mockResolvedValue(2);
-  service.getDemoAvailabilityService.mockResolvedValue(makeDemoAvailability([{ weekday: 2, startHour: 10, endHour: 18 }]));
+  service.getDemoAvailabilityService.mockResolvedValue(makeDemoAvailability([{ date: "2026-12-15", startHour: 10, endHour: 18 }]));
   service.updateDemoBookingStatusService.mockImplementation(async (id: number, status: string) =>
     makeDemoBooking({ id, status: status as never, statusChangedAt: "2026-12-12T19:00:00.000Z" })
   );
@@ -189,67 +189,152 @@ describe("DemoBookingsScreen: la lista", () => {
 });
 
 describe("DemoBookingsScreen: la disponibilidad", () => {
+  const TUESDAY_15 = "martes, 15 de diciembre de 2026: 10–18";
+  const day = (label: string) => screen.getByRole("button", { name: label });
+
   const openAvailability = async () => {
     const user = renderScreen();
     await screen.findByText("Ana Gómez");
     await user.click(screen.getByRole("tab", { name: "Disponibilidad" }));
-    await screen.findByRole("button", { name: "Guardar disponibilidad" });
+    await screen.findByRole("heading", { name: "Diciembre 2026" });
     return user;
   };
 
-  it("muestra las franjas guardadas por día y deja Guardar apagado hasta que algo cambie", async () => {
+  it("muestra el mes de hoy con los días abiertos y sus horas, y el último día que se puede abrir", async () => {
     await openAvailability();
 
-    expect(screen.getByLabelText("Martes: desde")).toHaveValue("10");
-    expect(screen.getByLabelText("Martes: hasta")).toHaveValue("18");
-    expect(screen.getByText("8 demos")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Guardar disponibilidad" })).toBeDisabled();
+    expect(day(TUESDAY_15)).toBeEnabled();
+    expect(day("miércoles, 16 de diciembre de 2026: sin demos")).toBeEnabled();
+    expect(screen.getByText("1 día abierto · 8 demos posibles")).toBeInTheDocument();
+    expect(screen.getByText(/hasta el 15\/06\/2027 \(6 meses\)/)).toBeInTheDocument();
   });
 
-  it("agrega una franja a un día, la cambia y guarda TODAS las franjas", async () => {
+  it("los días que ya pasaron no se pueden abrir", async () => {
+    await openAvailability();
+
+    expect(day("lunes, 14 de diciembre de 2026: sin demos")).toBeDisabled();
+  });
+
+  it("marcar un día carga sus horas en el editor, y cerrar la elección lo vacía", async () => {
+    const user = await openAvailability();
+    expect(screen.queryByLabelText("Desde")).not.toBeInTheDocument();
+
+    await user.click(day(TUESDAY_15));
+
+    expect(screen.getByRole("heading", { name: /Martes, 15 de diciembre de 2026/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Desde")).toHaveValue("10");
+    expect(screen.getByLabelText("Hasta")).toHaveValue("18");
+    expect(day(TUESDAY_15)).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Quitar elección" }));
+    expect(screen.queryByLabelText("Desde")).not.toBeInTheDocument();
+  });
+
+  it("abre un día cerrado: agrega una franja y guarda SOLO ese día", async () => {
     service.setDemoAvailabilityService.mockResolvedValue(
       makeDemoAvailability([
-        { weekday: 1, startHour: 9, endHour: 13 },
-        { weekday: 2, startHour: 10, endHour: 18 },
+        { date: "2026-12-15", startHour: 10, endHour: 18 },
+        { date: "2026-12-16", startHour: 9, endHour: 13 },
       ])
     );
     const user = await openAvailability();
 
-    const lunes = screen.getAllByRole("button", { name: "Agregar franja" })[0];
-    await user.click(lunes);
-    expect(screen.getByLabelText("Lunes: desde")).toHaveValue("9");
-    expect(screen.getByLabelText("Lunes: hasta")).toHaveValue("13");
-    await user.click(screen.getByRole("button", { name: "Guardar disponibilidad" }));
+    await user.click(day("miércoles, 16 de diciembre de 2026: sin demos"));
+    await user.click(screen.getByRole("button", { name: "Agregar franja" }));
+    expect(screen.getByLabelText("Desde")).toHaveValue("9");
+    expect(screen.getByLabelText("Hasta")).toHaveValue("13");
+    await user.click(screen.getByRole("button", { name: "Guardar este día" }));
 
     await waitFor(() =>
-      expect(service.setDemoAvailabilityService).toHaveBeenCalledWith([
-        { weekday: 1, startHour: 9, endHour: 13 },
-        { weekday: 2, startHour: 10, endHour: 18 },
-      ])
+      expect(service.setDemoAvailabilityService).toHaveBeenCalledWith({ dates: ["2026-12-16"], windows: [{ startHour: 9, endHour: 13 }] })
     );
-    expect(toast.success).toHaveBeenCalledWith("Disponibilidad guardada");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Guardar disponibilidad" })).toBeDisabled());
+    expect(toast.success).toHaveBeenCalledWith("Disponibilidad guardada: 1 día");
+    // La elección se limpia al guardar y el día queda abierto
+    await waitFor(() => expect(screen.queryByLabelText("Desde")).not.toBeInTheDocument());
+    expect(await screen.findByText("2 días abiertos · 12 demos posibles")).toBeInTheDocument();
   });
 
-  it("quitar la última franja deja el calendario cerrado, con el aviso", async () => {
+  it("marca varios días y aplica las mismas horas a todos de una vez", async () => {
     service.setDemoAvailabilityService.mockResolvedValue(makeDemoAvailability([]));
     const user = await openAvailability();
 
-    await user.click(screen.getByRole("button", { name: "Martes: quitar la franja de 10:00 a 18:00" }));
+    await user.click(day("miércoles, 16 de diciembre de 2026: sin demos"));
+    await user.click(day("jueves, 17 de diciembre de 2026: sin demos"));
+    expect(screen.getByRole("heading", { name: "2 días elegidos" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Agregar franja" }));
+    await user.click(screen.getByRole("button", { name: "Aplicar a 2 días" }));
 
-    expect(screen.getByText(/Sin ninguna franja no se puede agendar/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Guardar disponibilidad" }));
-    await waitFor(() => expect(service.setDemoAvailabilityService).toHaveBeenCalledWith([]));
+    await waitFor(() =>
+      expect(service.setDemoAvailabilityService).toHaveBeenCalledWith({
+        dates: ["2026-12-16", "2026-12-17"],
+        windows: [{ startHour: 9, endHour: 13 }],
+      })
+    );
+    expect(toast.success).toHaveBeenCalledWith("Disponibilidad guardada: 2 días");
   });
 
-  it("no deja guardar franjas que se pisan y dice en qué día", async () => {
+  it("la cabecera de un día de la semana marca ese día en todo el mes, desde hoy", async () => {
     const user = await openAvailability();
 
-    await user.click(screen.getAllByRole("button", { name: "Agregar franja" })[1]);
-    await user.selectOptions(screen.getAllByLabelText("Martes: desde")[1], "12");
+    await user.click(screen.getByRole("button", { name: "Elegir todos los martes de Diciembre 2026" }));
+
+    expect(screen.getByRole("heading", { name: "3 días elegidos" })).toBeInTheDocument(); // 15, 22 y 29
+    expect(day(TUESDAY_15)).toHaveAttribute("aria-pressed", "true");
+    expect(day("martes, 22 de diciembre de 2026: sin demos")).toHaveAttribute("aria-pressed", "true");
+    // Tocarla otra vez desmarca los tres
+    await user.click(screen.getByRole("button", { name: "Elegir todos los martes de Diciembre 2026" }));
+    expect(screen.queryByRole("heading", { name: "3 días elegidos" })).not.toBeInTheDocument();
+  });
+
+  it("«Todo el mes» marca los días que se pueden abrir de ese mes", async () => {
+    const user = await openAvailability();
+
+    await user.click(screen.getByRole("button", { name: "Todo el mes" }));
+
+    expect(screen.getByRole("heading", { name: "17 días elegidos" })).toBeInTheDocument(); // del 15 al 31
+  });
+
+  it("avisa cuando los días elegidos tienen horas distintas: lo que se cargue las reemplaza todas", async () => {
+    const user = await openAvailability();
+
+    await user.click(day(TUESDAY_15));
+    await user.click(day("miércoles, 16 de diciembre de 2026: sin demos"));
+
+    expect(screen.getByText(/tienen horas distintas/)).toBeInTheDocument();
+  });
+
+  it("cierra un día con «Cerrar este día»: manda ese día sin franjas", async () => {
+    service.setDemoAvailabilityService.mockResolvedValue(makeDemoAvailability([]));
+    const user = await openAvailability();
+
+    await user.click(day(TUESDAY_15));
+    await user.click(screen.getByRole("button", { name: "Cerrar este día" }));
+
+    await waitFor(() => expect(service.setDemoAvailabilityService).toHaveBeenCalledWith({ dates: ["2026-12-15"], windows: [] }));
+    expect(await screen.findByText(/Sin ningún día abierto no se puede agendar/)).toBeInTheDocument();
+  });
+
+  it("no deja guardar franjas que se pisan", async () => {
+    const user = await openAvailability();
+
+    await user.click(day(TUESDAY_15));
+    await user.click(screen.getByRole("button", { name: "Agregar franja" }));
+    await user.selectOptions(screen.getAllByLabelText("Desde")[1], "12");
 
     expect(screen.getByRole("alert")).toHaveTextContent(/se pisan/);
-    expect(screen.getByRole("button", { name: "Guardar disponibilidad" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Guardar este día" })).toBeDisabled();
+  });
+
+  it("navega de mes hasta el último día que se puede abrir, y no más", async () => {
+    const user = await openAvailability();
+    expect(screen.getByRole("button", { name: "Mes anterior" })).toBeDisabled();
+
+    for (let i = 0; i < 6; i += 1) await user.click(screen.getByRole("button", { name: "Mes siguiente" }));
+
+    expect(screen.getByRole("heading", { name: "Junio 2027" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mes siguiente" })).toBeDisabled();
+    expect(day("martes, 15 de junio de 2027: sin demos")).toBeEnabled();
+    expect(day("miércoles, 16 de junio de 2027: sin demos")).toBeDisabled();
   });
 
   it("si la disponibilidad no carga, lo dice y deja reintentar", async () => {
@@ -260,9 +345,9 @@ describe("DemoBookingsScreen: la disponibilidad", () => {
     await user.click(screen.getByRole("tab", { name: "Disponibilidad" }));
 
     expect(await screen.findByText("No se pudo cargar la disponibilidad.")).toBeInTheDocument();
-    service.getDemoAvailabilityService.mockResolvedValue(makeDemoAvailability([{ weekday: 2, startHour: 10, endHour: 18 }]));
+    service.getDemoAvailabilityService.mockResolvedValue(makeDemoAvailability([{ date: "2026-12-15", startHour: 10, endHour: 18 }]));
     await user.click(screen.getByRole("button", { name: /Reintentar/ }));
 
-    expect(await screen.findByLabelText("Martes: desde")).toHaveValue("10");
+    expect(await screen.findByRole("heading", { name: "Diciembre 2026" })).toBeInTheDocument();
   });
 });

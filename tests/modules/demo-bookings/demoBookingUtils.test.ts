@@ -1,18 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_WINDOWS,
-  countWindows,
   dayProblem,
-  emptyWeek,
   nextWindow,
-  sameWeek,
+  sameWindows,
   slotsOf,
-  toWeekEditor,
-  toWindows,
-  weekProblem,
+  slotsOfDay,
+  sortedWindows,
 } from "@/modules/demo-bookings/utils/availabilityEditor";
 import {
-  WEEKDAYS,
   confirmationHref,
   formatDemoWhen,
   hourLabel,
@@ -21,56 +16,7 @@ import {
   whatsappHref,
 } from "@/modules/demo-bookings/utils/demoBookingLabels";
 
-const dayLabel = (weekday: number) => WEEKDAYS.find((day) => day.weekday === weekday)?.label ?? "";
-
-describe("la disponibilidad en el editor", () => {
-  it("pasa la lista del backend a una semana, cada día con lo más temprano primero", () => {
-    const week = toWeekEditor([
-      { weekday: 1, startHour: 14, endHour: 18 },
-      { weekday: 1, startHour: 9, endHour: 12 },
-      { weekday: 3, startHour: 10, endHour: 13 },
-    ]);
-
-    expect(week[1]).toEqual([
-      { startHour: 9, endHour: 12 },
-      { startHour: 14, endHour: 18 },
-    ]);
-    expect(week[2]).toEqual([]);
-    expect(week[3]).toEqual([{ startHour: 10, endHour: 13 }]);
-  });
-
-  it("vuelve a la lista plana, de lunes a domingo y ordenada", () => {
-    const week = emptyWeek();
-    week[3] = [{ startHour: 10, endHour: 13 }];
-    week[1] = [
-      { startHour: 14, endHour: 18 },
-      { startHour: 9, endHour: 12 },
-    ];
-
-    expect(toWindows(week)).toEqual([
-      { weekday: 1, startHour: 9, endHour: 12 },
-      { weekday: 1, startHour: 14, endHour: 18 },
-      { weekday: 3, startHour: 10, endHour: 13 },
-    ]);
-    expect(countWindows(week)).toBe(3);
-  });
-
-  it("compara semanas sin mirar el orden dentro de un día", () => {
-    const a = toWeekEditor([
-      { weekday: 1, startHour: 9, endHour: 12 },
-      { weekday: 1, startHour: 14, endHour: 18 },
-    ]);
-    const b = emptyWeek();
-    b[1] = [
-      { startHour: 14, endHour: 18 },
-      { startHour: 9, endHour: 12 },
-    ];
-
-    expect(sameWeek(a, b)).toBe(true);
-    b[1][0] = { startHour: 14, endHour: 19 };
-    expect(sameWeek(a, b)).toBe(false);
-  });
-
+describe("las franjas de un día en el editor", () => {
   it("dice qué está mal en un día: una franja que no termina después de empezar y franjas que se pisan", () => {
     expect(dayProblem([{ startHour: 10, endHour: 10 }])).toMatch(/terminar después de empezar/);
     expect(
@@ -88,35 +34,38 @@ describe("la disponibilidad en el editor", () => {
     expect(dayProblem([])).toBeNull();
   });
 
-  it("nombra el día en el primer problema de la semana y frena pasar de 28 franjas", () => {
-    const week = emptyWeek();
-    week[2] = [{ startHour: 9, endHour: 9 }];
-    expect(weekProblem(week, dayLabel)).toMatch(/^Martes: /);
-
-    const full = emptyWeek();
-    for (let weekday = 1; weekday <= 7; weekday += 1) {
-      full[weekday] = [
-        { startHour: 0, endHour: 1 },
-        { startHour: 2, endHour: 3 },
-        { startHour: 4, endHour: 5 },
-        { startHour: 6, endHour: 7 },
-        { startHour: 8, endHour: 9 },
-      ];
-    }
-    expect(countWindows(full)).toBeGreaterThan(MAX_WINDOWS);
-    expect(weekProblem(full, dayLabel)).toMatch(/28 franjas/);
-    expect(weekProblem(emptyWeek(), dayLabel)).toBeNull();
-  });
-
-  it("cuenta un turno por hora", () => {
+  it("cuenta un turno por hora, de una franja y de un día", () => {
     expect(slotsOf({ startHour: 9, endHour: 12 })).toBe(3);
+    expect(
+      slotsOfDay([
+        { startHour: 9, endHour: 12 },
+        { startHour: 14, endHour: 16 },
+      ])
+    ).toBe(5);
+    expect(slotsOfDay([])).toBe(0);
   });
 
-  it("propone la franja siguiente: una mañana en un día vacío, o después de la última", () => {
-    expect(nextWindow([])).toEqual({ startHour: 9, endHour: 13 });
-    expect(nextWindow([{ startHour: 9, endHour: 12 }])).toEqual({ startHour: 13, endHour: 17 });
-    expect(nextWindow([{ startHour: 20, endHour: 23 }])).toEqual({ startHour: 23, endHour: 24 });
-    expect(nextWindow([{ startHour: 20, endHour: 24 }])).toBeNull();
+  it("propone la franja siguiente: una mañana en un día vacío, o después de la última, hasta el máximo del día", () => {
+    expect(nextWindow([], 4)).toEqual({ startHour: 9, endHour: 13 });
+    expect(nextWindow([{ startHour: 9, endHour: 12 }], 4)).toEqual({ startHour: 13, endHour: 17 });
+    expect(nextWindow([{ startHour: 20, endHour: 23 }], 4)).toEqual({ startHour: 23, endHour: 24 });
+    expect(nextWindow([{ startHour: 20, endHour: 24 }], 4)).toBeNull();
+    // Con el máximo de franjas del día no ofrece otra
+    expect(nextWindow([{ startHour: 1, endHour: 2 }, { startHour: 3, endHour: 4 }], 2)).toBeNull();
+  });
+
+  it("ordena las franjas y las compara sin mirar el orden", () => {
+    const a = [
+      { startHour: 14, endHour: 18 },
+      { startHour: 9, endHour: 12 },
+    ];
+    expect(sortedWindows(a)).toEqual([
+      { startHour: 9, endHour: 12 },
+      { startHour: 14, endHour: 18 },
+    ]);
+    expect(sameWindows(a, [...a].reverse())).toBe(true);
+    expect(sameWindows(a, [{ startHour: 9, endHour: 12 }])).toBe(false);
+    expect(sameWindows([], [])).toBe(true);
   });
 });
 

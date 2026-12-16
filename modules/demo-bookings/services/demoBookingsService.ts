@@ -1,6 +1,6 @@
 import api from "@/config/api.axios";
 import type { ApiData } from "@/types/api";
-import type { DemoAvailability, DemoBooking, DemoBookingsPage, DemoBookingsQuery, DemoBookingStatus, DemoWindow } from "../types/demoBooking";
+import type { DemoAvailability, DemoAvailabilityUpdate, DemoBooking, DemoBookingsPage, DemoBookingsQuery, DemoBookingStatus } from "../types/demoBooking";
 
 export const DEMO_BOOKINGS_PAGE_SIZE = 20;
 
@@ -43,19 +43,23 @@ export const deleteDemoBookingService = async (id: number): Promise<void> => {
 
 const toAvailability = (raw: DemoAvailability): DemoAvailability => ({
   ...raw,
+  maxWindowsPerDay: Number(raw.maxWindowsPerDay) || 4,
   windows: Array.isArray(raw.windows)
-    ? raw.windows.map((window) => ({ weekday: Number(window.weekday), startHour: Number(window.startHour), endHour: Number(window.endHour) }))
+    ? raw.windows.map((window) => ({ date: String(window.date).slice(0, 10), startHour: Number(window.startHour), endHour: Number(window.endHour) }))
     : [],
 });
 
-/** The weekly hours the team gives demos in (none at first: nothing can be booked until they are set). */
+/** The days the team opened (none at first: nothing can be booked until they are marked) and the range a day can be opened in. */
 export const getDemoAvailabilityService = async (): Promise<DemoAvailability> => {
   const response = await api.get<{ data: DemoAvailability }>(`${BASE}/availability`);
   return toAvailability(response.data.data);
 };
 
-/** Replaces ALL the weekly windows. The demos already booked are not touched. */
-export const setDemoAvailabilityService = async (windows: DemoWindow[]): Promise<DemoAvailability> => {
-  const response = await api.put<{ data: DemoAvailability }>(`${BASE}/availability`, { windows });
+/**
+ * Gives the marked days their hours (what those days had is replaced; no windows closes them). ONLY those days change: the rest of the
+ * calendar is left as it was. The demos already booked are not touched.
+ */
+export const setDemoAvailabilityService = async (update: DemoAvailabilityUpdate): Promise<DemoAvailability> => {
+  const response = await api.put<{ data: DemoAvailability }>(`${BASE}/availability`, update);
   return toAvailability(response.data.data);
 };

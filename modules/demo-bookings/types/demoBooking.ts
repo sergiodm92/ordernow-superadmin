@@ -8,11 +8,17 @@ export type DemoBookingStatus = DemoBooking["status"];
 /** What the status tabs filter by: one status, or every demo. */
 export type DemoBookingsStatusFilter = DemoBookingStatus | "ALL";
 
-/** A stretch of a weekday the team gives demos in: `weekday` 1 (Monday) to 7 (Sunday), whole hours in Argentina. */
+/** A stretch of hours inside a day, whole hours in Argentina (`endHour` up to 24). */
+export type DemoHours = Schemas["DemoHoursDto"];
+
+/** A stretch of a day the team gives demos in: `date` is `YYYY-MM-DD` in Argentina. */
 export type DemoWindow = Schemas["DemoAvailabilityWindowDto"];
 
-/** The weekly hours the team gives demos in. */
+/** The days the team opened for demos, with the range a day can still be opened in (`today` to `maxDate`, six months ahead). */
 export type DemoAvailability = Schemas["DemoAvailabilityDto"];
+
+/** What `PUT /demo-bookings/availability` takes: the hours those days get (only those days change). */
+export type DemoAvailabilityUpdate = Schemas["UpdateDemoAvailabilityDto"];
 
 /** A 0-based page of the backend (`content`, and the totals the pager needs). */
 export interface DemoBookingsPage {

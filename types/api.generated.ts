@@ -9241,7 +9241,7 @@ export interface paths {
         };
         /**
          * The free hours to book a demo
-         * @description Public. The hours of the next 30 days that the team gave (see `GET /demo-bookings/availability`), at least 12 hours from now, that nobody booked yet: one demo blocks its hour (60 minutes). Only the days that still have a free hour are listed, in `timeZone` (Argentina). An empty `days` means nothing can be booked right now.
+         * @description Public. The hours of the next six months that the team gave (see `GET /demo-bookings/availability`), at least 12 hours from now, that nobody booked yet: one demo blocks its hour (60 minutes). Only the days that still have a free hour are listed, in `timeZone` (Argentina). An empty `days` means nothing can be booked right now.
          */
         get: operations["DemoBookingsController_listSlots"];
         put?: never;
@@ -9308,15 +9308,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The weekly hours the team gives demos in (super admin)
-         * @description The windows (weekday 1 Monday to 7 Sunday, from `startHour` to `endHour`, in the hours of Argentina). Every hour inside a window is a slot a visitor can book; no window means nothing can be booked.
+         * The days and hours the team gives demos in (super admin)
+         * @description The windows of the days from `today` on (`date`, from `startHour` to `endHour`, in the hours of Argentina), and the range a day can be opened in (`today` to `maxDate`, six months ahead). Every hour inside a window is a slot a visitor can book; a day with no window is closed and no window at all means nothing can be booked.
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
         get: operations["DemoBookingsAdminController_getAvailability"];
         /**
-         * Set the weekly hours the team gives demos in (super admin)
-         * @description Replaces ALL the windows with the ones sent (an empty list closes the calendar). The public calendar uses the new hours at once; the demos already booked are not touched, even when their hour is left out.
+         * Set the hours the team gives demos in, on the days it marks (super admin)
+         * @description Gives every day in `dates` the `windows` sent (what those days had is replaced; an empty `windows` closes them). **Only the listed days change**: the rest of the calendar is left as it was, so the panel marks days on a calendar and saves a group at a time. The days have to be from today up to six months ahead (`maxDate` of the GET). The public calendar uses the new hours at once; the demos already booked are not touched, even when their hour is left out. Days that already passed are removed.
          *
          *     **Required role** (any of): `ROLE_SUPER_ADMIN`
          */
@@ -27031,10 +27031,45 @@ export interface components {
         };
         DemoAvailabilityWindowDto: {
             /**
-             * @description 1 Monday to 7 Sunday
-             * @example 2
+             * @description The first hour that can be booked, in the hours of Argentina
+             * @example 10
              */
-            weekday: number;
+            startHour: number;
+            /**
+             * @description The hour the window ends at: the last demo of the window ends then. After `startHour`
+             * @example 18
+             */
+            endHour: number;
+            /**
+             * @description The day, `YYYY-MM-DD` in the hours of Argentina
+             * @example 2026-12-18
+             */
+            date: string;
+        };
+        DemoAvailabilityDto: {
+            /** @example America/Argentina/Buenos_Aires */
+            timeZone: string;
+            /** @example 60 */
+            durationMinutes: number;
+            /**
+             * @description Today in `timeZone`: the first day that can be opened (earlier days are not listed and cannot be set)
+             * @example 2026-12-15
+             */
+            today: string;
+            /**
+             * @description The last day that can be opened: 6 months after `today`
+             * @example 2027-06-15
+             */
+            maxDate: string;
+            /**
+             * @description The most windows one day can have
+             * @example 4
+             */
+            maxWindowsPerDay: number;
+            /** @description The windows of the days from `today` on, by date and hour. A day with no window is closed */
+            windows: components["schemas"]["DemoAvailabilityWindowDto"][];
+        };
+        DemoHoursDto: {
             /**
              * @description The first hour that can be booked, in the hours of Argentina
              * @example 10
@@ -27046,16 +27081,17 @@ export interface components {
              */
             endHour: number;
         };
-        DemoAvailabilityDto: {
-            /** @example America/Argentina/Buenos_Aires */
-            timeZone: string;
-            /** @example 60 */
-            durationMinutes: number;
-            windows: components["schemas"]["DemoAvailabilityWindowDto"][];
-        };
         UpdateDemoAvailabilityDto: {
-            /** @description The WHOLE set of weekly windows (what is not here is removed; an empty list closes the calendar), at most 28. In one weekday the windows cannot share an hour, and each one ends after it starts */
-            windows: components["schemas"]["DemoAvailabilityWindowDto"][];
+            /**
+             * @description The days to set, `YYYY-MM-DD` in the hours of Argentina: from today up to 6 months ahead (`maxDate` of the GET), without repeats. **Only these days change**: the rest of the calendar is left as it was
+             * @example [
+             *       "2026-12-18",
+             *       "2026-12-19"
+             *     ]
+             */
+            dates: string[];
+            /** @description The WHOLE set of windows each of those days gets (what they had is replaced; an empty list closes them), at most 4. They cannot share an hour and each one ends after it starts */
+            windows: components["schemas"]["DemoHoursDto"][];
         };
         UpdateDemoBookingStatusDto: {
             /**
@@ -58503,7 +58539,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A window is out of range, ends at or before its start (`DEMO_AVAILABILITY_HOURS`), two windows of one weekday share an hour (`DEMO_AVAILABILITY_OVERLAP`), there are more than 28 (`DEMO_AVAILABILITY_TOO_MANY`), or an unknown property was sent */
+            /** @description A date is not `YYYY-MM-DD` or a real day (`DEMO_AVAILABILITY_DATE`), is in the past or more than six months ahead (`DEMO_AVAILABILITY_DATE_RANGE`), is repeated, or there are none or more than 200; a window is out of range, ends at or before its start (`DEMO_AVAILABILITY_HOURS`), two windows share an hour (`DEMO_AVAILABILITY_OVERLAP`), there are more than 4 (`DEMO_AVAILABILITY_TOO_MANY`), or an unknown property was sent */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -8,7 +8,7 @@ import {
   setDemoAvailabilityService,
   updateDemoBookingStatusService,
 } from "../services/demoBookingsService";
-import type { DemoBookingsQuery, DemoBookingStatus, DemoWindow } from "../types/demoBooking";
+import type { DemoAvailabilityUpdate, DemoBookingsQuery, DemoBookingStatus } from "../types/demoBooking";
 
 /** Prefix of every query of the demos: a change of status moves a demo between tabs and changes the badge, so it refreshes all. */
 export const DEMO_BOOKINGS_QUERY_KEY = "admin-demo-bookings";
@@ -62,7 +62,7 @@ export const useDeleteDemoBooking = () => {
   return useMutation({ mutationFn: (id: number) => deleteDemoBookingService(id), onSettled: refresh });
 };
 
-/** The weekly hours the team gives demos in. */
+/** The days and hours the team gives demos in, and the range a day can be opened in. */
 export const useDemoAvailability = () =>
   useQuery({
     queryKey: [DEMO_BOOKINGS_QUERY_KEY, "availability"],
@@ -72,7 +72,7 @@ export const useDemoAvailability = () =>
 export const useSetDemoAvailability = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (windows: DemoWindow[]) => setDemoAvailabilityService(windows),
+    mutationFn: (update: DemoAvailabilityUpdate) => setDemoAvailabilityService(update),
     onSuccess: (availability) => queryClient.setQueryData([DEMO_BOOKINGS_QUERY_KEY, "availability"], availability),
   });
 };
