@@ -959,6 +959,64 @@ describe("tipos de plan", () => {
   });
 });
 
+describe("solo pedidos manuales (manualOrdersOnly)", () => {
+  it("un plan nuevo arranca sin la marca: carga pedidos de la carta y a mano, como siempre", () => {
+    expect(getPlanFormDefaults().manualOrdersOnly).toBe(false);
+  });
+
+  it("en la edición toma la marca del plan", () => {
+    expect(getPlanFormDefaults(makePlan({ manualOrdersOnly: true })).manualOrdersOnly).toBe(true);
+    expect(getPlanFormDefaults(makePlan({ manualOrdersOnly: false })).manualOrdersOnly).toBe(false);
+  });
+
+  it("un plan de un backend que todavía no trae la marca se abre sin ella", () => {
+    const { manualOrdersOnly: _omitted, ...withoutFlag } = makePlan();
+
+    expect(getPlanFormDefaults(withoutFlag as Plan).manualOrdersOnly).toBe(false);
+  });
+
+  it("el esquema la acepta encendida y apagada, al crear y al editar, y exige que sea un booleano", () => {
+    for (const schema of [createPlanSchema, editPlanSchema]) {
+      expect(schema.safeParse(makeValues({ manualOrdersOnly: true })).success).toBe(true);
+      expect(schema.safeParse(makeValues({ manualOrdersOnly: false })).success).toBe(true);
+      expect(errorsOf(schema, { ...makeValues(), manualOrdersOnly: "yes" })).toHaveProperty("manualOrdersOnly");
+    }
+  });
+
+  it("no es un error combinarla con cocina, salón o mesas: el formulario solo avisa", () => {
+    const values = makeValues({ manualOrdersOnly: true, includedModules: ["ORDERS", "KITCHEN", "SALON", "TABLES"] });
+
+    expect(createPlanSchema.safeParse(values).success).toBe(true);
+    expect(editPlanSchema.safeParse(values).success).toBe(true);
+  });
+
+  it("el alta y la edición mandan la marca, también apagada", () => {
+    expect(buildCreatePlanPayload(makeValues({ manualOrdersOnly: true }))).toHaveProperty("manualOrdersOnly", true);
+    expect(buildCreatePlanPayload(makeValues())).toHaveProperty("manualOrdersOnly", false);
+    expect(buildUpdatePlanPayload(makeValues({ manualOrdersOnly: true }))).toHaveProperty("manualOrdersOnly", true);
+    expect(buildUpdatePlanPayload(makeValues({ manualOrdersOnly: false }))).toHaveProperty("manualOrdersOnly", false);
+  });
+
+  it("guardar un plan sin tocar nada devuelve la marca que traía", () => {
+    const plan = makePlan({ manualOrdersOnly: true });
+
+    expect(buildUpdatePlanPayload(getPlanFormDefaults(plan))).toHaveProperty("manualOrdersOnly", true);
+  });
+
+  it("el plan BASIC se arma con solo Pedidos y caja y la marca encendida, sin tocar el resto", () => {
+    const basic = makePlan({ planType: "BASIC", displayName: "Basic", manualOrdersOnly: false });
+    const values = { ...getPlanFormDefaults(basic), manualOrdersOnly: true, includedModules: ["ORDERS" as const] };
+
+    expect(editPlanSchema.safeParse(values).success).toBe(true);
+    expect(haveModulesChanged(values, basic)).toBe(true);
+    expect(buildUpdatePlanPayload(values, { modulesTouched: true })).toMatchObject({
+      includedModules: ["ORDERS"],
+      manualOrdersOnly: true,
+      deliveryEnabled: true,
+    });
+  });
+});
+
 describe("página de precios en el esquema", () => {
   it("acepta cualquier combinación de funciones, también ninguna", () => {
     for (const pricingFeatures of [[], ["QR"], ["SPLIT", "QR"]] as const) {

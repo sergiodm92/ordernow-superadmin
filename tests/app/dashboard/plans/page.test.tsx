@@ -202,6 +202,7 @@ describe("PlansPage: editar manda `active` al servicio", () => {
       maxOptionGroups: 30,
       maxPromotions: 30,
       deliveryEnabled: true,
+      manualOrdersOnly: false,
       monthlyPriceUsd: 9.99,
       yearlyPriceUsd: 99.9,
       monthlyPriceArs: 29900,
@@ -328,6 +329,30 @@ describe("PlansPage: crear", () => {
     expect(service.updatePlanService).not.toHaveBeenCalled();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Plan creado"));
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("crea el plan BASIC que solo carga pedidos a mano: manda la marca y solo Pedidos y caja", async () => {
+    const ui = renderPage();
+    await screen.findByText("Pro", { selector: "td" });
+
+    await ui.click(screen.getByRole("button", { name: "Nuevo plan" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await ui.click(dialog.getByRole("combobox", { name: "Tipo de plan" }));
+    await ui.click(await screen.findByRole("option", { name: "BASIC" }));
+    await ui.type(dialog.getByLabelText("Nombre"), "Basico");
+    await ui.type(dialog.getByLabelText("Descripción"), "Carga pedidos a mano");
+    for (const module of ["Comandas y cocina", "Salón", "Mesas y mozos"]) {
+      await ui.click(dialog.getByRole("switch", { name: module }));
+    }
+    await ui.click(dialog.getByRole("switch", { name: "Solo pedidos manuales" }));
+    await ui.click(dialog.getByRole("button", { name: "Crear plan" }));
+
+    await waitFor(() => expect(service.createPlanService).toHaveBeenCalledTimes(1));
+    expect(service.createPlanService.mock.calls[0][0]).toMatchObject({
+      planType: "BASIC",
+      includedModules: ["ORDERS"],
+      manualOrdersOnly: true,
+    });
   });
 });
 

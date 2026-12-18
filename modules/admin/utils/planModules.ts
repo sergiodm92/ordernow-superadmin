@@ -39,6 +39,21 @@ export const PLAN_NO_MODULES_NOTE =
 /** The short name of a plan with no modules, for the plans table. */
 export const PLAN_ONLINE_MENU_ONLY_LABEL = "Solo carta online";
 
+/** The name of the plan flag `manualOrdersOnly`: the switch in the plan dialog and the label in the plans table. */
+export const PLAN_MANUAL_ORDERS_ONLY_LABEL = "Solo pedidos manuales";
+
+/**
+ * What `manualOrdersOnly` means for the restaurants on the plan: the staff loads the orders by hand, so the public menu is
+ * browse-only (no orders from diners), nothing is charged online and the full-operation areas are left out.
+ */
+export const PLAN_MANUAL_ORDERS_ONLY_HINT =
+  "El restaurante carga los pedidos a mano: la carta pública es solo para ver (los comensales no piden), " +
+  "no hay pagos online y no incluye stock, proveedores, usuarios del personal, clientes ni estadísticas.";
+
+/** Shown when the plan is manual-only and also includes kitchen, salon or tables (see `hasOrdersDependentModules`). */
+export const PLAN_MANUAL_ORDERS_ONLY_MODULES_WARNING =
+  "Este plan solo carga pedidos a mano: no suma cocina, salón ni mesas. Conviene dejar incluido solo Pedidos y caja.";
+
 /** The modules of a list in `PLAN_MODULES` order, without repeats or values this app does not know. */
 export function toCanonicalPlanModules(modules: readonly string[]): PlanModule[] {
   return PLAN_MODULES.filter((module) => modules.includes(module));
@@ -64,7 +79,12 @@ export function getPlanModuleLabels(modules: readonly string[] | null | undefine
  * 400 `ordersRequiredForModules` to. An empty list, or one with only ORDERS, is fine.
  */
 export function isMissingOrdersModule(modules: readonly string[]): boolean {
-  return !modules.includes("ORDERS") && ORDERS_DEPENDENT_MODULES.some((module) => modules.includes(module));
+  return !modules.includes("ORDERS") && hasOrdersDependentModules(modules);
+}
+
+/** True when the list includes KITCHEN, SALON or TABLES: what a manual-only plan does not add (see `PLAN_MANUAL_ORDERS_ONLY_MODULES_WARNING`). */
+export function hasOrdersDependentModules(modules: readonly string[]): boolean {
+  return ORDERS_DEPENDENT_MODULES.some((module) => modules.includes(module));
 }
 
 /**

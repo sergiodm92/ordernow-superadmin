@@ -16,7 +16,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Info } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -45,11 +45,15 @@ import { getApiFieldError } from "../../utils/apiError";
 import { codesListedBy, plansBelow } from "../../utils/planChain";
 import { pricingFeatureCodes } from "../../utils/pricingFeatures";
 import {
+  PLAN_MANUAL_ORDERS_ONLY_HINT,
+  PLAN_MANUAL_ORDERS_ONLY_LABEL,
+  PLAN_MANUAL_ORDERS_ONLY_MODULES_WARNING,
   PLAN_MODULES,
   PLAN_MODULE_INFO,
   PLAN_MODULES_NOT_INCLUDED_NOTE,
   PLAN_NO_MODULES_NOTE,
   type PlanModule,
+  hasOrdersDependentModules,
   normalizePlanModules,
   setPlanModule,
 } from "../../utils/planModules";
@@ -224,6 +228,40 @@ function PlanModulesField({
         );
       }}
     />
+  );
+}
+
+/**
+ * The "Solo pedidos manuales" switch: the restaurants on the plan load the orders by hand (browse-only public menu, no online
+ * payments, no stock, suppliers, staff users, customers or statistics). It does not touch the module list, so a plan that
+ * has KITCHEN, SALON or TABLES ticked together with it gets a warning (not an error: the plan can still be saved).
+ */
+function ManualOrdersOnlyField({ form }: { form: UseFormReturn<PlanFormValues> }) {
+  const manualOrdersOnly = form.watch("manualOrdersOnly");
+  const includedModules = form.watch("includedModules");
+  return (
+    <div className="space-y-3">
+      <FormField
+        control={form.control}
+        name="manualOrdersOnly"
+        render={({ field }) => (
+          <FormItem className={SWITCH_ROW_CLASS}>
+            <div className="space-y-0.5">
+              <FormLabel>{PLAN_MANUAL_ORDERS_ONLY_LABEL}</FormLabel>
+              <FormDescription>{PLAN_MANUAL_ORDERS_ONLY_HINT}</FormDescription>
+            </div>
+            <FormControl>
+              <Switch checked={field.value} onCheckedChange={field.onChange} />
+            </FormControl>
+          </FormItem>
+        )}
+      />
+      {manualOrdersOnly && hasOrdersDependentModules(includedModules) && (
+        <InlineNotice tone="warning" role="note" icon={AlertTriangle}>
+          {PLAN_MANUAL_ORDERS_ONLY_MODULES_WARNING}
+        </InlineNotice>
+      )}
+    </div>
   );
 }
 
@@ -503,6 +541,8 @@ export function PlanDialog(props: PlanDialogProps) {
             control={form.control}
             listMissing={!!plan && normalizePlanModules(plan.includedModules) === undefined}
           />
+
+          <ManualOrdersOnlyField form={form} />
 
           <FormField
             control={form.control}

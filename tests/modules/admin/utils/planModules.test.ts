@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   ORDERS_DEPENDENT_MODULES,
+  PLAN_MANUAL_ORDERS_ONLY_HINT,
+  PLAN_MANUAL_ORDERS_ONLY_LABEL,
+  PLAN_MANUAL_ORDERS_ONLY_MODULES_WARNING,
   PLAN_MODULES,
   PLAN_MODULE_INFO,
   PLAN_MODULES_NOT_INCLUDED_NOTE,
   PLAN_NO_MODULES_NOTE,
   getPlanModuleLabels,
+  hasOrdersDependentModules,
   isMissingOrdersModule,
   normalizePlanModules,
   setPlanModule,
@@ -127,6 +131,32 @@ describe("isMissingOrdersModule", () => {
 
   it("ignores values it does not know", () => {
     expect(isMissingOrdersModule(["FUTURE"])).toBe(false);
+  });
+});
+
+describe("hasOrdersDependentModules", () => {
+  it.each([[["KITCHEN"]], [["SALON"]], [["TABLES"]], [["ORDERS", "KITCHEN"]], [["ORDERS", "KITCHEN", "SALON", "TABLES"]]])(
+    "is true for %j",
+    (modules) => {
+      expect(hasOrdersDependentModules(modules)).toBe(true);
+    }
+  );
+
+  it.each([[[]], [["ORDERS"]], [["FUTURE"]]])("is false for %j: nothing beyond Pedidos y caja", (modules) => {
+    expect(hasOrdersDependentModules(modules)).toBe(false);
+  });
+});
+
+describe("the manual-orders-only texts", () => {
+  it("names the flag and says what it leaves out, in Spanish", () => {
+    expect(PLAN_MANUAL_ORDERS_ONLY_LABEL).toBe("Solo pedidos manuales");
+    expect(PLAN_MANUAL_ORDERS_ONLY_HINT).toMatch(/carga los pedidos a mano/);
+    expect(PLAN_MANUAL_ORDERS_ONLY_HINT).toMatch(/pagos online/);
+    expect(PLAN_MANUAL_ORDERS_ONLY_HINT).toMatch(/stock, proveedores, usuarios del personal, clientes ni estadísticas/);
+  });
+
+  it("warns that the plan adds no kitchen, salon or tables", () => {
+    expect(PLAN_MANUAL_ORDERS_ONLY_MODULES_WARNING).toContain("Este plan solo carga pedidos a mano: no suma cocina, salón ni mesas");
   });
 });
 

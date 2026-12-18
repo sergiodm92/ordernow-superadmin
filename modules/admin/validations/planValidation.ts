@@ -147,6 +147,12 @@ const planFieldsShape = {
   unlimitedPromotions: z.boolean(),
   deliveryEnabled: z.boolean(),
   /**
+   * The restaurants on the plan load the orders by hand: browse-only public menu, no online payments, no stock,
+   * suppliers, staff users, customers or statistics. Any module list is valid with it (see `PlanDialog` for the warning
+   * about KITCHEN, SALON and TABLES).
+   */
+  manualOrdersOnly: z.boolean(),
+  /**
    * Modules the plan includes. Any subset is valid, including none (a plan with no modules: online
    * menu only), as long as KITCHEN, SALON and TABLES come with ORDERS (see `refineModules`).
    */
@@ -310,6 +316,7 @@ export function getPlanFormDefaults(plan?: Plan, catalogCodes?: readonly string[
     unlimitedOptionGroups: plan?.maxOptionGroups === -1,
     unlimitedPromotions: plan?.maxPromotions === -1,
     deliveryEnabled: plan?.deliveryEnabled ?? false,
+    manualOrdersOnly: plan?.manualOrdersOnly ?? false,
     includedModules: normalizePlanModules(plan?.includedModules) ?? [...PLAN_MODULES],
     monthlyPriceUsd: plan?.monthlyPriceUsd ?? 0,
     yearlyPriceUsd: plan?.yearlyPriceUsd ?? 0,
@@ -368,6 +375,7 @@ function buildPlanFields(values: PlanFormValues, { catalogCodes, coveredCodes }:
     maxOptionGroups: toLimit(values.maxOptionGroups, values.unlimitedOptionGroups),
     maxPromotions: toLimit(values.maxPromotions, values.unlimitedPromotions),
     deliveryEnabled: values.deliveryEnabled,
+    manualOrdersOnly: values.manualOrdersOnly,
     monthlyPriceUsd: values.monthlyPriceUsd,
     yearlyPriceUsd: values.yearlyPriceUsd,
     monthlyPriceArs: parseArsPriceInput(values.monthlyPriceArs),

@@ -119,6 +119,7 @@ describe("PlanDialog en modo edición", () => {
       maxOptionGroups: 30,
       maxPromotions: 30,
       deliveryEnabled: true,
+      manualOrdersOnly: false,
       monthlyPriceUsd: 9.99,
       yearlyPriceUsd: 99.9,
       monthlyPriceArs: 29900,
@@ -1334,6 +1335,168 @@ describe("PlanDialog: módulos incluidos", () => {
 
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
       expect(lastPayload(onSubmit)).toHaveProperty("includedModules", ["ORDERS", "KITCHEN", "TABLES"]);
+    });
+  });
+});
+
+describe("PlanDialog: solo pedidos manuales", () => {
+  const SWITCH = "Solo pedidos manuales";
+  const WARNING = /Este plan solo carga pedidos a mano: no suma cocina, salón ni mesas/;
+  const manualSwitch = () => screen.findByRole("switch", { name: SWITCH });
+  const moduleSwitch = (label: string) => screen.findByRole("switch", { name: label });
+
+  it("es un interruptor entre los módulos y el de delivery, con una ayuda que dice qué deja afuera", async () => {
+    renderEdit();
+
+    const toggle = await manualSwitch();
+    const group = screen.getByRole("group", { name: "Módulos incluidos" });
+    const delivery = screen.getByRole("switch", { name: "Delivery" });
+    expect(group.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle.compareDocumentPosition(delivery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle).toHaveAccessibleDescription(/El restaurante carga los pedidos a mano/);
+    expect(toggle).toHaveAccessibleDescription(/la carta pública es solo para ver/);
+    expect(toggle).toHaveAccessibleDescription(/no hay pagos online/);
+    expect(toggle).toHaveAccessibleDescription(/stock, proveedores, usuarios del personal, clientes ni estadísticas/);
+  });
+
+  describe("en la edición", () => {
+    it("se abre apagado en un plan común y guardar sin tocar lo conserva", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ manualOrdersOnly: false }));
+
+      expect(await manualSwitch()).toHaveAttribute("aria-checked", "false");
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("manualOrdersOnly", false);
+    });
+
+    it("se abre encendido en un plan que solo carga pedidos a mano y guardar sin tocar lo conserva", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["ORDERS"], manualOrdersOnly: true }));
+
+      expect(await manualSwitch()).toHaveAttribute("aria-checked", "true");
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("manualOrdersOnly", true);
+    });
+
+    it("un plan de un backend que todavía no trae la marca se abre apagado", async () => {
+      const legacy = makePlan();
+      delete (legacy as Partial<Plan>).manualOrdersOnly;
+      renderEdit(legacy);
+
+      expect(await manualSwitch()).toHaveAttribute("aria-checked", "false");
+    });
+
+    it("encenderlo en un plan común se guarda como manualOrdersOnly=true", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["ORDERS"] }));
+
+      await user.click(await manualSwitch());
+      expect(await manualSwitch()).toHaveAttribute("aria-checked", "true");
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("manualOrdersOnly", true);
+    });
+
+    it("apagarlo en un plan que lo tenía encendido manda manualOrdersOnly=false", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ includedModules: ["ORDERS"], manualOrdersOnly: true }));
+
+      await user.click(await manualSwitch());
+      expect(await manualSwitch()).toHaveAttribute("aria-checked", "false");
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("manualOrdersOnly", false);
+    });
+
+    it("armar el plan BASIC: solo Pedidos y caja y la marca encendida viajan juntos, sin avisos", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ planType: "BASIC", displayName: "Basic" }));
+
+      for (const label of ["Comandas y cocina", "Salón", "Mesas y mozos"]) await user.click(await moduleSwitch(label));
+      await user.click(await manualSwitch());
+      expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+      await submitEdit(user);
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toMatchObject({ includedModules: ["ORDERS"], manualOrdersOnly: true });
+    });
+  });
+
+  describe("en el alta", () => {
+    const fillCreateForm = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole("button", { name: "Abrir" }));
+      await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
+      await user.click(await screen.findByRole("option", { name: "BASIC" }));
+      await user.type(screen.getByLabelText("Nombre"), "Basic");
+      await user.type(screen.getByLabelText("Descripción"), "Carga pedidos a mano");
+    };
+
+    it("un plan nuevo arranca apagado y lo manda en false", async () => {
+      const { onSubmit, user } = renderCreate();
+
+      await fillCreateForm(user);
+      expect(await manualSwitch()).toHaveAttribute("aria-checked", "false");
+      await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("manualOrdersOnly", false);
+    });
+
+    it("encendido, el alta manda manualOrdersOnly=true", async () => {
+      const { onSubmit, user } = renderCreate();
+
+      await fillCreateForm(user);
+      await user.click(await manualSwitch());
+      await user.click(screen.getByRole("button", { name: "Crear plan" }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toHaveProperty("manualOrdersOnly", true);
+    });
+  });
+
+  describe("el aviso de cocina, salón y mesas", () => {
+    it("no aparece mientras el interruptor está apagado, aunque el plan tenga los cuatro módulos", async () => {
+      renderEdit(makePlan({ manualOrdersOnly: false }));
+
+      await manualSwitch();
+      expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+    });
+
+    it("aparece al encenderlo con cocina, salón o mesas incluidos, y no impide guardar", async () => {
+      const { onSubmit, user } = renderEdit(makePlan({ manualOrdersOnly: false }));
+
+      await user.click(await manualSwitch());
+
+      expect(await screen.findByText(WARNING)).toBeInTheDocument();
+      await submitEdit(user);
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(lastPayload(onSubmit)).toMatchObject({ manualOrdersOnly: true });
+    });
+
+    it("aparece con uno solo de los tres módulos, y se va al apagar ese módulo", async () => {
+      const { user } = renderEdit(makePlan({ includedModules: ["ORDERS", "SALON"], manualOrdersOnly: true }));
+
+      expect(await screen.findByText(WARNING)).toBeInTheDocument();
+      await user.click(await moduleSwitch("Salón"));
+
+      await waitFor(() => expect(screen.queryByText(WARNING)).not.toBeInTheDocument());
+    });
+
+    it("no aparece en un plan con solo Pedidos y caja", async () => {
+      renderEdit(makePlan({ includedModules: ["ORDERS"], manualOrdersOnly: true }));
+
+      await manualSwitch();
+      expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+    });
+
+    it("se va al apagar el interruptor", async () => {
+      const { user } = renderEdit(makePlan({ manualOrdersOnly: true }));
+
+      expect(await screen.findByText(WARNING)).toBeInTheDocument();
+      await user.click(await manualSwitch());
+
+      await waitFor(() => expect(screen.queryByText(WARNING)).not.toBeInTheDocument());
     });
   });
 });

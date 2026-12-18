@@ -577,3 +577,57 @@ describe("PlansTable: módulos en el detalle", () => {
     expect(dialog.queryByText("Comandas y cocina")).not.toBeInTheDocument();
   });
 });
+
+describe("PlansTable: solo pedidos manuales", () => {
+  const manualBasic = () =>
+    makePlan({ id: 2, displayName: "Basico", planType: "BASIC", includedModules: ["ORDERS"], manualOrdersOnly: true });
+
+  it('un plan que solo carga pedidos a mano lleva la etiqueta "Solo pedidos manuales" junto a sus módulos', () => {
+    render(<PlansTable plans={[manualBasic()]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    const row = rowOf("Basico");
+    expect(within(row).getByText("1 de 4 módulos")).toBeInTheDocument();
+    const label = within(row).getByText("Solo pedidos manuales");
+    expect(label).toHaveAttribute("data-tone", "info");
+    expect(label.parentElement).toHaveAttribute("title", expect.stringMatching(/carga los pedidos a mano.*pagos online/));
+  });
+
+  it("un plan común, y uno de una respuesta que no trae la marca, no llevan la etiqueta", () => {
+    const legacy = makePlan({ id: 3, displayName: "Antiguo" });
+    delete (legacy as Partial<Plan>).manualOrdersOnly;
+    render(
+      <PlansTable
+        plans={[makePlan({ id: 1, displayName: "Comun", manualOrdersOnly: false }), legacy]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    expect(within(rowOf("Comun")).queryByText("Solo pedidos manuales")).not.toBeInTheDocument();
+    expect(within(rowOf("Antiguo")).queryByText("Solo pedidos manuales")).not.toBeInTheDocument();
+    expect(rowOf("Antiguo").textContent).not.toMatch(/NaN|undefined|null/);
+  });
+
+  const openDetail = async (plan: Plan) => {
+    const user = userEvent.setup();
+    render(<PlansTable plans={[plan]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    await user.click(within(rowOf(plan.displayName)).getAllByRole("button")[0]);
+    return within(await screen.findByRole("dialog"));
+  };
+
+  it("el detalle del plan explica qué deja afuera", async () => {
+    const dialog = await openDetail(manualBasic());
+
+    expect(dialog.getByRole("heading", { name: "Solo pedidos manuales" })).toBeInTheDocument();
+    expect(dialog.getByText(/la carta pública es solo para ver/)).toBeInTheDocument();
+    expect(dialog.getByText(/stock, proveedores, usuarios del personal, clientes ni estadísticas/)).toBeInTheDocument();
+  });
+
+  it("el detalle de un plan común no dice nada de pedidos manuales", async () => {
+    const dialog = await openDetail(makePlan({ manualOrdersOnly: false }));
+
+    expect(dialog.getByText("Módulos incluidos")).toBeInTheDocument();
+    expect(dialog.queryByRole("heading", { name: "Solo pedidos manuales" })).not.toBeInTheDocument();
+    expect(dialog.queryByText(/la carta pública es solo para ver/)).not.toBeInTheDocument();
+  });
+});

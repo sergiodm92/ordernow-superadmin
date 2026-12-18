@@ -17,6 +17,8 @@ import { StatusPill } from "@/components/common/StatusPill";
 import { Plan } from "../../types/plan";
 import { formatArsPrice, formatUsdPrice } from "../../utils/formatPrice";
 import {
+  PLAN_MANUAL_ORDERS_ONLY_HINT,
+  PLAN_MANUAL_ORDERS_ONLY_LABEL,
   PLAN_MODULES,
   PLAN_MODULE_INFO,
   PLAN_NO_MODULES_NOTE,
@@ -149,6 +151,23 @@ function PlanModulesPill({ modules }: { modules: readonly string[] | undefined }
   );
 }
 
+/**
+ * The modules pill and, under it, the label of a plan whose restaurants only load orders by hand (`manualOrdersOnly`):
+ * the tooltip says what that leaves out. A plan that does not say (an older backend) shows no label.
+ */
+function PlanModulesCell({ plan }: { plan: Plan }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <PlanModulesPill modules={plan.includedModules} />
+      {plan.manualOrdersOnly === true && (
+        <span title={PLAN_MANUAL_ORDERS_ONLY_HINT}>
+          <StatusPill tone="info">{PLAN_MANUAL_ORDERS_ONLY_LABEL}</StatusPill>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Every module with whether the plan includes it. A response without the list shows "Sin dato" instead. */
 function PlanModulesDetail({ modules }: { modules: readonly string[] | undefined }) {
   const included = normalizePlanModules(modules);
@@ -226,7 +245,7 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
     {
       key: "includedModules",
       label: "Módulos",
-      render: (plan) => <PlanModulesPill modules={plan.includedModules} />,
+      render: (plan) => <PlanModulesCell plan={plan} />,
     },
     {
       key: "deliveryEnabled",
@@ -338,6 +357,12 @@ export function PlansTable({ plans = [], isLoading = false, onEdit, onDelete }: 
                 <h4 className="mb-2 text-sm font-medium text-zinc-900 dark:text-white">Módulos incluidos</h4>
                 <PlanModulesDetail modules={selectedPlan.includedModules} />
               </div>
+              {selectedPlan.manualOrdersOnly === true && (
+                <div>
+                  <h4 className={DETAIL_LABEL_CLASS}>{PLAN_MANUAL_ORDERS_ONLY_LABEL}</h4>
+                  <p className="text-sm text-muted-foreground">{PLAN_MANUAL_ORDERS_ONLY_HINT}</p>
+                </div>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <h4 className={DETAIL_LABEL_CLASS}>Delivery</h4>

@@ -15,6 +15,7 @@ export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
   maxOptionGroups: 30,
   maxPromotions: 30,
   deliveryEnabled: true,
+  manualOrdersOnly: false,
   includedModules: ["ORDERS", "KITCHEN", "SALON", "TABLES"],
   recommended: false,
   sellable: true,

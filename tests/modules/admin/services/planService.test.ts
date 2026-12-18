@@ -124,6 +124,14 @@ describe("updatePlanService", () => {
     expect(api.put.mock.calls[0][1]).toEqual(body);
   });
 
+  it("manda la marca de solo pedidos manuales, también apagada: es la orden de volver a aceptar los de la carta", async () => {
+    await updatePlanService({ id: 3, manualOrdersOnly: true });
+    await updatePlanService({ id: 3, manualOrdersOnly: false });
+
+    expect(api.put.mock.calls[0][1]).toEqual({ manualOrdersOnly: true });
+    expect(api.put.mock.calls[1][1]).toEqual({ manualOrdersOnly: false });
+  });
+
   it("devuelve el plan del sobre { data } de la respuesta", async () => {
     await expect(updatePlanService(update)).resolves.toEqual(savedPlan);
   });
@@ -143,6 +151,12 @@ describe("createPlanService", () => {
     await createPlanService({ ...createDto, includedModules: [] });
 
     expect(api.post.mock.calls[0][1]).toHaveProperty("includedModules", []);
+  });
+
+  it("manda la marca de solo pedidos manuales", async () => {
+    await createPlanService({ ...createDto, manualOrdersOnly: true });
+
+    expect(api.post.mock.calls[0][1]).toHaveProperty("manualOrdersOnly", true);
   });
 
   it("manda lo que dice la página de precios", async () => {
