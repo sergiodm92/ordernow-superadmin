@@ -791,14 +791,14 @@ describe("PlanDialog en modo alta", () => {
     });
   });
 
-  it("ofrece también el tipo LIGHT, que el alta no tenía", async () => {
+  it("ofrece los cinco tipos en orden de nivel, con BASIC debajo de LIGHT", async () => {
     const { user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
     await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
 
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
-    expect(options).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+    expect(options).toEqual(["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]);
   });
 
   it("nace a la venta, sin recomendar, con todas las funciones del catálogo, sin soporte y sin extras", async () => {
@@ -872,13 +872,13 @@ describe("PlanDialog en modo alta", () => {
     });
   });
 
-  it("offers LIGHT between FREE and BASIC and creates a LIGHT plan", async () => {
+  it("offers LIGHT between BASIC and PRO and creates a LIGHT plan", async () => {
     const { onSubmit, user } = renderCreate();
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
     await user.click(await screen.findByRole("combobox", { name: "Tipo de plan" }));
     const options = await screen.findAllByRole("option");
-    expect(options.map((option) => option.textContent)).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+    expect(options.map((option) => option.textContent)).toEqual(["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]);
     await user.click(screen.getByRole("option", { name: "LIGHT" }));
     await user.type(screen.getByLabelText("Nombre"), "Light");
     await user.type(screen.getByLabelText("Descripción"), "Plan de entrada");

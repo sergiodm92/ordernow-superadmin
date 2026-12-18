@@ -12,6 +12,14 @@ describe("plansBelow", () => {
     expect(plansBelow([pro, light, free], "PRO").map((plan) => plan.planType)).toEqual(["FREE", "LIGHT"]);
   });
 
+  it("puts BASIC under LIGHT: BASIC only has FREE below it, and LIGHT has both", () => {
+    const manualBasic = makePlan({ id: 6, planType: "BASIC", displayName: "Basic", pricingFeatures: ["PROMOTIONS"] });
+
+    expect(plansBelow([light, manualBasic, free], "BASIC").map((plan) => plan.planType)).toEqual(["FREE"]);
+    expect(plansBelow([light, manualBasic, free], "LIGHT").map((plan) => plan.planType)).toEqual(["FREE", "BASIC"]);
+    expect(plansBelow([light, manualBasic, free, pro], "PRO").map((plan) => plan.planType)).toEqual(["FREE", "BASIC", "LIGHT"]);
+  });
+
   it("is empty for the first plan and for a type that is not one of the tiers", () => {
     expect(plansBelow([free, light], "FREE")).toEqual([]);
     expect(plansBelow([free, light], "MYSTERY")).toEqual([]);

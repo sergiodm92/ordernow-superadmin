@@ -143,16 +143,16 @@ export const makeLockedBilling = (overrides: Partial<EstablishmentBilling> = {},
 
 /**
  * The billing of a restaurant nothing covered where the FREE plan is on: ACTIVE on the FREE plan (`source` FREE_PLAN), with
- * no payment, no end date and no `lastPlanType` (the backend only sends that one when LOCKED). LIGHT is the cheapest plan
- * on the price list, so a form that suggested "the first plan with a price" would pick it.
+ * no payment, no end date and no `lastPlanType` (the backend only sends that one when LOCKED). BASIC, the lowest paid tier, is
+ * the first plan on the price list, so a form that suggested "the first plan with a price" would pick it.
  */
 export const makeFreePlanBilling = (overrides: Partial<EstablishmentBilling> = {}): EstablishmentBilling =>
   makeBilling({
     entitlement: { state: "ACTIVE", source: "FREE_PLAN", planType: "FREE", lastPlanType: null, coveredUntil: null, subscriptionId: null, paymentId: null, grantId: null },
     quote: {
       prices: [
-        { planType: "LIGHT", displayName: "Light", monthlyPriceArs: 10000 },
         { planType: "BASIC", displayName: "Basic", monthlyPriceArs: 20000 },
+        { planType: "LIGHT", displayName: "Light", monthlyPriceArs: 10000 },
         { planType: "PRO", displayName: "Pro", monthlyPriceArs: 50000 },
         { planType: "ENTERPRISE", displayName: "Enterprise", monthlyPriceArs: null },
       ],

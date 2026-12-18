@@ -243,12 +243,14 @@ describe("ConfirmPaymentClaimDialog", () => {
     const monthsField = () => screen.getByLabelText("Meses que paga") as HTMLInputElement;
     const requestedRow = () => screen.getByText("Plan que pidió", { selector: "dt" }).nextElementSibling as HTMLElement;
 
-    // The quote lists the ACTIVE paid plans only: LIGHT is in it once the super admin activated it.
-    const withLightActive = (base = makeBilling()) =>
-      ({
+    // The quote lists the ACTIVE paid plans only, lowest tier first: LIGHT is in it, after BASIC, once the super admin activated it.
+    const withLightActive = (base = makeBilling()) => {
+      const [lowest, ...higher] = base.quote.prices;
+      return {
         ...base,
-        quote: { ...base.quote, prices: [{ planType: "LIGHT", displayName: "Light", monthlyPriceArs: 10000 }, ...base.quote.prices] },
-      }) as ReturnType<typeof makeBilling>;
+        quote: { ...base.quote, prices: [lowest, { planType: "LIGHT", displayName: "Light", monthlyPriceArs: 10000 }, ...higher] },
+      } as ReturnType<typeof makeBilling>;
+    };
 
     it("shows the plan and the months it asked for in the summary", async () => {
       billing.getEstablishmentBillingService.mockResolvedValue(withLightActive());

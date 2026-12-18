@@ -27,7 +27,7 @@ beforeEach(() => {
 describe("usePlans", () => {
   // GET /plans no ordena y Postgres devuelve la fila recién actualizada al final: sin orden fijo,
   // el plan que se acaba de editar saltaba al fondo de la tabla.
-  it("entrega los planes en orden FREE, LIGHT, BASIC, PRO, ENTERPRISE, venga como venga del backend", async () => {
+  it("entrega los planes en orden FREE, BASIC, LIGHT, PRO, ENTERPRISE, venga como venga del backend", async () => {
     services.getPlansService.mockResolvedValue([
       makePlan({ id: 2, planType: "BASIC" }),
       makePlan({ id: 5, planType: "LIGHT" }),
@@ -41,8 +41,8 @@ describe("usePlans", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.plans.map((plan) => plan.planType)).toEqual([
       "FREE",
-      "LIGHT",
       "BASIC",
+      "LIGHT",
       "PRO",
       "ENTERPRISE",
     ]);

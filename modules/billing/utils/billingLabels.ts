@@ -17,7 +17,7 @@ import type {
 export { planTypeLabel };
 
 /** The plans a restaurant can pay for, lowest tier first (FREE is not sold: it is a fallback, never charged). */
-export const BILLABLE_PLAN_TYPES: readonly BillablePlanType[] = ["LIGHT", "BASIC", "PRO", "ENTERPRISE"];
+export const BILLABLE_PLAN_TYPES: readonly BillablePlanType[] = ["BASIC", "LIGHT", "PRO", "ENTERPRISE"];
 
 // ---- Payments ----
 

@@ -5,7 +5,7 @@ import { makePlan } from "../../../helpers/plans";
 const types = (plans: { planType: string }[]) => plans.map((plan) => plan.planType);
 
 describe("sortPlans", () => {
-  it("ordena por nivel: FREE, LIGHT, BASIC, PRO, ENTERPRISE", () => {
+  it("ordena por nivel: FREE, BASIC, LIGHT, PRO, ENTERPRISE", () => {
     const sorted = sortPlans([
       makePlan({ id: 4, planType: "ENTERPRISE" }),
       makePlan({ id: 2, planType: "BASIC" }),
@@ -14,27 +14,27 @@ describe("sortPlans", () => {
       makePlan({ id: 5, planType: "LIGHT" }),
     ]);
 
-    expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+    expect(types(sorted)).toEqual(["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]);
   });
 
-  it("LIGHT goes between FREE and BASIC whatever its id is (a freshly seeded plan has the highest one)", () => {
+  it("BASIC goes below LIGHT whatever their ids are (BASIC, the plan that only loads orders by hand, is the lowest paid tier)", () => {
     const sorted = sortPlans([
-      makePlan({ id: 9, planType: "LIGHT" }),
-      makePlan({ id: 2, planType: "BASIC" }),
+      makePlan({ id: 2, planType: "LIGHT" }),
+      makePlan({ id: 9, planType: "BASIC" }),
       makePlan({ id: 1, planType: "FREE" }),
     ]);
 
-    expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC"]);
+    expect(types(sorted)).toEqual(["FREE", "BASIC", "LIGHT"]);
   });
 
-  it("LIGHT va entre FREE y BASIC", () => {
+  it("BASIC va entre FREE y LIGHT, venga como venga del backend", () => {
     const sorted = sortPlans([
+      makePlan({ id: 9, planType: "LIGHT" }),
       makePlan({ id: 5, planType: "BASIC" }),
-      makePlan({ id: 9, planType: "LIGHT" }),
       makePlan({ id: 1, planType: "FREE" }),
     ]);
 
-    expect(types(sorted)).toEqual(["FREE", "LIGHT", "BASIC"]);
+    expect(types(sorted)).toEqual(["FREE", "BASIC", "LIGHT"]);
   });
 
   it("no depende del id: un plan recreado (id más alto) sigue en su lugar", () => {

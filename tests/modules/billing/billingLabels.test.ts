@@ -9,14 +9,14 @@ import {
 } from "@/modules/billing/utils/billingLabels";
 
 describe("BILLABLE_PLAN_TYPES", () => {
-  it("lists the paid plans lowest tier first, LIGHT included and FREE left out", () => {
-    expect([...BILLABLE_PLAN_TYPES]).toEqual(["LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  it("lists the paid plans lowest tier first, BASIC below LIGHT and FREE left out", () => {
+    expect([...BILLABLE_PLAN_TYPES]).toEqual(["BASIC", "LIGHT", "PRO", "ENTERPRISE"]);
   });
 });
 
 describe("planTypeLabel", () => {
   it("names every plan type, FREE and LIGHT included", () => {
-    expect(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"].map(planTypeLabel)).toEqual(["Free", "Light", "Basic", "Pro", "Enterprise"]);
+    expect(["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"].map(planTypeLabel)).toEqual(["Free", "Basic", "Light", "Pro", "Enterprise"]);
   });
 });
 

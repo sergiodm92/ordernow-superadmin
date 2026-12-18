@@ -61,8 +61,8 @@ const lastBody = () => billing.createGrantsService.mock.calls.at(-1)?.[0];
 // The plans of GET /plans as the seeded database has them: LIGHT exists but is INACTIVE until the super admin turns it on.
 const seededPlans = [
   makePlan({ id: 1, planType: "FREE", displayName: "Free" }),
-  makePlan({ id: 2, planType: "LIGHT", displayName: "Light", active: false }),
-  makePlan({ id: 3, planType: "BASIC", displayName: "Basic" }),
+  makePlan({ id: 2, planType: "BASIC", displayName: "Basic" }),
+  makePlan({ id: 3, planType: "LIGHT", displayName: "Light", active: false }),
   makePlan({ id: 4, planType: "PRO", displayName: "Pro" }),
   makePlan({ id: 5, planType: "ENTERPRISE", displayName: "Enterprise" }),
 ];
@@ -161,12 +161,12 @@ describe("CreateGrantDialog: meses gratis", () => {
     expect(planOptionValues()).not.toContain("FREE");
   });
 
-  it("offers LIGHT, between the placeholder and BASIC, once the super admin activated it, and gives it away", async () => {
+  it("offers LIGHT, between BASIC and PRO, once the super admin activated it, and gives it away", async () => {
     planServices.getPlansService.mockResolvedValue(seededPlans.map((plan) => (plan.planType === "LIGHT" ? { ...plan, active: true } : plan)));
     const ui = renderDialog();
     await waitForChip();
 
-    await waitFor(() => expect(planOptionValues()).toEqual(["", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]));
+    await waitFor(() => expect(planOptionValues()).toEqual(["", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]));
     await ui.selectOptions(planSelect(), "LIGHT");
     await ui.type(reasonField(), "Piloto del plan Light");
     await ui.click(submit());
@@ -188,7 +188,7 @@ describe("CreateGrantDialog: meses gratis", () => {
     renderDialog();
     await waitForChip();
 
-    await waitFor(() => expect(planOptionValues()).toEqual(["", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]));
+    await waitFor(() => expect(planOptionValues()).toEqual(["", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]));
   });
 
   it("a plan that is inactive anyway (it was turned off meanwhile) is refused in Spanish, inside the dialog, not as a raw English toast", async () => {

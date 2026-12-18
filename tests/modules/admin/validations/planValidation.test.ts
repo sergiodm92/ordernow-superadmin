@@ -511,8 +511,8 @@ describe("getPlanFormDefaults", () => {
 });
 
 describe("the LIGHT plan type", () => {
-  it("PLAN_TYPES lists every type lowest tier first, with LIGHT between FREE and BASIC", () => {
-    expect([...PLAN_TYPES]).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  it("PLAN_TYPES lists every type lowest tier first, with LIGHT between BASIC and PRO", () => {
+    expect([...PLAN_TYPES]).toEqual(["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]);
   });
 
   it("is a valid type to create and to edit: no rule limits the plan types", () => {
@@ -954,8 +954,8 @@ describe("módulos incluidos del plan", () => {
 });
 
 describe("tipos de plan", () => {
-  it("incluye LIGHT, entre FREE y BASIC", () => {
-    expect(PLAN_TYPES).toEqual(["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"]);
+  it("incluye BASIC y LIGHT, en ese orden, entre FREE y PRO", () => {
+    expect(PLAN_TYPES).toEqual(["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"]);
   });
 });
 

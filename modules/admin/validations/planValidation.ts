@@ -10,8 +10,11 @@ import {
 import { NO_SUPPORT, SUPPORT_CHOICE_VALUES, fromSupportChoice, toSupportChoice } from "../utils/planContent";
 import { keepCatalogCodes } from "../utils/pricingFeatures";
 
-/** Every plan type the backend knows, lowest tier first: it is also the order of the plans list (see `sortPlans`). */
-export const PLAN_TYPES = ["FREE", "LIGHT", "BASIC", "PRO", "ENTERPRISE"] as const;
+/**
+ * Every plan type the backend knows, lowest tier first (BASIC, the plan that only loads orders by hand, sits below LIGHT):
+ * it is also the order of the plans list (see `sortPlans`) and the chain of "everything in the plan below" (see `plansBelow`).
+ */
+export const PLAN_TYPES = ["FREE", "BASIC", "LIGHT", "PRO", "ENTERPRISE"] as const;
 
 /** La columna `description` del backend guarda 255 caracteres: con más, el guardado falla con 409. */
 export const PLAN_DESCRIPTION_MAX_LENGTH = 255;
